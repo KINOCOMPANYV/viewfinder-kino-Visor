@@ -12,6 +12,8 @@
  *                                         las PEDIDOS_BACKUP_HOUR (22) hora Colombia; `pedidos ya` = ahora mismo
  *   php scripts/cli_sync.php respaldobd = copia completa de MySQL (.sql.gz) en Google Drive, una vez al día desde
  *                                         las BACKUP_DB_HOUR (3) hora Colombia; `respaldobd ya` = ahora mismo
+ *   php scripts/cli_sync.php rapido     = revisión barata (cada SYNC_QUICK_MINUTES): solo sincroniza la hoja si su contenido cambió
+ *                                         y solo recorre Drive si la API de cambios dice que algo cambió dentro de la carpeta
  * Ejecuta el MISMO controlador que el botón del admin (con su seguro de "no ocultar medio catálogo").
  * Un proceso por paso: los controladores terminan con exit al responder.
  */
@@ -23,6 +25,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../src/helpers.php';
 require_once __DIR__ . '/../src/services/ErrorLog.php';
+require_once __DIR__ . '/../src/services/DriveIndex.php';
 ErrorLog::install(); // avisos y fatales de los pasos del sync también van al registro
 
 $controllers = [
@@ -37,6 +40,65 @@ if ($step === 'carpetas') {
     $s = DriveIndex::refreshFolderState($db);
     $link = $s['product_covers_cleared'] ? DriveIndex::relink($db) : null;
     echo '[' . date('Y-m-d H:i:s') . '] Sincronizar carpetas: ' . json_encode($s + ['relinked' => (bool) $link]) . "\n";
+    exit(0);
+}
+if ($step === 'rapido') {
+    require_once __DIR__ . '/../src/services/MasterSheet.php';
+    require_once __DIR__ . '/../src/services/GoogleDriveService.php';
+    $db = getDB();
+    $log = fn(string $m) => print('[' . date('Y-m-d H:i:s') . '] Revisión rápida: ' . $m . "\n");
+    // Ejecuta un paso completo en otro proceso y dice si terminó bien (mira sync_status; ocupado = no cuenta)
+    $okAt = fn(string $n) => (string) $db->query("SELECT last_ok_at FROM sync_status WHERE name = " . $db->quote($n))->fetchColumn();
+    $runStep = function (string $step, string $status) use ($okAt): bool {
+        $before = $okAt($status);
+        passthru('php ' . escapeshellarg(__FILE__) . ' ' . $step . ' 2>&1 | cut -c1-1000');
+        return $okAt($status) !== $before;
+    };
+    $setting = function (string $k, ?string $v = null) use ($db): string {
+        if ($v !== null) { setAppSetting($db, $k, $v); return $v; }
+        try { $st = $db->prepare('SELECT value FROM app_settings WHERE name = ?'); $st->execute([$k]); return (string) $st->fetchColumn(); }
+        catch (\Throwable $e) { return ''; }
+    };
+
+    // 1) Hoja: misma huella que la última sincronizada → no hacer nada
+    try {
+        $hash = md5(MasterSheet::fetchCsv());
+        if ($hash !== $setting('sheet_csv_hash')) {
+            $log('la hoja cambió, sincronizando…');
+            if ($runStep('hoja', 'hoja')) $setting('sheet_csv_hash', $hash);
+        }
+    } catch (\Throwable $e) {
+        $log('hoja no disponible (' . $e->getMessage() . ')');
+    }
+
+    // 2) Drive: ¿cambió algo dentro de la carpeta raíz?
+    $root = env('GOOGLE_DRIVE_FOLDER_ID', '');
+    $drive = new GoogleDriveService();
+    if ($root === '' || empty($drive->getValidToken($db)) || !DriveIndex::isReady($db)) exit(0);
+    $tok = $setting('drive_changes_token');
+    if ($tok === '') { // primera vez: marcar el punto de partida (la sync completa de cada hora cubre lo anterior)
+        $start = $drive->getChangesStartToken();
+        if ($start) $setting('drive_changes_token', $start);
+        exit(0);
+    }
+    $res = $drive->listChangesSince($tok);
+    if ($res === null) { $log('Drive no respondió (' . $drive->lastRequestError . ')'); exit(0); }
+    $known = array_flip($db->query('SELECT file_id FROM drive_index')->fetchAll(PDO::FETCH_COLUMN));
+    $known[$root] = true;
+    $relevant = 0;
+    foreach ($res['changes'] as $c) {
+        if (isset($known[$c['fileId'] ?? ''])) { $relevant++; continue; }
+        if (!empty($c['removed']) || !empty($c['file']['trashed'])) continue; // algo ajeno que ya no está
+        foreach ($c['file']['parents'] ?? [] as $p) {
+            if (isset($known[$p])) { $relevant++; break; }
+        }
+    }
+    if ($relevant === 0) {
+        $setting('drive_changes_token', $res['next']);
+        exit(0); // nada que ver con nuestra carpeta
+    }
+    $log("Drive: {$relevant} cambios en la carpeta, sincronizando…");
+    if ($runStep('portadas', 'drive')) $setting('drive_changes_token', $res['next']);
     exit(0);
 }
 if ($step === 'indice') {
@@ -93,7 +155,7 @@ if ($step === 'respaldobd') {
     exit($r['ok'] ? 0 : 1);
 }
 if (!isset($controllers[$step])) {
-    fwrite(STDERR, "Uso: php scripts/cli_sync.php hoja|portadas|carpetas|indice|imagenes|pedidos|respaldobd\n");
+    fwrite(STDERR, "Uso: php scripts/cli_sync.php hoja|portadas|carpetas|indice|imagenes|pedidos|respaldobd|rapido\n");
     exit(1);
 }
 
