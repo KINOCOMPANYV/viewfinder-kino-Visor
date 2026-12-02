@@ -70,3 +70,4 @@
 .inv-steps b { display:inline-grid; place-items:center; width:1.5rem; height:1.5rem; border-radius:50%; background:var(--color-primary); color:var(--color-on-primary); font-size:.8rem; }
 .inv-fold { margin:0 0 1.2rem; }
 .inv-fold > summary { cursor:pointer; }
+.inv-manual { margin-bottom:1.2rem; }
