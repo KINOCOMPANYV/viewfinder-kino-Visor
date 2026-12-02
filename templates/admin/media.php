@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Media · Viewfinder Admin</title>
+    <title>Media · Admin Sistema Kino Company SAS V2</title>
     <style>
         body {
             background: var(--color-bg,#161618);
@@ -851,7 +851,7 @@
 
     <footer class="footer">
         <div class="container">
-            <p>Viewfinder Admin Panel · v1.0</p>
+            <p>Sistema Kino Company SAS V2 · Panel de administración</p>
         </div>
     </footer>
 

@@ -53,7 +53,7 @@ $hour = (int) env('PEDIDOS_BACKUP_HOUR', '22');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pedidos · Viewfinder Admin</title>
+    <title>Pedidos · Admin Sistema Kino Company SAS V2</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">

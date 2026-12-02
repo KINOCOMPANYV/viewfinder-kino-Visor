@@ -6,10 +6,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Viewfinder — Centro de Contenido</title>
+    <title>Sistema Kino Company SAS V2 — Centro de Contenido</title>
     <?= shareMetaTags([
-        'title' => 'Catálogo Kino — Viewfinder',
-        'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Viewfinder Visor.',
+        'title' => 'Catálogo Kino — Sistema Kino Company SAS V2',
+        'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Sistema Kino Company SAS V2.',
         'url' => publicBaseUrl() . '/',
     ]) ?>
     <style>
@@ -27,7 +27,7 @@
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
     <link rel="icon"
-        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23c9a84c'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='18' fill='black' font-weight='bold'>K</text></svg>">
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23c9a84c'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='15' fill='black' font-weight='bold'>SK</text></svg>">
 </head>
 
 <body>
@@ -35,8 +35,8 @@
     <header class="header">
         <div class="container header-inner">
             <a href="/" class="logo">
-                <span class="logo-icon">VF</span>
-                Viewfinder
+                <span class="logo-icon">SK</span>
+                Sistema Kino Company SAS V2
             </a>
             <div style="display:flex; gap:0.5rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>

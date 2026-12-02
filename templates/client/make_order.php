@@ -20,7 +20,7 @@ $cartKey = $moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'ki
 <!DOCTYPE html>
 <html lang="es"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex, nofollow">
-<title>Hacer pedido · Viewfinder</title>
+<title>Hacer pedido · Sistema Kino Company SAS V2</title>
 <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
 <link rel="preconnect" href="https://lh3.googleusercontent.com">
 <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
@@ -29,7 +29,7 @@ $cartKey = $moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'ki
 <script>window.KINO_CART_KEY = '<?= $cartKey ?>';</script>
 </head><body>
 <header class="header"><div class="container header-inner">
-    <a href="/" class="logo"><span class="logo-icon">VF</span> Viewfinder</a>
+    <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V2</a>
     <div style="display:flex;gap:.4rem;align-items:center">
         <?= pedidosHeaderBtn() ?>
     </div>
