@@ -12,17 +12,8 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
     <?php if (!$ready): ?><div class="inv-notice inv-notice--warning" role="alert"><b>Preparación pendiente</b><p>Falta la migración 047 para guardar el historial. El inventario actual se conserva; la carga se habilita cuando termine la actualización.</p></div><?php endif; ?>
 
 
-    <?php if ($canSys): ?>
-    <nav class="inv-steps" aria-label="Pasos del inventario">
-        <a href="#cargar"><b>1</b> Subir SYS</a>
-        <a href="#resultado"><b>2</b> Revisar el cuadre</a>
-        <a href="/admin/shopify"><b>3</b> Enviar a Shopify</a>
-        <a href="#manual" data-open="manual-wrap"><b>+</b> Corregir a mano</a>
-    </nav>
-    <?php endif; ?>
     <?php if ($msReady): ?>
-    <details class="inv-fold" id="manual-wrap"><summary class="v2-act">Corregir existencias a mano</summary>
-    <section class="inv-panel inv-manual" id="manual" aria-labelledby="inv-manual-title">
+        <section class="inv-panel inv-manual" id="manual" aria-labelledby="inv-manual-title">
         <header class="inv-panel-head"><span class="inv-eyebrow">AJUSTE MANUAL</span><h2 id="inv-manual-title">Editar existencias a mano</h2><p>Un producto o un lote por filtro. Cada cambio queda guardado con quién y cuándo. La próxima carga SYS vuelve a poner el valor de SYS. «Comprometido» = unidades de pedidos facturados que SYS aún no refleja; disponible = SYS − comprometido.</p></header>
         <form method="get" class="inv-report-tools" action="/admin/inventario#manual">
             <label>Buscar<input type="search" name="ms_q" value="<?= e($msFilters['q']) ?>" placeholder="Código, nombre o marca"></label>
@@ -56,11 +47,16 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
         <nav class="inv-pagination" aria-label="Páginas de productos"><?php if ($msPage > 1): ?><a class="v2-chip" href="<?= e($msLink($msPage - 1)) ?>">← Anterior</a><?php endif; ?><span>Página <?= $msPage ?> de <?= $msPages ?></span><?php if ($msPage < $msPages): ?><a class="v2-chip" href="<?= e($msLink($msPage + 1)) ?>">Siguiente →</a><?php endif; ?></nav>
         <?php if ($msLog): ?><details class="inv-exports"><summary>Últimos ajustes manuales</summary><ul class="inv-help"><?php foreach ($msLog as $l): ?><li><?= e($l['sku']) ?>: <?= $l['old_stock'] === null ? '—' : (int) $l['old_stock'] ?> → <?= (int) $l['new_stock'] ?> · <?= e($l['user_name']) ?> · <?= e($date($l['created_at'])) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
     </section>
-    </details>
     <?php elseif (!$canSys): ?><div class="inv-notice inv-notice--warning">Falta la migración 049 para ajustar existencias a mano.</div>
     <?php endif; ?>
 
     <?php if ($canSys): ?>
+    <nav class="inv-steps" aria-label="Pasos del inventario">
+        <a href="#cargar"><b>1</b> Subir SYS</a>
+        <a href="#resultado"><b>2</b> Revisar el cuadre</a>
+        <a href="/admin/shopify"><b>3</b> Enviar a Shopify</a>
+        <a href="#manual"><b>↑</b> Lista de productos</a>
+    </nav>
     <section class="inv-intro" aria-labelledby="inv-intro-title">
         <div><span class="inv-eyebrow">CENTRO DE INVENTARIO</span><h2 id="inv-intro-title">Del archivo SYS a todo KINO.</h2><p>Actualiza existencias y precios para Productos, Vender y el catálogo desde un solo lugar.</p></div>
         <div class="inv-actions"><a class="v2-btn" href="/admin/productos">Ver productos</a><a class="v2-chip" href="/tienda" target="_blank" rel="noopener">Abrir tienda ↗</a></div>
@@ -140,5 +136,4 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
     <?php endif; ?>
 </div>
 <script src="<?= e(assetVersion('/assets/js/inventory.js')) ?>" defer></script>
-<script>document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener('click',function(){var d=document.getElementById(a.dataset.open);if(d)d.open=true;});});if(location.hash==='#manual'){var d=document.getElementById('manual-wrap');if(d)d.open=true;}</script>
 <?php include __DIR__ . '/partials/v2_end.php'; ?>
