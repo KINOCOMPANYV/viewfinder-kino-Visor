@@ -20,7 +20,7 @@ if (str_starts_with(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: ''
     if ($key !== null) {
         $w = $role === 'vendedor' && $me ? 'AND c.seller_user_id = ' . (int) $me['id'] : '';
         $st = $db->prepare("SELECT o.number, o.created_at, o.client_order_id FROM orders o JOIN customers c ON c.id = o.customer_id
-            WHERE c.phone_key = ? $w AND o.client_order_id IS NOT NULL AND o.stage <> 'cancelado' ORDER BY o.id DESC LIMIT 1");
+            WHERE c.phone_key = ? $w AND o.client_order_id IS NOT NULL AND o.stage NOT IN ('cancelado','eliminado') ORDER BY o.id DESC LIMIT 1");
         $st->execute([$key]);
         if ($o = $st->fetch(PDO::FETCH_ASSOC)) {
             $it = $db->prepare('SELECT sku, qty FROM client_order_items WHERE order_id = ? ORDER BY id');
@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') { // asignar vendedor (Admin/Facturac
         $ok = $sid === 0 || $db->query("SELECT COUNT(*) FROM users WHERE id = $sid AND role = 'vendedor' AND is_active = 1")->fetchColumn();
         if ($ok) {
             $db->prepare('UPDATE customers SET seller_user_id = ? WHERE id = ?')->execute([$sid ?: null, $cid]);
-            $db->prepare("UPDATE orders SET seller_user_id = ? WHERE customer_id = ? AND stage NOT IN ('facturado','cancelado')")->execute([$sid ?: null, $cid]);
+            $db->prepare("UPDATE orders SET seller_user_id = ? WHERE customer_id = ? AND stage NOT IN ('facturado','cancelado','eliminado')")->execute([$sid ?: null, $cid]);
             $_SESSION['orders_flash'] = ['ok', 'Vendedor asignado.'];
         }
     }
@@ -74,7 +74,7 @@ if ($q !== '') {
 $rows = [];
 $tableOk = true;
 try {
-    $st = $db->prepare('SELECT c.*, IF(c.balance > 0 AND c.debt_since IS NOT NULL, DATEDIFF(CURDATE(), c.debt_since), 0) AS debt_days, COUNT(o.id) AS n, MAX(o.created_at) AS last_at, COALESCE(SUM(CASE WHEN o.stage <> \'cancelado\' THEN o.total END), 0) AS tot
+    $st = $db->prepare('SELECT c.*, IF(c.balance > 0 AND c.debt_since IS NOT NULL, DATEDIFF(CURDATE(), c.debt_since), 0) AS debt_days, COUNT(o.id) AS n, MAX(o.created_at) AS last_at, COALESCE(SUM(CASE WHEN o.stage NOT IN (\'cancelado\', \'eliminado\') THEN o.total END), 0) AS tot
         FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE ' . implode(' AND ', $where) . ' GROUP BY c.id ORDER BY last_at DESC, c.id DESC LIMIT 200');
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);

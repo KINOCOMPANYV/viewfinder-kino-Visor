@@ -12,6 +12,7 @@ class Orders
         'listo_facturar' => 'Listo para facturar',
         'facturado' => 'Facturado',
         'cancelado' => 'Cancelado',
+        'eliminado' => 'Eliminado',
     ];
     /** Quién puede pasar a cada etapa (dev/admin siempre). Matriz etapa × rol aprobada 2026-11-27 (docs/AVANCES.md). */
     private const WHO = [
@@ -62,7 +63,7 @@ class Orders
     {
         $order = array_keys(self::STAGES);
         $i = array_search($from, $order, true);
-        if ($i === false || $from === 'facturado' || $from === 'cancelado') return [];
+        if ($i === false || in_array($from, ['facturado', 'cancelado', 'eliminado'], true)) return [];
         return [$order[$i + 1], 'cancelado'];
     }
 
@@ -154,6 +155,55 @@ class Orders
         return null;
     }
 
+    /** Quién puede eliminar un pedido (aunque esté facturado): Admin, Dev y Facturación. */
+    public static function canDelete(string $role): bool
+    {
+        return in_array($role, ['admin', 'dev', 'facturacion'], true);
+    }
+
+    /** ¿La clave de borrado (env PEDIDOS_DELETE_PASSWORD) es la correcta? Sin variable, borrar está apagado. */
+    public static function deletePasswordOk(string $given): ?string
+    {
+        $pass = (string) env('PEDIDOS_DELETE_PASSWORD', '');
+        if ($pass === '') return 'Borrar está apagado: falta la variable PEDIDOS_DELETE_PASSWORD en Railway.';
+        return hash_equals($pass, $given) ? null : 'Contraseña incorrecta.';
+    }
+
+    /**
+     * «Borrar» = pasar a «Eliminado» con motivo en el historial; nada se destruye. Si tiene checklist de bodega, también lo oculta
+     * (deleted_at) y cambia su huella para poder volver a crear el mismo pedido. Devuelve mensaje de error o null.
+     * Con $byWarehouseId se busca el pedido núcleo por su checklist.
+     */
+    public static function softDelete(PDO $db, int $id, string $reason, ?array $user, string $role, bool $byWarehouseId = false): ?string
+    {
+        if (!self::canDelete($role)) return 'Tu perfil no puede eliminar pedidos. Lo hace Facturación o Administración.';
+        if (trim($reason) === '') return 'Escribe el motivo para eliminar el pedido.';
+        $st = $db->prepare('SELECT id, stage, warehouse_order_id FROM orders WHERE ' . ($byWarehouseId ? 'warehouse_order_id' : 'id') . ' = ?');
+        $st->execute([$id]);
+        $o = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$o) {
+            if (!$byWarehouseId) return 'Pedido no encontrado.';
+            $o = ['id' => 0, 'stage' => '', 'warehouse_order_id' => $id];
+        }
+        if ($o['stage'] === 'eliminado') return 'Ese pedido ya estaba eliminado.';
+        $db->beginTransaction();
+        try {
+            if ((int) $o['id'] > 0) {
+                $db->prepare("UPDATE orders SET stage = 'eliminado', stage_at = NOW() WHERE id = ?")->execute([$o['id']]);
+                self::addHistory($db, (int) $o['id'], $o['stage'], 'eliminado', $reason, $user);
+            }
+            if ($o['warehouse_order_id']) {
+                $db->prepare('UPDATE warehouse_orders SET deleted_at = NOW(), order_key = SHA1(CONCAT(order_key, id, \'del\')) WHERE id = ? AND deleted_at IS NULL')
+                    ->execute([$o['warehouse_order_id']]);
+            }
+            $db->commit();
+        } catch (\Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+        return null;
+    }
+
     /** Al pasar a «Por alistar», un pedido de cliente crea su checklist de bodega (warehouse_orders) con los mismos productos. */
     private static function toWarehouse(PDO $db, int $id): void
     {
@@ -193,7 +243,7 @@ class Orders
             }
             $to = $w['invoiced_at'] ? 'facturado' : ($w['status'] === 'listo' ? 'listo_facturar' : ((int) $w['checked_count'] > 0 ? 'en_alistamiento' : 'por_alistar'));
             $order = array_keys(self::STAGES);
-            if ($o['stage'] === 'cancelado' || array_search($to, $order, true) <= array_search($o['stage'], $order, true)) {
+            if (in_array($o['stage'], ['cancelado', 'eliminado'], true) || array_search($to, $order, true) <= array_search($o['stage'], $order, true)) {
                 if ($w['total_final'] !== null) $db->prepare('UPDATE orders SET total = ? WHERE id = ?')->execute([$w['total_final'], $o['id']]);
                 return;
             }

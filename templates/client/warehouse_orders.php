@@ -81,7 +81,8 @@
         <form id="woDlgForm" method="dialog">
             <strong style="font-size:1.1rem;">🗑 ¿Borrar este pedido?</strong>
             <p id="woDlgTxt" class="wo-sub" style="margin:0.4rem 0 0;"></p>
-            <p class="wo-sub" style="margin:0.3rem 0 0;">No se puede deshacer. Escribe la contraseña para confirmar.</p>
+            <p class="wo-sub" style="margin:0.3rem 0 0;">Queda en el historial como «Eliminado» (Admin, Dev o Facturación). Escribe el motivo y la contraseña.</p>
+            <input id="woDlgReason" style="letter-spacing:normal;font-size:1rem" type="text" maxlength="200" autocomplete="off" placeholder="Motivo (obligatorio)" required>
             <input id="woDlgPass" type="password" inputmode="numeric" autocomplete="off" placeholder="Contraseña" required>
             <div id="woDlgErr"></div>
             <div class="dlg-btns">
@@ -144,7 +145,7 @@
             const o = orders.find((x) => x.id === Number(b.dataset.del)); if (!o) return;
             delId = o.id;
             $('woDlgTxt').textContent = (o.number ? 'Pedido ' + o.number : 'Pedido sin número') + (o.client ? ' · ' + o.client : '') + ' · ' + o.items + ' ítems';
-            $('woDlgPass').value = ''; $('woDlgErr').textContent = ''; $('woDlgOk').disabled = false;
+            $('woDlgPass').value = ''; $('woDlgReason').value = ''; $('woDlgErr').textContent = ''; $('woDlgOk').disabled = false;
             dlg.showModal(); $('woDlgPass').focus();
         });
         $('woDlgNo').addEventListener('click', () => dlg.close());
@@ -153,9 +154,9 @@
             $('woDlgOk').disabled = true; $('woDlgErr').textContent = '';
             fetch('/pedidos-alistar/api/' + delId + '/borrar', { method: 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
-                body: JSON.stringify({ password: $('woDlgPass').value }) })
+                body: JSON.stringify({ password: $('woDlgPass').value, reason: $('woDlgReason').value }) })
                 .then((r) => r.json().catch(() => ({})).then((j) => { if (!r.ok) throw new Error(j.error || 'Error ' + r.status); return j; }))
-                .then(() => { orders = orders.filter((x) => x.id !== delId); dlg.close(); draw(); $('woNote').textContent = '🗑 Pedido borrado.'; })
+                .then(() => { orders = orders.filter((x) => x.id !== delId); dlg.close(); draw(); $('woNote').textContent = '🗑 Pedido eliminado (queda en el historial).'; })
                 .catch((err) => { $('woDlgErr').textContent = '⚠️ ' + err.message; $('woDlgOk').disabled = false; $('woDlgPass').select(); });
         });
         fetch('/pedidos-alistar/api', { credentials: 'same-origin', headers: { Accept: 'application/json' } })

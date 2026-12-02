@@ -27,6 +27,13 @@ if ($orderId > 0) {
             $err = 'Token inválido. Recarga la página.';
         } elseif ($act === 'move') {
             $err = Orders::move($db, $orderId, (string) ($_POST['to'] ?? ''), trim((string) ($_POST['note'] ?? '')), $me, $role);
+        } elseif ($act === 'delete') {
+            $err = Orders::deletePasswordOk((string) ($_POST['password'] ?? ''))
+                ?? Orders::softDelete($db, $orderId, trim((string) ($_POST['note'] ?? '')), $me, $role);
+            if (!$err) {
+                $_SESSION['orders_flash'] = ['ok', 'Pedido eliminado. Queda en el filtro «Eliminado» con su historial.'];
+                redirect('/pedidos/' . $orderId);
+            }
         } elseif ($act === 'discount') {
             $pct = max(0.0, min(100.0, (float) str_replace(',', '.', (string) ($_POST['pct'] ?? '0'))));
             $max = Orders::maxDiscount($role);
@@ -34,7 +41,7 @@ if ($orderId > 0) {
                 $err = 'Tu perfil no puede dar descuentos.';
             } elseif ($max !== null && $pct > $max) {
                 $err = 'Tu perfil da hasta ' . $max . '%; más lo autoriza un Administrador.';
-            } elseif (in_array($order['stage'], ['facturado', 'cancelado'], true)) {
+            } elseif (in_array($order['stage'], ['facturado', 'cancelado', 'eliminado'], true)) {
                 $err = 'Este pedido ya está cerrado.';
             } else {
                 $db->prepare('UPDATE orders SET discount_pct = ? WHERE id = ?')->execute([$pct, $orderId]);
@@ -106,6 +113,7 @@ $q = trim((string) ($_GET['q'] ?? ''));
 $where = [$visSql];
 $args = $visArgs;
 if (isset(Orders::STAGES[$stage])) { $where[] = 'o.stage = ?'; $args[] = $stage; }
+else { $where[] = "o.stage <> 'eliminado'"; }
 if ($q !== '') {
     $where[] = '(o.number LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ?)';
     $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
@@ -116,7 +124,7 @@ $counts = [];
 $mine = !empty($_GET['mio']);
 $mineN = 0;
 try {
-    $st = $db->prepare("SELECT o.stage FROM orders o WHERE $visSql AND o.stage NOT IN ('facturado','cancelado')");
+    $st = $db->prepare("SELECT o.stage FROM orders o WHERE $visSql AND o.stage NOT IN ('facturado','cancelado','eliminado')");
     $st->execute($visArgs);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $sg) if (Orders::nextAction($role, $sg)) $mineN++;
     $st = $db->prepare('SELECT o.* FROM orders o WHERE ' . implode(' AND ', $where) . ' ORDER BY o.id DESC LIMIT 200');

@@ -2,7 +2,7 @@
 /**
  * Pedidos bodega (tabla warehouse_orders, migración 035). JSON, solo personal (requireStaff en index.php; vendedor = solo su cartera), POST con X-CSRF-TOKEN.
  * $woAction: 'list' (GET) | 'create' (POST {order}) | 'get' (GET, $woId) | 'save' (POST {lines, who, checked, total, done}, $woId)
- *   | 'delete' (POST {password}, $woId): borra el pedido si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
+ *   | 'delete' (POST {password, reason}, $woId): marca el pedido «Eliminado» (Admin/Dev/Facturación) si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
  *   | 'invoice' (POST {on}, $woId): marca (on=true) o quita la marca «Facturado» (invoiced_at) de un pedido listo.
  * El checklist y el PDF siguen en el dispositivo (assets/js/warehouse_order.js); aquí solo se guarda el pedido y su avance.
  */
@@ -56,10 +56,10 @@ $cols = 'id, number, client, order_date, items_count, checked_count, status, che
          UNIX_TIMESTAMP(created_at) AS created_ts, UNIX_TIMESTAMP(updated_at) AS updated_ts, UNIX_TIMESTAMP(finished_at) AS finished_ts, UNIX_TIMESTAMP(invoiced_at) AS invoiced_ts';
 
 // Vendedor: solo los pedidos de su cartera (pedido núcleo con seller_user_id = él). Los demás perfiles ven todo.
-$woMine = '1=1';
+$woMine = 'deleted_at IS NULL';
 $woMineArgs = [];
 if (currentRole() === 'vendedor') {
-    $woMine = 'id IN (SELECT warehouse_order_id FROM orders WHERE seller_user_id = ? AND warehouse_order_id IS NOT NULL)';
+    $woMine = 'deleted_at IS NULL AND id IN (SELECT warehouse_order_id FROM orders WHERE seller_user_id = ? AND warehouse_order_id IS NOT NULL)';
     $woMineArgs = [(int) (sessionUser()['id'] ?? 0)];
 }
 
@@ -100,7 +100,7 @@ if ($woAction === 'create') {
     $sig = $cut($info['number'] ?? '', 100) . '|' . $cut($info['client'] ?? '', 255) . '|'
         . implode(',', array_map(fn($i) => (is_array($i) ? ($i['code'] ?? '') . ':' . ($i['qty'] ?? '') : ''), $order['items']));
     $key = sha1($sig);
-    $st = $db->prepare('SELECT id FROM warehouse_orders WHERE order_key = ?');
+    $st = $db->prepare('SELECT id FROM warehouse_orders WHERE order_key = ? AND deleted_at IS NULL');
     $st->execute([$key]);
     if ($id = $st->fetchColumn()) {
         jsonResponse(['id' => (int) $id, 'existing' => true]);
@@ -116,17 +116,19 @@ if ($woAction === 'create') {
 }
 
 if ($woAction === 'delete') {
-    $pass = (string) env('PEDIDOS_DELETE_PASSWORD', '');
-    if ($pass === '') { // sin clave por defecto: hay que definirla en Railway
-        jsonResponse(['error' => 'Borrar está apagado: falta la variable PEDIDOS_DELETE_PASSWORD en Railway.'], 403);
+    // «Borrar» = Eliminado con motivo e historial (Admin, Dev o Facturación + clave); el checklist se oculta, no se destruye.
+    $err = Orders::deletePasswordOk((string) ($input['password'] ?? ''));
+    if ($err) {
+        jsonResponse(['error' => $err], str_contains($err, 'apagado') ? 403 : 403);
     }
-    if (!hash_equals($pass, (string) ($input['password'] ?? ''))) {
-        jsonResponse(['error' => 'Contraseña incorrecta.'], 403);
-    }
-    $st = $db->prepare('DELETE FROM warehouse_orders WHERE id = ?');
+    $st = $db->prepare('SELECT id FROM warehouse_orders WHERE id = ? AND deleted_at IS NULL');
     $st->execute([$woId]);
-    if ($st->rowCount() === 0) {
+    if (!$st->fetchColumn()) {
         jsonResponse(['error' => 'Ese pedido no existe.'], 404);
+    }
+    $err = Orders::softDelete($db, $woId, $cut($input['reason'] ?? '', 500), sessionUser(), currentRole(), true);
+    if ($err) {
+        jsonResponse(['error' => $err], 403);
     }
     jsonResponse(['ok' => true]);
 }

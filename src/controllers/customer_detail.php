@@ -15,13 +15,13 @@ try {
         $st = $db->prepare('SELECT id, number, stage, items_count, total, created_at FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50');
         $st->execute([$customerId]);
         $orders = $st->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($orders as $o) if ($o['stage'] !== 'cancelado') { $stats['n']++; $stats['tot'] += (float) $o['total']; }
+        foreach ($orders as $o) if (!in_array($o['stage'], ['cancelado', 'eliminado'], true)) { $stats['n']++; $stats['tot'] += (float) $o['total']; }
         $stats['avg'] = $stats['n'] ? $stats['tot'] / $stats['n'] : 0;
         $stats['last'] = $orders ? substr($orders[0]['created_at'], 0, 10) : '';
         $st = $db->prepare("SELECT i.sku, MAX(i.name) AS name, SUM(i.qty) AS qty, COUNT(DISTINCT o.id) AS veces, MAX(p.cover_image_url) AS cover
             FROM orders o JOIN client_order_items i ON i.order_id = o.client_order_id
             LEFT JOIN products p ON CONVERT(p.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(i.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci
-            WHERE o.customer_id = ? AND o.stage <> 'cancelado' GROUP BY i.sku ORDER BY qty DESC LIMIT 8");
+            WHERE o.customer_id = ? AND o.stage NOT IN ('cancelado','eliminado') GROUP BY i.sku ORDER BY qty DESC LIMIT 8");
         $st->execute([$customerId]);
         $top = $st->fetchAll(PDO::FETCH_ASSOC);
     }

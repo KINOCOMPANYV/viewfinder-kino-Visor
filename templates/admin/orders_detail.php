@@ -34,8 +34,21 @@
         </form>
         <?php endif; ?>
         <?php endif; ?>
+        <?php if ($order['stage'] === 'eliminado'): ?>
+        <p style="margin:.8rem 0 0;color:var(--color-text-muted)">🗑 Pedido eliminado. Solo se conserva para consulta: el motivo y quién lo eliminó están en el historial.</p>
+        <?php elseif (Orders::canDelete($role)): ?>
+        <details style="margin-top:.9rem"><summary class="v2-act" style="cursor:pointer">🗑 Eliminar pedido</summary>
+            <form method="post" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem;align-items:center" onsubmit="return confirm('¿Eliminar este pedido? Queda en el historial como Eliminado.')">
+                <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="delete">
+                <input name="note" required placeholder="Motivo (obligatorio)" style="flex:1 1 240px;padding:.55rem .7rem;border-radius:8px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit">
+                <input name="password" type="password" required autocomplete="off" placeholder="Clave de borrado" style="padding:.55rem .7rem;border-radius:8px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit">
+                <button class="v2-btn" type="submit" style="background:var(--color-danger);color:#fff">Eliminar</button>
+            </form>
+            <small class="v2-code">Funciona aunque esté facturado. No se borra: queda en «Eliminado» con el historial.</small>
+        </details>
+        <?php endif; ?>
     </div>
-    <?php if (!empty($whData)): $closed = in_array($order['stage'], ['cancelado'], true); ?>
+    <?php if (!empty($whData)): $closed = in_array($order['stage'], ['cancelado', 'eliminado'], true); ?>
     <div class="v2-card" style="padding:1rem 1.25rem;margin-bottom:1rem" id="alistar" data-wh='<?= e(json_encode($whData, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS)) ?>' data-csrf="<?= e($csrf) ?>" data-readonly="<?= ($whData['status'] === 'listo' || $closed || !Orders::can($role, 'alistar') || !in_array($order['stage'], ['por_alistar', 'en_alistamiento'], true)) ? '1' : '0' ?>">
         <b>📦 Alistamiento</b> <small class="v2-code">obligatorio antes de facturar</small>
         <div id="alMsg" class="v2-code" style="margin:.4rem 0"></div><div id="alList"></div>
