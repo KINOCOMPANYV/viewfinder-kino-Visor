@@ -45,7 +45,7 @@ $v2Menu = [
 ];
 // Usuarios, Productos y Configuraciones son solo del administrador: no se muestran a los demás perfiles
 if (!isAdminLoggedIn()) {
-    $v2Menu = array_values(array_filter($v2Menu, fn($m) => !in_array($m[0], ['productos', 'inventario', 'usuarios', 'gestion'], true)));
+    $v2Menu = array_values(array_filter($v2Menu, fn($m) => !in_array($m[0], array_merge(['productos', 'usuarios', 'gestion'], currentRole() === 'facturacion' ? [] : ['inventario']), true)));
 }
 // Extractor y Manifiestos: solo el personal (igual que sus rutas)
 if (!isStaff()) {
