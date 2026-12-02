@@ -39,6 +39,11 @@ if ($account || ($user === ADMIN_USER && adminPasswordMatches($pass))) {
     session_regenerate_id(true);
     if ($account) {
         $_SESSION['user_id'] = (int) $account['id'];
+        try {
+            $av = getDB()->prepare('SELECT auth_version FROM users WHERE id = ?');
+            $av->execute([$account['id']]);
+            $_SESSION['auth_ver'] = (int) $av->fetchColumn();
+        } catch (\Throwable $e) { unset($_SESSION['auth_ver']); }
         unset($_SESSION['admin_logged_in']);
         if (!in_array($account['role'], ['admin', 'dev'], true)) {
             unset($_SESSION['after_login']);

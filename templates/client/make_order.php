@@ -7,7 +7,8 @@
  * Vendedor: dentro del marco v2 (menú lateral «Vender»), buscador en el centro y pedido a la derecha.
  */
 $moStaff = !empty($moStaff);
-$cartKey = $moStaff ? 'kinoCarritoVendedor' : 'kinoCarrito';
+$moUid = $moStaff ? (int) ((sessionUser()['id'] ?? 0)) : 0;
+$cartKey = $moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'kinoCarrito'; // un carrito por cuenta: en un computador compartido no se hereda el del anterior
 ?>
 <?php if ($moStaff):
     $v2 = ['nav' => 'vender', 'title' => 'Vender', 'subtitle' => 'Busca con fotos y arma el pedido del cliente'];

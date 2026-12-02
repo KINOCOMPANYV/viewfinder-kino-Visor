@@ -26,7 +26,7 @@ if ($isAdm || $role === 'vendedor' || $role === 'facturacion') {
     $cards[] = ['info', $n('recibido'), 'Recibidos', 'Pedidos nuevos esperando pasar a alistar.', 'Revisar', '/pedidos?etapa=recibido'];
 }
 if ($isAdm || $role === 'bodega') {
-    $cards[] = ['warn', $n('por_alistar', 'en_alistamiento'), 'Por alistar', 'Pedidos que la bodega debe preparar.', 'Alistar', '/pedidos?mio=1'];
+    $cards[] = ['warn', $n('por_alistar', 'en_alistamiento'), 'Por preparar', 'Pedidos que la bodega debe preparar.', 'Preparar', '/pedidos?mio=1'];
 }
 if ($isAdm || $role === 'facturacion') {
     $cards[] = ['ok', $n('listo_facturar'), 'Listos para facturar', 'Ya alistados, falta facturarlos.', 'Facturar', '/pedidos?etapa=listo_facturar'];

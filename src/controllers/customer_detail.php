@@ -12,10 +12,10 @@ try {
     $st->execute([$customerId]);
     $cust = $st->fetch(PDO::FETCH_ASSOC) ?: null;
     if ($cust) {
-        $st = $db->prepare('SELECT id, number, stage, items_count, total, created_at FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50');
+        $st = $db->prepare('SELECT id, number, stage, items_count, total, discount_pct, created_at FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50');
         $st->execute([$customerId]);
         $orders = $st->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($orders as $o) if (!in_array($o['stage'], ['cancelado', 'eliminado'], true)) { $stats['n']++; $stats['tot'] += (float) $o['total']; }
+        foreach ($orders as $o) if (!in_array($o['stage'], ['cancelado', 'eliminado'], true)) { $stats['n']++; $stats['tot'] += Orders::finalTotal($o); }
         $stats['avg'] = $stats['n'] ? $stats['tot'] / $stats['n'] : 0;
         $stats['last'] = $orders ? substr($orders[0]['created_at'], 0, 10) : '';
         $st = $db->prepare("SELECT i.sku, MAX(i.name) AS name, SUM(i.qty) AS qty, COUNT(DISTINCT o.id) AS veces, MAX(p.cover_image_url) AS cover

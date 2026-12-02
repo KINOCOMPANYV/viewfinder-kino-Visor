@@ -62,6 +62,21 @@ $total = 0;
 foreach ($want as $sku => $qty) $total += $qty * (float) $found[$sku]['price_suggested'];
 $userId = !empty($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 $staffUser = isStaff() && !empty($in['staff']) ? (sessionUser() ?: ['id' => null, 'name' => '', 'username' => (string) (env('ADMIN_USER') ?: 'admin'), 'role' => currentRole()]) : null; // pedido hecho por un vendedor (/pedidos/nuevo)
+// Vendedor: no puede crear pedidos para un cliente que ya es de la cartera de otro vendedor (se valida aquí, no solo en pantalla).
+if ($staffUser && $staffUser['role'] === 'vendedor') {
+    try {
+        require_once __DIR__ . '/../services/Orders.php';
+        $pk = Orders::phoneKey($phone);
+        if ($pk !== null) {
+            $cs = $db->prepare('SELECT seller_user_id FROM customers WHERE phone_key = ?');
+            $cs->execute([$pk]);
+            $owner = $cs->fetchColumn();
+            if ($owner && (int) $owner !== (int) $staffUser['id']) {
+                jsonResponse(['error' => 'Este cliente pertenece a otro vendedor. Pide a Facturación o Administración que lo reasigne.'], 403);
+            }
+        }
+    } catch (\PDOException $e) { /* sin tabla de clientes: no hay cartera que validar */ }
+}
 try {
     $db->beginTransaction();
     $token = bin2hex(random_bytes(16));
@@ -78,26 +93,25 @@ try {
     foreach ($want as $sku => $qty) {
         $ins->execute([$id, $sku, mb_substr((string) $found[$sku]['name'], 0, 255, 'UTF-8'), $qty, (float) $found[$sku]['price_suggested']]);
     }
+    // Pedido núcleo (número, etapa, historial, ficha del cliente) en la MISMA transacción: o queda todo o no queda nada.
+    require_once __DIR__ . '/../services/Orders.php';
+    $payTxt = ['contra_entrega' => 'Contra entrega', 'transferencia' => 'Transferencia'][$pay] ?? '';
+    $shipNote = $isShop ? trim('Tienda web · Pago: ' . $payTxt . ' · Entrega: ' . $address . ', ' . $city . ($note !== '' ? ' · ' . $note : '')) : $note;
+    $f = ['stage' => 'recibido', 'origin' => $isShop ? 'tienda' : 'cliente', 'customer_name' => $name, 'customer_phone' => $phone, 'client_order_id' => $id,
+        'items_count' => count($want), 'total' => $total, 'note' => mb_substr($shipNote, 0, 1000, 'UTF-8'), 'created_by' => $name];
+    if ($staffUser) {
+        $f = array_merge($f, ['origin' => 'vendedor', 'created_by' => $staffUser['name'] ?: $staffUser['username'], 'user' => $staffUser,
+            'seller_user_id' => $staffUser['role'] === 'vendedor' ? (int) $staffUser['id'] : null]);
+    }
+    $coreId = Orders::create($db, $f);
+    $number = (string) $db->query('SELECT number FROM orders WHERE id = ' . (int) $coreId)->fetchColumn();
+    if ($isShop && ($cid = Orders::customer($db, $name, $phone))) { // ficha del cliente con su ciudad y dirección
+        $db->prepare('UPDATE customers SET city = ?, address = ? WHERE id = ?')->execute([$city, $address, $cid]);
+    }
     $db->commit();
-    $number = '';
-    try { // v2 módulo 3: el pedido núcleo (número, etapa, historial, ficha del cliente)
-        require_once __DIR__ . '/../services/Orders.php';
-        $payTxt = ['contra_entrega' => 'Contra entrega', 'transferencia' => 'Transferencia'][$pay] ?? '';
-        $shipNote = $isShop ? trim('Tienda web · Pago: ' . $payTxt . ' · Entrega: ' . $address . ', ' . $city . ($note !== '' ? ' · ' . $note : '')) : $note;
-        $f = ['stage' => 'recibido', 'origin' => $isShop ? 'tienda' : 'cliente', 'customer_name' => $name, 'customer_phone' => $phone, 'client_order_id' => $id,
-            'items_count' => count($want), 'total' => $total, 'note' => mb_substr($shipNote, 0, 1000, 'UTF-8'), 'created_by' => $name];
-        if ($staffUser) {
-            $f = array_merge($f, ['origin' => 'vendedor', 'created_by' => $staffUser['name'] ?: $staffUser['username'], 'user' => $staffUser,
-                'seller_user_id' => $staffUser['role'] === 'vendedor' ? (int) $staffUser['id'] : null]);
-        }
-        $coreId = Orders::create($db, $f);
-        $number = (string) $db->query('SELECT number FROM orders WHERE id = ' . (int) $coreId)->fetchColumn();
-        if ($isShop && ($cid = Orders::customer($db, $name, $phone))) { // ficha del cliente con su ciudad y dirección
-            $db->prepare('UPDATE customers SET city = ?, address = ? WHERE id = ?')->execute([$city, $address, $cid]);
-        }
-    } catch (\Throwable $e) { /* migración 041 pendiente */ }
 } catch (\Throwable $e) {
     if ($db->inTransaction()) $db->rollBack();
-    jsonResponse(['error' => 'No se pudo guardar el pedido. Intenta de nuevo en unos minutos.'], 500);
+    error_log('client_order_send: ' . $e->getMessage());
+    jsonResponse(['error' => 'No se pudo guardar el pedido y no se registró nada. Intenta de nuevo en unos minutos.'], 500);
 }
 jsonResponse(['ok' => true, 'id' => $id, 'number' => $number, 'core' => $coreId ?? 0, 'short' => ($staffUser ? $short : (object) []), 'token' => $staffUser ? '' : $token]);
