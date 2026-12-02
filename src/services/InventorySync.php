@@ -127,16 +127,19 @@ class InventorySync
                 'fecha' => gmdate('Y-m-d H:i:s'), 'columnas' => $parsed['columns'], 'fuente_hoja' => $sheet['source'],
                 'neg_cero' => $negativeToZero, 'hoja' => $sendSheet ? 'Pendiente de enviar a la Hoja master.' : 'No solicitado: KINO se actualiza directamente.',
                 'filas_no_aplicadas' => count($parsed['items']) - count($safe)];
+            $importAt = gmdate('Y-m-d H:i:s');
             $json = self::json($result);
             $st = $this->db->prepare('INSERT INTO inventory_imports (filename, source_hash, user_id, user_name, status, sheet_status, result_json, sheet_columns_json, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $st->execute([$result['meta']['archivo'], $hash, $user['id'] ?? null, mb_substr(($user['name'] ?? '') ?: ($user['username'] ?? 'Administrador'), 0, 120),
-                'processing', $sendSheet ? 'pending' : 'not_requested', $json, self::json($columns), gmdate('Y-m-d H:i:s')]);
+                'processing', $sendSheet ? 'pending' : 'not_requested', $json, self::json($columns), $importAt]);
             $id = (int) $this->db->lastInsertId();
             try {
                 $this->db->beginTransaction();
                 $count = InventoryImport::applyToVisor($this->db, $safe, $negativeToZero);
                 $result['meta']['aplicado'] = $count;
+                require_once __DIR__ . '/StockCommit.php';
+                $result['meta']['comprometido_liberado'] = StockCommit::releaseForImport($this->db, $importAt);
                 $this->save($id, $result, 'applied', $sendSheet ? 'pending' : 'not_requested', '', $count);
                 $this->db->commit();
                 recordSyncStatus($this->db, 'inventario', true, "SYS: $count productos actualizados en KINO. Archivo: " . $result['meta']['archivo']);

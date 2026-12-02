@@ -148,6 +148,13 @@ if ($woAction === 'invoice') {
         jsonResponse(['error' => 'Solo se puede marcar como facturado un pedido listo.'], 409);
     }
     require_once __DIR__ . '/../services/Orders.php';
+    if (!$on) { // «Quitar facturado»: el pedido núcleo vuelve a «Listo para facturar» y se reintegra el stock comprometido
+        $oc = $db->prepare("SELECT id FROM orders WHERE warehouse_order_id = ? AND stage = 'facturado'");
+        $oc->execute([$woId]);
+        if ($ocId = $oc->fetchColumn()) {
+            Orders::revert($db, (int) $ocId, 'listo_facturar', 'Quitar facturado desde Pedidos bodega', sessionUser(), currentRole());
+        }
+    }
     Orders::syncWarehouse($db, $woId);
     jsonResponse(['ok' => true, 'order' => $woRow($r)]);
 }

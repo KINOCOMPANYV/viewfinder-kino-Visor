@@ -180,7 +180,7 @@
             else if (editing) lastSent = editing;
             editing = null;
             $('moEditLast').hidden = !lastSent;
-            $('moDoneId').textContent = j.number || (j.id ? '#' + j.id : '');
+            $('moDoneId').textContent = (j.number || (j.id ? '#' + j.id : '')) + (j.short && Object.keys(j.short).length ? ' · ⚠ Sin stock suficiente: ' + Object.keys(j.short).slice(0, 6).map((k) => k + ' (hay ' + j.short[k] + ')').join(', ') : '');
             sheet(false); $('moWork').hidden = true; $('moBar').hidden = true; $('moDone').hidden = false;
         } catch (e) {
             err.textContent = e.message; err.hidden = false;

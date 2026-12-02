@@ -44,6 +44,20 @@ if ($missing) {
     jsonResponse(['error' => 'Estos códigos ya no están en el catálogo: ' . implode(', ', array_slice($missing, 0, 5)) . '. Quítalos e intenta de nuevo.'], 422);
 }
 
+// Stock disponible (SYS − comprometido): la tienda no deja pedir más de lo que hay; el personal recibe un aviso (`short`).
+$stk = $db->prepare('SELECT sku, ' . stockSql() . " AS d FROM products WHERE sku IN ($ph)");
+$stk->execute(array_keys($want));
+$avail = $stk->fetchAll(PDO::FETCH_KEY_PAIR);
+$short = [];
+foreach ($want as $sku => $qty) {
+    $d = $avail[$sku] ?? null;
+    if ($d !== null && $qty > (int) $d) $short[$sku] = max(0, (int) $d);
+}
+if ($isShop && $short) {
+    $first = array_key_first($short);
+    jsonResponse(['error' => 'De ' . $first . ' solo quedan ' . $short[$first] . ' unidades. Ajusta la cantidad e intenta de nuevo.'], 422);
+}
+
 $total = 0;
 foreach ($want as $sku => $qty) $total += $qty * (float) $found[$sku]['price_suggested'];
 $userId = !empty($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
@@ -86,4 +100,4 @@ try {
     if ($db->inTransaction()) $db->rollBack();
     jsonResponse(['error' => 'No se pudo guardar el pedido. Intenta de nuevo en unos minutos.'], 500);
 }
-jsonResponse(['ok' => true, 'id' => $id, 'number' => $number, 'core' => $coreId ?? 0, 'token' => $staffUser ? '' : $token]);
+jsonResponse(['ok' => true, 'id' => $id, 'number' => $number, 'core' => $coreId ?? 0, 'short' => ($staffUser ? $short : (object) []), 'token' => $staffUser ? '' : $token]);

@@ -38,7 +38,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $user = sessionUser() ?: ['username' => ADMIN_USER];
             $qty = (int) preg_replace('/\D/', '', (string) ($_POST['cantidad'] ?? ''));
             if (strlen((string) ($_POST['cantidad'] ?? '')) > 9 || $qty > ManualStock::LIMIT) throw new RuntimeException('La cantidad es demasiado grande.');
-            $stockExpr = stockSql();
+            $stockExpr = stockBaseSql();
             if ($action === 'ajustar') {
                 if (trim((string) ($_POST['cantidad'] ?? '')) === '' || !ctype_digit(trim((string) $_POST['cantidad']))) throw new RuntimeException('Escribe un número de 0 en adelante.');
                 $st = $db->prepare("SELECT id, sku, {$stockExpr} AS cur FROM products WHERE id = ?");
@@ -182,7 +182,7 @@ if ($msReady) {
     $msTotal = (int) $c->fetchColumn();
     $msPages = max(1, (int) ceil($msTotal / $msPerPage));
     $msPage = min($msPage, $msPages);
-    $q = $db->prepare('SELECT id, sku, name, category, ' . stockSql() . ' AS cur FROM products WHERE ' . $msWhere . ' ORDER BY ' . categoryOrderSql($db, 'category') . ', LENGTH(sku), sku LIMIT ' . $msPerPage . ' OFFSET ' . (($msPage - 1) * $msPerPage));
+    $q = $db->prepare('SELECT id, sku, name, category, committed, ' . stockBaseSql() . ' AS cur FROM products WHERE ' . $msWhere . ' ORDER BY ' . categoryOrderSql($db, 'category') . ', LENGTH(sku), sku LIMIT ' . $msPerPage . ' OFFSET ' . (($msPage - 1) * $msPerPage));
     $q->execute($msParams);
     $msRows = $q->fetchAll(PDO::FETCH_ASSOC);
     $msCats = $db->query("SELECT category, COUNT(*) AS n FROM products WHERE category <> '' GROUP BY category ORDER BY category")->fetchAll(PDO::FETCH_ASSOC);

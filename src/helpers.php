@@ -285,6 +285,14 @@ function priceText($price): string
 function stockSql(string $alias = ''): string
 {
     $a = $alias !== '' ? $alias . '.' : '';
+    // Disponible = existencias SYS − comprometido (pedidos facturados que SYS aún no refleja; etapa 4)
+    return '(' . stockBaseSql($alias) . " - COALESCE({$a}committed, 0))";
+}
+
+/** Existencias SYS sin descontar lo comprometido (lo que se edita a mano y lo que envía SYS). */
+function stockBaseSql(string $alias = ''): string
+{
+    $a = $alias !== '' ? $alias . '.' : '';
     return "COALESCE({$a}sys_stock, CASE WHEN {$a}in_sheet = 1 THEN {$a}stock END)";
 }
 
