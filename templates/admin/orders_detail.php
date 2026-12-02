@@ -87,7 +87,7 @@
     </div>
     <script src="/assets/js/v2_alistar.js?v=<?= @filemtime(BASE_DIR . '/assets/js/v2_alistar.js') ?>" defer></script>
     <?php elseif (in_array($order['stage'], ['recibido'], true)): ?>
-    <p class="v2-card" style="padding:.8rem 1rem">Al pasar a «Por alistar» se arma aquí la lista de alistamiento para la bodega.</p>
+    <p class="v2-card" style="padding:.8rem 1rem">Al pasar a «Por preparar» se arma aquí la lista para la bodega.</p>
     <?php endif; ?>
     <?php if ($items): ?>
     <div class="v2-card" style="margin-bottom:1rem"><table class="v2-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio c/u</th></tr></thead><tbody>

@@ -109,7 +109,7 @@ if ($list) {
 
     <main class="container" style="padding-top:2rem; padding-bottom:3rem;">
         <?php $adminNav = 'condenados'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
-        <h1 style="font-size:1.5rem; margin-bottom:1rem;">🚫 Códigos condenados</h1>
+        <h1 style="font-size:1.5rem; margin-bottom:1rem;">Códigos excluidos</h1>
 
         <?php if ($msg): ?><div class="cd-msg ok"><?= e($msg) ?></div><?php endif; ?>
         <?php if ($err): ?><div class="cd-msg err"><?= e($err) ?></div><?php endif; ?>

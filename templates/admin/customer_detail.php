@@ -37,7 +37,7 @@
             <td><a href="/pedidos/<?= (int) $o['id'] ?>"><b><?= e($o['number']) ?></b></a></td>
             <td><span class="v2-stage st-<?= e($o['stage']) ?>"><?= e(Orders::label($o['stage'])) ?></span></td>
             <td class="v2-hide-m"><?= (int) $o['items_count'] ?></td>
-            <td><?= (float) $o['total'] > 0 ? e(priceText($o['total'])) : '—' ?></td>
+            <td><?= (float) $o['total'] > 0 ? e(priceText(Orders::finalTotal($o))) : '—' ?></td>
             <td class="v2-hide-m"><?= e(substr($o['created_at'], 0, 16)) ?></td></tr>
         <?php endforeach; ?>
         <?php if (!$orders): ?><tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--color-text-muted)">Aún no tiene pedidos.</td></tr><?php endif; ?>

@@ -104,7 +104,7 @@
         function draw() {
             const pend = orders.filter((o) => o.status !== 'listo'), done = orders.filter((o) => o.status === 'listo' && !o.invoiced),
                 inv = orders.filter((o) => o.status === 'listo' && o.invoiced).sort((a, b) => b.invoiced - a.invoiced);
-            $('woTabs').innerHTML = [['pendiente', '🔴 Por alistar (' + pend.length + ')'], ['listo', '🟢 Listos (' + done.length + ')'], ['facturado', '🟠 Facturados (' + inv.length + ')'], ['todos', 'Todos (' + orders.length + ')']]
+            $('woTabs').innerHTML = [['pendiente', 'Por preparar (' + pend.length + ')'], ['listo', 'Listos (' + done.length + ')'], ['facturado', 'Facturados (' + inv.length + ')'], ['todos', 'Todos (' + orders.length + ')']]
                 .map((t) => '<button type="button" data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('');
             const shown = tab === 'todos' ? orders : tab === 'listo' ? done : tab === 'facturado' ? inv : pend;
             $('woList').innerHTML = shown.map((o) => {

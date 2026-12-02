@@ -15,7 +15,9 @@ include __DIR__ . '/config_tools.php';
 $v2Plain = fn(string $t) => trim(preg_replace('/^[^\p{L}\p{N}]+/u', '', $t));
 $v2Pending = null;
 try {
-    $v2Pending = (int) getDB()->query("SELECT COUNT(*) FROM orders WHERE stage IN ('recibido','por_alistar','en_alistamiento')")->fetchColumn();
+    $pu = sessionUser();
+    $pw = currentRole() === 'vendedor' ? ' AND seller_user_id = ' . (int) ($pu['id'] ?? 0) : ''; // el vendedor cuenta solo sus pedidos
+    $v2Pending = (int) getDB()->query("SELECT COUNT(*) FROM orders WHERE stage IN ('recibido','por_alistar','en_alistamiento')$pw")->fetchColumn();
 } catch (Throwable $e) {
 }
 // Por cobrar: clientes con deuda de más de 20 / 40 días (el vendedor, solo los suyos). Avisa en el menú y arriba de cada pantalla.

@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $target = $id ? Users::find($db, $id) : null;
     $isSelf = $target && $me && (int) $target['id'] === (int) $me['id'];
     if (!verifyCsrf()) {
-        $err = 'Token CSRF inválido. Recarga la página.';
+        $err = 'Tu sesión terminó. Recarga la página y vuelve a intentarlo.';
     } elseif ($action === 'create') {
         $err = Users::create($db, (string) ($_POST['username'] ?? ''), (string) ($_POST['name'] ?? ''),
             (string) ($_POST['role'] ?? ''), (string) ($_POST['password'] ?? ''), $actorRole);
@@ -32,8 +32,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mb_strlen($pw) < 8) {
             $err = 'La clave debe tener al menos 8 caracteres.';
         } else {
-            $db->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), $id]);
-            $msg = '✅ Clave cambiada para «' . $target['username'] . '».';
+            $hash = password_hash($pw, PASSWORD_DEFAULT);
+            try { // cierra las sesiones abiertas de esa cuenta (migración 052)
+                $db->prepare("UPDATE users SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?")->execute([$hash, $id]);
+                if ($isSelf) $_SESSION['auth_ver'] = (int) $db->query('SELECT auth_version FROM users WHERE id = ' . (int) $id)->fetchColumn();
+            } catch (\PDOException $e) {
+                $db->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([$hash, $id]);
+            }
+            $msg = '✅ Clave cambiada para «' . $target['username'] . '». Si tenía una sesión abierta, tendrá que entrar de nuevo.';
         }
     } elseif ($isSelf || !in_array($target['role'], $allowed, true)) {
         $err = 'No puedes modificar esta cuenta (es la tuya o de un nivel igual o superior).';
@@ -85,7 +91,7 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
             <p>
                 Tú entras como <b><?= e(Users::label($actorRole)) ?></b>. Puedes crear y gestionar cuentas de nivel menor al tuyo
                 (Administrador: hasta Gestor de bodega; Desarrollador: todas). Quien tenga una cuenta desactivada no puede entrar.
-                Los <b>clientes</b> se registrarán solos en el portal (módulo 4); aquí puedes crearlos a mano si hace falta.
+                Los <b>clientes</b> compran sin cuenta; aquí solo se crean cuentas del equipo (Vendedor, Facturación, Bodega…).
             </p>
             <?php if ($tableOk): ?>
                 <form class="us-form" method="post" action="/admin/usuarios" autocomplete="off">
@@ -94,7 +100,7 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
                     <input type="text" name="username" placeholder="usuario (minúsculas)" required maxlength="40">
                     <input type="text" name="name" placeholder="Nombre" maxlength="120">
                     <select name="role">
-                        <?php foreach ($allowed as $r): ?><option value="<?= e($r) ?>"><?= e(Users::label($r)) ?></option><?php endforeach; ?>
+                        <?php foreach ($allowed as $r): if ($r === 'cliente') continue; /* el cliente compra sin cuenta: una cuenta «Cliente» no tiene por dónde entrar */ ?><option value="<?= e($r) ?>"><?= e(Users::label($r)) ?></option><?php endforeach; ?>
                     </select>
                     <input type="password" name="password" placeholder="Clave (mín. 8)" required minlength="8" autocomplete="new-password">
                     <button class="btn btn-primary" type="submit">➕ Crear cuenta</button>

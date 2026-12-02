@@ -31,7 +31,7 @@
             <?php foreach ($sellers as $sid => $sn): ?><option value="<?= (int) $sid ?>"<?= (int) $c['seller_user_id'] === (int) $sid ? ' selected' : '' ?>><?= e($sn) ?></option><?php endforeach; ?></select></form>
         <?php else: ?><?= e($sellers[$c['seller_user_id']] ?? '—') ?><?php endif; ?></td></tr>
     <?php endforeach; ?>
-    <?php if (!$rows): ?><tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--color-text-muted)">Sin clientes todavía.</td></tr><?php endif; ?>
+    <?php if (!$rows): ?><tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--color-text-muted)"><?= $q !== '' ? 'Ningún cliente coincide con «' . e($q) . '». <a href="/clientes">Limpiar búsqueda</a>' : 'Sin clientes todavía.' ?></td></tr><?php endif; ?>
     </tbody></table>
 </div>
 <?php include __DIR__ . '/partials/v2_end.php'; ?>

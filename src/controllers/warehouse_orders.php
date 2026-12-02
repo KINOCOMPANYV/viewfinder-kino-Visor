@@ -173,6 +173,13 @@ if ($woAction === 'save') {
     if (!$lockRow) {
         jsonResponse(['error' => 'Ese pedido no existe.'], 404);
     }
+    // Un pedido cancelado, eliminado o facturado ya no se alista por ninguna ruta.
+    $coreSt = $db->prepare('SELECT stage, number FROM orders WHERE warehouse_order_id = ? LIMIT 1');
+    $coreSt->execute([$woId]);
+    $coreRow = $coreSt->fetch(PDO::FETCH_ASSOC) ?: null;
+    if ($coreRow && in_array($coreRow['stage'], ['cancelado', 'eliminado', 'facturado'], true)) {
+        jsonResponse(['error' => 'Este pedido está «' . Orders::label($coreRow['stage']) . '»: ya no se puede cambiar su alistamiento.'], 409);
+    }
     $oldLines = $lockRow['lines_json'] ? (json_decode($lockRow['lines_json'], true) ?: []) : [];
     $newById = [];
     foreach ($lines as $l) {
@@ -181,6 +188,7 @@ if ($woAction === 'save') {
         }
     }
     $touched = false;
+    $unlockBy = '';
     foreach ($oldLines as $ol) {
         if (!is_array($ol) || !isset($ol['id']) || (empty($ol['checked']) && $lockRow['status'] !== 'listo')) {
             continue;
@@ -197,10 +205,11 @@ if ($woAction === 'save') {
         $ok = false;
         if ($pw !== '') {
             try {
-                $us = $db->query("SELECT password_hash, role FROM users WHERE is_active = 1");
+                $us = $db->query("SELECT username, name, password_hash, role FROM users WHERE is_active = 1");
                 foreach ($us->fetchAll(PDO::FETCH_ASSOC) as $u) {
                     if (Orders::can((string) $u['role'], 'desbloquear') && password_verify($pw, (string) $u['password_hash'])) {
                         $ok = true;
+                        $unlockBy = (string) ($u['name'] ?: $u['username']);
                         break;
                     }
                 }
@@ -272,6 +281,17 @@ if ($woAction === 'save') {
             $total += $price * $qty;
         }
     }
+    // El avance y el cierre los calcula el servidor: no se confía en lo que diga el navegador.
+    $pendingN = 0;
+    $checkedN = 0;
+    foreach ($lines as $l) {
+        if (!empty($l['checked'])) $checkedN++;
+        elseif ((int) ($l['qty'] ?? 0) > 0) $pendingN++;
+    }
+    if ($done && $pendingN > 0) {
+        jsonResponse(['error' => 'Faltan ' . $pendingN . ' producto(s) por revisar. Márcalos y vuelve a finalizar.'], 422);
+    }
+    $input['checked'] = $checkedN;
     $st = $db->prepare("UPDATE warehouse_orders SET lines_json = ?, checked_by = ?, checked_count = ?, items_count = ?, total_final = ?,
         finished_at = IF(? = 1 AND status <> 'listo', NOW(), finished_at), status = IF(? = 1, 'listo', status) WHERE id = ?");
     $st->execute([json_encode($lines, JSON_UNESCAPED_UNICODE), $cut($input['who'] ?? '', 80), max(0, (int) ($input['checked'] ?? 0)),
@@ -283,6 +303,11 @@ if ($woAction === 'save') {
         jsonResponse(['error' => 'Ese pedido no existe.'], 404);
     }
     require_once __DIR__ . '/../services/Orders.php';
+    if ($unlockBy !== '' && $coreRow) { // queda escrito quién autorizó el cambio de un producto ya alistado
+        $me = sessionUser();
+        $db->prepare('INSERT INTO order_history (order_id, stage_from, stage_to, note, user_id, user_name) SELECT id, stage, stage, ?, ?, ? FROM orders WHERE warehouse_order_id = ?')
+            ->execute(['Cambio de un producto alistado, autorizado por ' . $unlockBy, $me['id'] ?? null, $me['username'] ?? 'admin', $woId]);
+    }
     Orders::syncWarehouse($db, $woId);
     jsonResponse(['ok' => true, 'status' => $status]);
 }

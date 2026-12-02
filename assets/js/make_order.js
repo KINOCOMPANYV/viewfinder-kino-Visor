@@ -30,7 +30,7 @@
             '<button type="button" class="mo-pic" data-add="1" aria-label="Agregar ' + esc(p.sku) + '"><img src="' + esc(p.cover) + '" alt="" loading="lazy">' +
             (q ? '<span class="mo-badge-q">' + q + '</span>' : '') + '</button>' +
             '<div class="mo-tinfo"><b>' + esc(p.sku) + '</b>' + (p.name ? '<small>' + esc(p.name) + '</small>' : '') +
-            '<span class="mo-price">' + (p.price ? money(p.price) : '') + (p.stock != null ? ' <i class="mo-st ' + (out ? 'out' : 'in') + '">' + (out ? 'Out stock' : 'In Stock') + '</i>' : '') + '</span></div>' +
+            '<span class="mo-price">' + (p.price ? money(p.price) : '') + (p.stock != null ? ' <i class="mo-st ' + (out ? 'out' : 'in') + '">' + (out ? 'Agotado' : 'Disponible') + '</i>' : '') + '</span></div>' +
             '<div class="mo-step">' + (q ? '<button type="button" data-d="-1" aria-label="Menos">−</button><span>' + q + '</span><button type="button" data-d="1" aria-label="Más">+</button>'
                 : '<button type="button" class="mo-addbtn" data-add="1">+ Agregar</button>') + '</div></div>';
     }

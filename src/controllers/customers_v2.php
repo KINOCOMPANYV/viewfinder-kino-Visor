@@ -74,7 +74,7 @@ if ($q !== '') {
 $rows = [];
 $tableOk = true;
 try {
-    $st = $db->prepare('SELECT c.*, IF(c.balance > 0 AND c.debt_since IS NOT NULL, DATEDIFF(CURDATE(), c.debt_since), 0) AS debt_days, COUNT(o.id) AS n, MAX(o.created_at) AS last_at, COALESCE(SUM(CASE WHEN o.stage NOT IN (\'cancelado\', \'eliminado\') THEN o.total END), 0) AS tot
+    $st = $db->prepare('SELECT c.*, IF(c.balance > 0 AND c.debt_since IS NOT NULL, DATEDIFF(CURDATE(), c.debt_since), 0) AS debt_days, COUNT(o.id) AS n, MAX(o.created_at) AS last_at, COALESCE(SUM(CASE WHEN o.stage NOT IN (\'cancelado\', \'eliminado\') THEN o.total * (1 - o.discount_pct / 100) END), 0) AS tot
         FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE ' . implode(' AND ', $where) . ' GROUP BY c.id ORDER BY last_at DESC, c.id DESC LIMIT 200');
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
