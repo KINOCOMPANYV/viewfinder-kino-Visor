@@ -11,6 +11,15 @@ sleep 20 # dejar que Apache arranque primero
     php scripts/cli_sync.php imagenes 2>&1 | cut -c1-2000
     sleep 300
 done ) &
+# Revisión rápida: solo sincroniza si la hoja o Drive cambiaron (barata si no hay nada). SYNC_QUICK_MINUTES=0 la apaga.
+# Si hay otra sync corriendo (candado vf_sync) se salta esa vuelta, así nunca se solapan.
+if [ "${SYNC_QUICK_MINUTES:-10}" != "0" ]; then
+    ( sleep 600
+      while true; do
+        php scripts/cli_sync.php rapido 2>&1 | cut -c1-1000
+        sleep $(( ${SYNC_QUICK_MINUTES:-10} * 60 ))
+      done ) &
+fi
 while true; do
     php migrate.php 2>&1 | grep -E "🆕|❌" | cut -c1-500  # reintenta la que no pudo correr al arrancar
     php scripts/cli_sync.php indice 2>&1 | cut -c1-500   # índice de búsqueda (rápido; antes de lo lento)

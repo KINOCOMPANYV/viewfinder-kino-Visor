@@ -656,6 +656,36 @@ class GoogleDriveService
         return $all;
     }
 
+    /** Marca de "ahora" para la API de cambios de Drive (null si falla). */
+    public function getChangesStartToken(): ?string
+    {
+        $d = $this->getJsonWithRetry('https://www.googleapis.com/drive/v3/changes/startPageToken?supportsAllDrives=true', 2);
+        return $d['startPageToken'] ?? null;
+    }
+
+    /**
+     * Cambios de Drive desde $token (1 llamada si no hubo nada). Devuelve ['changes' => [...], 'next' => token nuevo]
+     * o null si falla. Cada cambio: fileId, removed, file{parents,trashed}.
+     */
+    public function listChangesSince(string $token): ?array
+    {
+        $all = [];
+        do {
+            $d = $this->getJsonWithRetry('https://www.googleapis.com/drive/v3/changes?' . http_build_query([
+                'pageToken' => $token,
+                'pageSize' => 1000,
+                'includeRemoved' => 'true',
+                'supportsAllDrives' => 'true',
+                'includeItemsFromAllDrives' => 'true',
+                'fields' => 'nextPageToken,newStartPageToken,changes(fileId,removed,file(parents,trashed))',
+            ]), 3);
+            if ($d === null) return null;
+            array_push($all, ...($d['changes'] ?? []));
+            if (!empty($d['nextPageToken'])) { $token = $d['nextPageToken']; continue; }
+            return ['changes' => $all, 'next' => $d['newStartPageToken'] ?? $token];
+        } while (true);
+    }
+
     /**
      * GET con reintentos para el sync: Google a veces tarda o responde 429/5xx/403 de
      * límite justo después de otro sync. 401 = token vencido a mitad del recorrido: se renueva.

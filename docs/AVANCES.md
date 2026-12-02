@@ -51,7 +51,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - **Carpetas "archivado" y "desactivados"** (2026-11-09): toda carpeta cuyo nombre diga archivado(s)/desactivado(s) (sin importar
   mayúsculas ni tildes) queda oculta por defecto con todo su contenido, ya indexada o nueva. Si el admin la muestra, el
   sync no la vuelve a ocultar. Mientras está oculta tampoco crea productos "Solo Drive".
-- **Sync automático** en cada deploy y cada hora (`scripts/sync_loop.sh`); `AUTO_SYNC=0` lo apaga.
+- **Sync automático** en cada deploy y cada hora (`scripts/sync_loop.sh`); `AUTO_SYNC=0` lo apaga. **Revisión rápida cada 10 min** (2026-12-01, `SYNC_QUICK_MINUTES`, 0 la apaga): solo sincroniza la hoja si su CSV cambió (huella en `app_settings.sheet_csv_hash`) y solo recorre Drive si la API de cambios (`drive_changes_token`) ve algo dentro de la carpeta; sin cambios cuesta ~2 llamadas. Nunca solapa: usa el candado `vf_sync`.
   Si Drive falla al listar, se reintenta y el error dice el código HTTP (401 = reconectar en Admin → Media).
 - **WhatsApp = imágenes** (2026-11-09): los envíos mandan solo fotos, nunca la lista en texto. Una foto sola lleva su código
   como pie; en tandas no va texto (WhatsApp no deja un pie distinto por foto).
@@ -409,3 +409,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - Rama `claude/project-thread-3w1ojl` (2026-11-26): **Columnas con descuento** en Lista Bodega/Cotización (Precio/Total -X%, valor y recuadro con descuento, % editable) y botones Lista Bodega / Cotización / Fotos en el Extractor.
 - Rama `claude/project-thread-w0d9c9` (2026-11-28): **Seguridad en producción** (hallazgos R01, C05, C08): «📋 Pedidos bodega» y su API ya no son públicos (admin o clave de bodega `PEDIDOS_CLAVE`, una vez por equipo); borrar pedidos sin clave por defecto (`PEDIDOS_DELETE_PASSWORD` obligatoria); conexión de Google con `state` de un solo uso; respaldo de MySQL en una sola foto consistente.
 - Rama `claude/project-thread-w0d9c9-abierto` (2026-11-28): por pedido del dueño, **sin `PEDIDOS_CLAVE` Pedidos bodega vuelve a abrirse sin clave** (cualquiera con el enlace ve pedidos y clientes); al definirla en Railway se exige de nuevo. Borrar sigue pidiendo `PEDIDOS_DELETE_PASSWORD`.
+- Revisión rápida de sync cada 10 min (hoja por huella + Drive por API de cambios, sin solapar).
