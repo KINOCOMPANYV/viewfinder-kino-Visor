@@ -428,7 +428,12 @@ if (preg_match('#^/enviar-catalogo/foto/([a-zA-Z0-9_-]+)$#', $uri, $matches)) {
 // Al entrar al admin se va directo al sistema nuevo (v2); el Dashboard de v1 vive en Configuraciones
 if ($uri === '/admin' || $uri === '/admin/') {
     requireStaff();
-    redirect('/pedidos');
+    redirect('/hoy');
+}
+if ($uri === '/hoy') {
+    requireStaff();
+    include __DIR__ . '/templates/admin/hoy.php';
+    exit;
 }
 if ($uri === '/admin/dashboard') {
     requireAdmin();
@@ -545,8 +550,7 @@ if ($uri === '/clientes') {
 }
 
 if ($uri === '/panel') {
-    include __DIR__ . '/templates/panel.php';
-    exit;
+    redirect('/hoy');
 }
 
 if ($uri === '/admin/usuarios') {

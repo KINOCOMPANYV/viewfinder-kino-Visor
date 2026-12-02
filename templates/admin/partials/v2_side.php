@@ -29,6 +29,7 @@ try {
 } catch (Throwable $e) { /* migración 045 aún sin aplicar */ }
 // [clave, ruta (null = pronto), texto, icono SVG]
 $v2Menu = [
+    ['hoy', '/hoy', 'Hoy', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
     ['vender', '/vender', 'Vender', '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'],
     ['pedidos', '/pedidos', 'Pedidos', '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'],
     ['productos', '/admin/productos', 'Productos', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'],
@@ -51,6 +52,8 @@ if (!isAdminLoggedIn()) {
 if (!isStaff()) {
     $v2Menu = array_values(array_filter($v2Menu, fn($m) => !in_array($m[0], ['extractor', 'manifiestos'], true)));
 }
+// Los módulos que aún no existen («Pronto») no se muestran hasta que haya algo que abrir
+$v2Menu = array_values(array_filter($v2Menu, fn($m) => $m[1] !== null));
 $v2CfgOpen = $v2['nav'] === 'gestion';
 ?>
     <aside class="v2-side" id="v2Side">
