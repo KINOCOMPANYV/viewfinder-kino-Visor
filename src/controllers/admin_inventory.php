@@ -97,7 +97,7 @@ $n = fn($v) => $v === null || $v === '' ? '—' : number_format((float) $v, 0, '
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Inventario · Viewfinder Admin</title>
+    <title>Inventario · Admin Sistema Kino Company SAS V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
@@ -106,7 +106,7 @@ $n = fn($v) => $v === null || $v === '' ? '—' : number_format((float) $v, 0, '
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">VF</span> Viewfinder Admin</a>
+            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
             <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
         </div>
     </header>

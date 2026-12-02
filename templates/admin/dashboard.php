@@ -63,7 +63,7 @@ unset($_SESSION['cache_flash']);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard · Viewfinder Admin</title>
+    <title>Dashboard · Admin Sistema Kino Company SAS V1</title>
     <style>
         body {
             background: var(--color-bg,#161618);
@@ -83,7 +83,7 @@ unset($_SESSION['cache_flash']);
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">VF</span> Viewfinder Admin</a>
+            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
             <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
         </div>
     </header>
@@ -319,7 +319,7 @@ unset($_SESSION['cache_flash']);
 
     <footer class="footer">
         <div class="container">
-            <p>Viewfinder Admin Panel · v1.0</p>
+            <p>Sistema Kino Company SAS V1 · Panel de administración</p>
         </div>
     </footer>
 </body>

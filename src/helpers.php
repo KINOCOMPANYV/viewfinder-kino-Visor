@@ -1552,7 +1552,7 @@ function shareImageUrl(string $fileId): string
 function shareMetaTags(array $m): string
 {
     $tags = [
-        'og:site_name' => 'Viewfinder Kino',
+        'og:site_name' => 'Sistema Kino Company SAS V1',
         'og:type' => $m['type'] ?? 'website',
         'og:title' => $m['title'],
         'og:description' => $m['description'] ?? '',
