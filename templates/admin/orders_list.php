@@ -20,7 +20,7 @@
                 <td><a href="/pedidos/<?= (int) $o['id'] ?>"><b><?= e($o['number']) ?></b></a></td>
                 <td><?= e($o['customer_name'] ?: '—') ?><br><small class="v2-code"><?= e($o['customer_phone']) ?></small></td>
                 <td class="v2-hide-m"><?= e(['cliente' => 'Cliente', 'extractor' => 'Lista Bodega', 'vendedor' => 'Vendedor'][$o['origin']] ?? $o['origin']) ?></td>
-                <?php [$ageTxt, $ageLvl] = Orders::age($o['stage_at'] ?? $o['created_at']); $open = !in_array($o['stage'], ['facturado', 'cancelado'], true); $na = $open ? Orders::nextAction($role, $o['stage']) : null; ?>
+                <?php [$ageTxt, $ageLvl] = Orders::age($o['stage_at'] ?? $o['created_at']); $open = !in_array($o['stage'], ['facturado', 'cancelado', 'eliminado'], true); $na = $open ? Orders::nextAction($role, $o['stage']) : null; ?>
                 <td><span class="v2-stage st-<?= e($o['stage']) ?>"><?= e(Orders::label($o['stage'])) ?></span><?php if ($open && $ageTxt !== ''): ?><br><small class="v2-age lvl<?= $ageLvl ?>"><?= $ageLvl ? '⏱ ' : '' ?><?= e($ageTxt) ?></small><?php endif; ?></td>
                 <td onclick="event.stopPropagation()"><?php if (!$open): ?><small class="v2-code">—</small>
                     <?php elseif ($na && isset($na['move'])): ?><form method="post" action="/pedidos/<?= (int) $o['id'] ?>"><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="move"><input type="hidden" name="to" value="<?= e($na['move']) ?>"><input type="hidden" name="back" value="lista"><button class="v2-btn" type="submit"><?= e($na['label']) ?></button></form>
