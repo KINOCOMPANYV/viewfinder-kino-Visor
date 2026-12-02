@@ -71,3 +71,8 @@
 .inv-fold { margin:0 0 1.2rem; }
 .inv-fold > summary { cursor:pointer; }
 .inv-manual { margin-bottom:1.2rem; }
+.inv-table--manual th:nth-child(2),.inv-table--manual th:last-child { width:auto; }.inv-table--manual th:first-child,.inv-table--manual td.inv-thumb { width:64px; }
+.inv-thumb img,.inv-thumb span { display:block; width:48px; height:48px; border-radius:8px; object-fit:cover; background:var(--color-border); font-size:.6rem; color:var(--color-text-muted); text-align:center; line-height:48px; }
+.inv-table--manual td a { color:inherit; text-decoration:underline; text-underline-offset:2px; }.inv-table--manual td a.inv-edit { font-size:.72rem; color:var(--color-text-muted); white-space:nowrap; }
+.inv-one .v2-chip { white-space:nowrap; flex:none; }.inv-one input[type=text] { min-width:0; }
+@media(max-width:720px) { .inv-table--manual td.inv-thumb { display:block; width:auto; padding:.3rem 0; }.inv-table--manual td.inv-thumb::before { content:none; }.inv-table--manual td[data-label="Existencias"] { grid-template-columns:1fr; }.inv-one { flex-wrap:nowrap; }.inv-one input[type=text] { flex:1; width:auto; }.inv-batch { flex-direction:column; align-items:stretch; }.inv-batch input[type=text],.inv-batch select { width:100%; }.inv-report-tools button { width:100%; } }
