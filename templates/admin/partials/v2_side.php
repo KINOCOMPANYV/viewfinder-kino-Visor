@@ -61,7 +61,7 @@ $v2CfgOpen = $v2['nav'] === 'gestion';
     <aside class="v2-side" id="v2Side">
         <div class="v2-brand">
             <a href="/admin">KINO COMPANY S.A.S</a>
-            <span class="v2-badge">Sistema v2</span>
+            <span class="v2-badge">Sistema Kino Company SAS V2</span>
         </div>
         <nav class="v2-menu" aria-label="Módulos de KINO">
             <?php foreach ($v2Menu as [$key, $href, $label, $svg]): $on = $v2['nav'] === $key; ?>

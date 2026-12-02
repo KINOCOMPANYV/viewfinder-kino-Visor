@@ -167,7 +167,7 @@
     function drawType() {
         document.body.classList.toggle('ol-remision', type === 'remision');
         $('olTitle').textContent = T().icon + ' ' + T().name;
-        document.title = T().name + ' · Viewfinder';
+        document.title = T().name + ' · Sistema Kino Company SAS V2';
         const crumb = document.querySelector('.crumbs [aria-current="page"]');
         if (crumb) crumb.textContent = T().name;
         $('olType').innerHTML = '<b>Tipo:</b> ' + Object.keys(TYPES).map((k) => '<label><input type="radio" name="olType" value="' + k + '"' +

@@ -238,7 +238,7 @@ unset($v);
     <meta name="robots" content="noindex, nofollow">
     <title>
         <?= e($product['sku']) ?> —
-        <?= e($product['name']) ?> · Viewfinder
+        <?= e($product['name']) ?> · Sistema Kino Company SAS V2
     </title>
     <?php
     // Vista previa al compartir el enlace (WhatsApp): foto, código y nombre
@@ -270,7 +270,7 @@ unset($v);
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">VF</span> Viewfinder</a>
+            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V2</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
