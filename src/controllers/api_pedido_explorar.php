@@ -49,7 +49,7 @@ $filtersOn = $flt['marca'] || $flt['pmin'] !== null || $flt['pmax'] !== null || 
 $out = ['path' => [], 'folders' => [], 'items' => [], 'total' => 0, 'page' => $page, 'pages' => 1, 'folder' => $folderId, 'q' => $q, 'filters' => $filtersOn];
 if (!empty($_GET['facets'])) { // opciones de los filtros (se piden una vez al abrir la página)
     $o = searchFilterOptions($db);
-    $out['facets'] = ['brands' => $o['brands'] ?? [], 'prices' => !empty($o['prices'])];
+    $out['facets'] = ['brands' => $o['brands'] ?? [], 'prices' => !empty($o['prices']), 'inv' => inventoryUpdatedLabel()];
     if ($catMode) {
         $allowed = $tienda ? tiendaBrands() : [];
         [$tr, $tp] = $tienda ? tiendaRulesSql() : [" AND p.archived = 0 AND p.is_active = 1 AND p.cover_image_url > ''", []];
@@ -98,7 +98,12 @@ if ($wantProducts) {
         : ($flt['oprecio'] === 'asc' ? '(p.price_suggested IS NULL OR p.price_suggested = 0), p.price_suggested ASC, p.sku ASC'
         : ($flt['ocodigo'] === 'desc' ? 'p.sku DESC' : 'p.sku ASC'));
     $orderArgs = [];
-    if ($q === '') $order = categoryOrderSql($db) . ', ' . $order; // agrupado por categoría (promocionales primero); el precio/código ordena dentro de cada una
+    $nuevos = !empty($_GET['onuevos']); // «Novedades»: primero lo que entró más reciente a Drive (sin agrupar por categoría)
+    if ($nuevos) {
+        $seen = '(SELECT MAX(d.first_seen_at) FROM drive_index d WHERE d.matched_sku = p.sku AND d.is_folder = 0)';
+        $order = "$seen IS NULL, $seen DESC, p.sku ASC";
+    }
+    if ($q === '' && !$nuevos) $order = categoryOrderSql($db) . ', ' . $order; // agrupado por categoría (promocionales primero); el precio/código ordena dentro de cada una
     if ($q !== '') {
         $clean = preg_replace('/\.\w{2,4}$/i', '', $q);
         $forms = skuExactForms($clean) ?: [''];

@@ -37,6 +37,7 @@
     const clampQ = (v) => Math.max(1, Math.min(99, parseInt(v, 10) || 1));
     function paintAdd(card, sku) {
         const q = qtyOf(sku); const box = card.querySelector('.tn-act'); if (!box) return;
+        const qb = card.querySelector('.tn-qb'); if (qb) { qb.hidden = q < 1; qb.textContent = q; } // cuántas lleva en el pedido
         const mode = isOut(meta[sku]) && q === 0 ? 'out' : (q > 0 ? 'in' : 'add');
         if (box.dataset.mode === mode) { const i = box.querySelector('.tn-qi'); if (mode === 'in' && i && document.activeElement !== i) i.value = q; return; }
         const had = box.contains(document.activeElement);
@@ -62,7 +63,7 @@
         if (st.genero) p.genero = st.genero;
         if (st.stock) p.stock = 'con';
         if (st.precio) { const [a, b] = st.precio.split('-'); if (a) p.pmin = a; if (b) p.pmax = b; }
-        if (st.orden) { const [k, d] = st.orden.split('-'); if (k === 'precio') p.oprecio = d; else p.ocodigo = d; }
+        if (st.orden) { const [k, d] = st.orden.split('-'); if (k === 'precio') p.oprecio = d; else if (k === 'nuevos') p.onuevos = 1; else p.ocodigo = d; }
         return p;
     }
 
@@ -73,9 +74,9 @@
         const low = !out && it.stock !== null && it.stock <= 3;
         const exact = !!st.q && it.sku.toLowerCase() === st.q.toLowerCase();
         return '<article class="tn-card' + (out ? ' out' : '') + (exact ? ' exact' : '') + '" data-sku="' + esc(it.sku) + '" style="--i:' + (i % 12) + '">'
-            + '<button type="button" class="tn-ph" data-quick="' + esc(it.sku) + '" aria-label="Ver detalle de ' + esc(it.sku) + '">'
+            + '<button type="button" class="tn-ph" data-tap="' + esc(it.sku) + '" aria-label="' + (out ? 'Ver detalle de ' : 'Agregar al pedido: ') + esc(it.sku) + '">'
             + '<img src="' + esc(it.cover) + '" alt="' + esc(it.name || it.sku) + '" loading="lazy" decoding="async" width="400" height="400">'
-            + (out ? '<span class="tn-badge">Agotado</span>' : (exact ? '<span class="tn-badge ok">Referencia exacta</span>' : '')) + '</button>'
+            + (out ? '<span class="tn-badge">Agotado</span>' : (exact ? '<span class="tn-badge ok">Referencia exacta</span>' : '')) + '<span class="tn-qb" hidden></span></button>'
             + '<div class="tn-info"><span class="tn-code">' + esc(it.sku) + '</span><span class="tn-nm">' + esc(nameOf(it)) + '</span>'
             + '<div class="tn-pr">' + (it.price ? '<b>' + money(it.price) + '</b><small>COP</small>' : '<b class="ask">Consultar precio</b>') + (low ? '<small class="low">Quedan ' + it.stock + '</small>' : '') + '</div>'
             + '<button type="button" class="tn-detail" data-quick="' + esc(it.sku) + '">Ver detalle</button>'
@@ -90,7 +91,7 @@
         if (seq !== st.seq) return;
         if (reset) { grid.innerHTML = ''; paintCats(); }
         if (reset) lastCat = null;
-        const group = !st.q && !st.cat && !st.marca;
+        const group = !st.q && !st.cat && !st.marca && st.orden !== 'nuevos-desc';
         const base = grid.querySelectorAll('.tn-card').length;
         grid.insertAdjacentHTML('beforeend', d.items.map((it, i) => {
             let h = '';
@@ -100,7 +101,7 @@
         grid.querySelectorAll('.tn-card:not([data-ok])').forEach((c) => { c.dataset.ok = '1'; paintAdd(c, c.dataset.sku); });
         st.pages = d.pages;
         $('tnMore').hidden = st.page >= st.pages;
-        $('tnEmpty').hidden = grid.children.length > 0;
+        $('tnEmpty').hidden = grid.children.length > 0; if (!$('tnEmpty').hidden) $('tnEmpty').innerHTML = emptyText();
         $('tnCount').textContent = d.total ? d.total.toLocaleString('es-CO') + (d.total === 1 ? ' producto' : ' productos') : '';
         if (d.facets && d.facets.brands) fillBrands(d.facets.brands);
         paintCart();
@@ -138,7 +139,34 @@
         reload(); window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     function filtersCount() { return [st.cat, st.marca, st.genero, st.stock, st.precio, st.orden].filter(Boolean).length; }
+    // Filtros activos como chips con ✕ (y los mismos botones si no hay resultados)
+    const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    const optTxt = (id) => { const o = $(id).selectedOptions[0]; return o ? o.textContent : ''; };
+    function activeChips() {
+        const c = [];
+        if (st.q) c.push(['q', '«' + st.q + '»']);
+        if (st.cat) c.push(['cat', st.cat]); if (st.marca) c.push(['marca', st.marca]);
+        if (st.genero) c.push(['genero', cap(st.genero)]); if (st.precio) c.push(['precio', optTxt('tnPrecio')]);
+        if (st.stock) c.push(['stock', 'Solo con stock']); if (st.orden) c.push(['orden', optTxt('tnOrden')]);
+        return c;
+    }
+    function paintChips() {
+        const c = activeChips(), box = $('tnChips');
+        box.hidden = !c.length;
+        box.innerHTML = c.map((x) => '<button type="button" class="tn-fchip" data-chipx="' + x[0] + '" aria-label="Quitar filtro ' + esc(x[1]) + '">' + esc(x[1]) + ' <span aria-hidden="true">✕</span></button>').join('');
+    }
+    function emptyText() {
+        const c = activeChips();
+        return 'No encontramos productos con esa búsqueda.' + (c.length ? ' Quita un filtro para ver más:<div class="tn-chips tn-chips-e">' + c.map((x) => '<button type="button" class="tn-fchip" data-chipx="' + x[0] + '">Quitar «' + esc(x[1]) + '» <span aria-hidden="true">✕</span></button>').join('') + '</div>' : ' Prueba con otra referencia.');
+    }
+    function dropFilter(k) {
+        if (k === 'q') { st.q = ''; $('tnQ').value = ''; } else if (k === 'cat') { st.cat = ''; $('tnCat').value = ''; } else if (k === 'marca') { st.marca = ''; $('tnMarca').value = ''; }
+        else if (k === 'genero') st.genero = ''; else if (k === 'precio') { st.precio = ''; $('tnPrecio').value = ''; } else if (k === 'stock') st.stock = false; else if (k === 'orden') { st.orden = ''; $('tnOrden').value = ''; }
+        reload();
+    }
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-chipx]'); if (b) dropFilter(b.dataset.chipx); });
     function syncFilterUI() {
+        paintChips();
         const n = filtersCount(); $('tnFilterN').hidden = !n; $('tnFilterN').textContent = n; $('tnClear').hidden = !n;
         $('tnGenero').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === st.genero)));
         $('tnStock').setAttribute('aria-pressed', String(st.stock));
@@ -205,6 +233,10 @@
         if (d) { setQty(c.dataset.sku, qtyOf(c.dataset.sku) + Number(d.dataset.d)); if (Number(d.dataset.d) > 0) bump(); return; }
         if (p) { const i = c.querySelector('.tn-qi'); i.value = clampQ(Number(i.value) + Number(p.dataset.p)); return; }
         if (ad) { const i = c.querySelector('.tn-qi'); setQty(c.dataset.sku, qtyOf(c.dataset.sku) + clampQ(i.value)); bump(); if (docked()) openDrawer(); return; }
+        if (e.target.closest('[data-tap]')) { // tocar la foto = sumar 1 al pedido (agotado: abre el detalle)
+            if (isOut(meta[c.dataset.sku])) return quick(c.dataset.sku);
+            setQty(c.dataset.sku, qtyOf(c.dataset.sku) + 1); bump(); if (docked()) openDrawer(); return;
+        }
         if (e.target.closest('[data-quick]')) quick(c.dataset.sku);
     });
     $('tnGrid').addEventListener('change', (e) => {

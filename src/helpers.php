@@ -1740,6 +1740,20 @@ function tiendaRulesSql(): array
     return [$sql . " AND (UPPER(TRIM(p.category)) IN ($in) OR UPPER(TRIM(p.brand)) IN ($in))", array_merge($b, $b)];
 }
 
+/** «Inventario actualizado hace 2 h» (última carga SYS aplicada); '' si no hay. */
+function inventoryUpdatedLabel(): string
+{
+    try {
+        $at = getDB()->query("SELECT COALESCE(completed_at, created_at) FROM inventory_imports WHERE status IN ('applied', 'partial') ORDER BY id DESC LIMIT 1")->fetchColumn();
+    } catch (\Throwable $e) { return ''; }
+    $t = $at ? strtotime((string) $at . ' UTC') : false; // se guarda en UTC
+    if (!$t) return '';
+    $m = max(0, (int) floor((time() - $t) / 60));
+    if ($m < 60) return 'Inventario actualizado hace ' . max(1, $m) . ' min';
+    if ($m < 1440) return 'Inventario actualizado hace ' . (int) floor($m / 60) . ' h';
+    return 'Inventario actualizado el ' . date('d/m/Y', $t - 5 * 3600); // hora de Colombia
+}
+
 /** Categorías marcadas como «Promocional» (salen primero en la tienda). */
 function promoCategories(PDO $db): array
 {

@@ -62,13 +62,15 @@ $cartKey = $moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'ki
                 </select>
                 <button type="button" class="mo-chip" id="moStock">Solo con stock</button>
                 <select id="moOrden" class="mo-sel" aria-label="Ordenar">
-                    <option value="">Ordenar: Código A-Z</option><option value="codigo-desc">Código Z-A</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option>
+                    <option value="">Ordenar: Código A-Z</option><option value="nuevos-desc">Novedades (lo más nuevo)</option><option value="codigo-desc">Código Z-A</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option>
                 </select>
                 <button type="button" class="mo-chip mo-clear" id="moClear" hidden>✕ Limpiar filtros</button>
             </div>
+            <div class="mo-fchips" id="moChips" hidden></div>
             <nav class="mo-crumbs" id="moCrumbs"></nav>
             <div class="mo-folders" id="moFolders"></div>
             <p class="mo-help" id="moHint"></p>
+            <p class="mo-help" id="moInv"></p>
             <div class="mo-items" id="moItems"></div>
             <div class="mo-more" id="moMore" hidden><button type="button" class="btn btn-secondary" id="moMoreBtn">Ver más</button></div>
         </div>
