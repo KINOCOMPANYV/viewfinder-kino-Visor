@@ -166,3 +166,18 @@ body.v2-legacy .v2-side { position: fixed; left: 0; top: 0; }
 .v2-table tr.v2-cathead small { color: var(--color-primary); letter-spacing: .04em; }
 .v2-table tr.v2-cathead:hover { background: transparent; }
 .v2-cathead-d { margin: .9rem 0 .1rem; padding-bottom: .35rem; border-bottom: 1px solid var(--color-border); font-size: .74rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted); }
+
+/* «Hoy»: inicio por rol */
+.v2-hoy { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+.v2-hoy-card { display: flex; flex-direction: column; gap: .35rem; padding: 1.25rem; text-decoration: none; color: inherit; border-left: 4px solid var(--color-border-hover); }
+.v2-hoy-card:hover { border-color: var(--color-primary); }
+.v2-hoy-card b { font-size: 1.05rem; }
+.v2-hoy-num { font-size: 2.4rem; font-weight: 600; line-height: 1; min-height: 0; }
+.v2-hoy-num:empty { display: none; }
+.v2-hoy-text { color: var(--color-text-muted); font-size: .9rem; flex: 1; }
+.v2-hoy-card .v2-btn { align-self: flex-start; margin-top: .6rem; }
+.v2-hoy-card.tone-info { border-left-color: var(--color-text-muted); }
+.v2-hoy-card.tone-warn { border-left-color: var(--color-warning); }
+.v2-hoy-card.tone-ok { border-left-color: var(--color-success); }
+.v2-hoy-card.tone-bad { border-left-color: var(--color-danger); }
+.v2-hoy-card.tone-plain { border-left-color: var(--color-primary); }

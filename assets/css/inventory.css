@@ -62,3 +62,11 @@
 @media(max-width:380px) { .inv-connections { grid-template-columns:1fr; }.inv-intro h2 { font-size:1.8rem; }.inv-history a { padding:.9rem; gap:.5rem; } }
 @media(prefers-reduced-motion:reduce) { .inv-page * { scroll-behavior:auto; transition:none; } }
 .inv-manual { margin-bottom:1.5rem; }.inv-batch { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin:.8rem 0 1rem; padding:.8rem; border:1px solid var(--color-border); border-radius:12px; }.inv-batch input[type=text],.inv-one input[type=text] { width:6.5rem; padding:.45rem .6rem; border:1px solid var(--color-border); border-radius:8px; background:transparent; color:inherit; }.inv-one { display:flex; gap:.5rem; align-items:center; }
+
+/* Pasos guiados */
+.inv-steps { display:flex; gap:.6rem; flex-wrap:wrap; margin:0 0 1.2rem; }
+.inv-steps a { display:inline-flex; align-items:center; gap:.5rem; padding:.65rem 1rem; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface); color:inherit; text-decoration:none; font-weight:600; }
+.inv-steps a:hover { border-color:var(--color-primary); }
+.inv-steps b { display:inline-grid; place-items:center; width:1.5rem; height:1.5rem; border-radius:50%; background:var(--color-primary); color:var(--color-on-primary); font-size:.8rem; }
+.inv-fold { margin:0 0 1.2rem; }
+.inv-fold > summary { cursor:pointer; }

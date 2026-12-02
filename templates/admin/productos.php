@@ -13,6 +13,10 @@ $xlsx = '/admin/products?' . http_build_query(array_filter($filters, fn($v) => $
     <div class="v2-bar">
         <label class="v2-search"><?= $ico('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>') ?>
             <input type="search" name="q" value="<?= e($filters['q']) ?>" placeholder="Buscar código, nombre, marca…" autocomplete="off"></label>
+        <?php $quick = [['Todos', ['stock' => '', 'estado' => '']], ['Sin stock', ['stock' => 'sin', 'estado' => '']], ['Sin foto', ['stock' => '', 'estado' => 'sinfoto']], ['Inactivos', ['stock' => '', 'estado' => 'inactivos']]];
+        foreach ($quick as [$ql, $qv]): $qon = $filters['stock'] === $qv['stock'] && $filters['estado'] === $qv['estado']; ?>
+        <a class="v2-chip<?= $qon ? ' on' : '' ?>" href="/admin/productos?<?= e($qs($qv)) ?>"><?= e($ql) ?></a>
+        <?php endforeach; ?>
         <label class="v2-chip<?= $nFilt ? ' on' : '' ?>" for="kpFt">Filtro <?php if ($nFilt): ?><b><?= $nFilt ?></b><?php endif; ?></label>
         <span class="v2-spacer"></span>
         <a class="v2-act" href="/admin/inventario">Actualizar inventario SYS</a>
