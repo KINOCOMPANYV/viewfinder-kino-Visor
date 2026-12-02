@@ -11,6 +11,45 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
     <?php if ($flash): ?><p class="inv-notice" role="status"><?= e($flash) ?></p><?php endif; ?>
     <?php if (!$ready): ?><div class="inv-notice inv-notice--warning" role="alert"><b>Preparación pendiente</b><p>Falta la migración 047 para guardar el historial. El inventario actual se conserva; la carga se habilita cuando termine la actualización.</p></div><?php endif; ?>
 
+
+    <?php if ($msReady): ?>
+    <section class="inv-panel inv-manual" id="manual" aria-labelledby="inv-manual-title">
+        <header class="inv-panel-head"><span class="inv-eyebrow">AJUSTE MANUAL</span><h2 id="inv-manual-title">Editar existencias a mano</h2><p>Un producto o un lote por filtro. Cada cambio queda guardado con quién y cuándo. La próxima carga SYS vuelve a poner el valor de SYS.</p></header>
+        <form method="get" class="inv-report-tools" action="/admin/inventario#manual">
+            <label>Buscar<input type="search" name="ms_q" value="<?= e($msFilters['q']) ?>" placeholder="Código, nombre o marca"></label>
+            <label>Categoría<select name="ms_cat"><option value="">Todas</option><?php foreach ($msCats as $c): ?><option value="<?= e($c['category']) ?>" <?= $c['category'] === $msFilters['categoria'] ? 'selected' : '' ?>><?= e($c['category']) ?> (<?= (int) $c['n'] ?>)</option><?php endforeach; ?></select></label>
+            <label>Marca<select name="ms_marca"><option value="">Todas</option><?php foreach ($msBrands as $b): ?><option value="<?= e($b['brand']) ?>" <?= $b['brand'] === $msFilters['marca'] ? 'selected' : '' ?>><?= e($b['brand']) ?> (<?= (int) $b['n'] ?>)</option><?php endforeach; ?></select></label>
+            <label>Existencias<select name="ms_stock"><option value="">Todas</option><option value="con" <?= $msFilters['stock'] === 'con' ? 'selected' : '' ?>>Con stock</option><option value="sin" <?= $msFilters['stock'] === 'sin' ? 'selected' : '' ?>>Sin stock</option></select></label>
+            <button type="submit" class="v2-chip">Filtrar</button>
+        </form>
+        <p class="inv-help"><b><?= $number($msTotal) ?></b> productos con este filtro.</p>
+        <?php if ($msTotal > 0): ?>
+        <form method="post" class="inv-batch" data-inventory-form>
+            <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="lote"><input type="hidden" name="esperado" value="<?= (int) $msTotal ?>">
+            <input type="hidden" name="ms_q" value="<?= e($msFilters['q']) ?>"><input type="hidden" name="ms_cat" value="<?= e($msFilters['categoria']) ?>"><input type="hidden" name="ms_marca" value="<?= e($msFilters['marca']) ?>"><input type="hidden" name="ms_stock" value="<?= e($msFilters['stock']) ?>">
+            <b>Cambiar los <?= $number($msTotal) ?> del filtro:</b>
+            <select name="modo" aria-label="Qué hacer"><option value="poner">Poner</option><option value="sumar">Sumar</option><option value="restar">Restar</option></select>
+            <input type="text" name="cantidad" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="Cantidad" required aria-label="Cantidad">
+            <label class="inv-option"><input type="checkbox" name="confirmar" value="1" required><span>Confirmo el cambio en lote (máx. <?= ManualStock::MAX_BATCH ?>)</span></label>
+            <button type="submit" class="v2-btn">Aplicar al lote</button>
+            <p class="inv-progress" data-inventory-progress role="status" aria-live="polite" hidden>Aplicando…</p>
+        </form>
+        <?php endif; ?>
+        <table class="inv-table"><caption class="inv-sr-only">Existencias por producto</caption><thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Categoría</th><th scope="col">Existencias</th></tr></thead><tbody>
+        <?php foreach ($msRows as $r): ?><tr>
+            <td data-label="Código"><b><?= e($r['sku']) ?></b></td><td data-label="Nombre"><?= e($r['name']) ?></td><td data-label="Categoría"><?= e($r['category'] ?: '—') ?></td>
+            <td data-label="Existencias"><form method="post" class="inv-one"><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="ajustar"><input type="hidden" name="product_id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="ms_q" value="<?= e($msFilters['q']) ?>"><input type="hidden" name="ms_cat" value="<?= e($msFilters['categoria']) ?>"><input type="hidden" name="ms_marca" value="<?= e($msFilters['marca']) ?>"><input type="hidden" name="ms_stock" value="<?= e($msFilters['stock']) ?>"><input type="hidden" name="ms_pag" value="<?= (int) $msPage ?>"><input type="text" name="cantidad" inputmode="numeric" pattern="[0-9]*" maxlength="7" value="<?= $r['cur'] === null ? '' : (int) $r['cur'] ?>" placeholder="—" aria-label="Existencias de <?= e($r['sku']) ?>"><button type="submit" class="v2-chip">Guardar</button></form></td>
+        </tr><?php endforeach; ?>
+        <?php if (!$msRows): ?><tr><td colspan="4">No hay productos con ese filtro.</td></tr><?php endif; ?>
+        </tbody></table>
+        <?php $msLink = fn($pg) => '/admin/inventario?' . http_build_query($msQuery + ['ms_pag' => $pg]) . '#manual'; ?>
+        <nav class="inv-pagination" aria-label="Páginas de productos"><?php if ($msPage > 1): ?><a class="v2-chip" href="<?= e($msLink($msPage - 1)) ?>">← Anterior</a><?php endif; ?><span>Página <?= $msPage ?> de <?= $msPages ?></span><?php if ($msPage < $msPages): ?><a class="v2-chip" href="<?= e($msLink($msPage + 1)) ?>">Siguiente →</a><?php endif; ?></nav>
+        <?php if ($msLog): ?><details class="inv-exports"><summary>Últimos ajustes manuales</summary><ul class="inv-help"><?php foreach ($msLog as $l): ?><li><?= e($l['sku']) ?>: <?= $l['old_stock'] === null ? '—' : (int) $l['old_stock'] ?> → <?= (int) $l['new_stock'] ?> · <?= e($l['user_name']) ?> · <?= e($date($l['created_at'])) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
+    </section>
+    <?php elseif (!$canSys): ?><div class="inv-notice inv-notice--warning">Falta la migración 049 para ajustar existencias a mano.</div>
+    <?php endif; ?>
+
+    <?php if ($canSys): ?>
     <section class="inv-intro" aria-labelledby="inv-intro-title">
         <div><span class="inv-eyebrow">CENTRO DE INVENTARIO</span><h2 id="inv-intro-title">Del archivo SYS a todo KINO.</h2><p>Actualiza existencias y precios para Productos, Vender y el catálogo desde un solo lugar.</p></div>
         <div class="inv-actions"><a class="v2-btn" href="/admin/productos">Ver productos</a><a class="v2-chip" href="/tienda" target="_blank" rel="noopener">Abrir tienda ↗</a></div>
@@ -78,6 +117,7 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
     </section>
     <?php endif; ?>
     <p class="inv-footer">SYS es la fuente de existencias. Los pedidos todavía no reservan ni descuentan inventario.</p>
+    <?php endif; ?>
 </div>
 <script src="<?= e(assetVersion('/assets/js/inventory.js')) ?>" defer></script>
 <?php include __DIR__ . '/partials/v2_end.php'; ?>
