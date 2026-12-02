@@ -12,6 +12,7 @@ $configTools = [
     'sync' => ['/admin/sync', '🔄 Sincronizar', 'Índice de Drive, Hoja master, portadas y «¿Por qué no sale la foto?».', 'Catálogo y fotos'],
     'hoja' => ['/admin/hoja', '📋 Hoja master', 'Vista previa de la Hoja master.', 'Datos'],
     'problemas' => ['/admin/problemas', '🩺 Problemas', 'Productos y fotos con algo por corregir.', 'Datos'],
+    'shopify' => ['/admin/shopify', '🛍 Enviar a Shopify', 'Vista previa y envío de existencias y precios SYS a Shopify Poedagar.', 'Datos'],
     'inventario' => ['/admin/inventario', '📦 Inventario', 'Actualizar stock y precios SYS, ver historial y reintentar envíos a la Hoja master.', 'Datos'],
     'precios' => ['/admin/precios', '💲 Precios', 'Precio SYS, multiplicador y precio público.', 'Datos'],
     'condenados' => ['/admin/condenados', '🚫 Condenados', 'Códigos que se ignoran en todo el sistema.', 'Datos'],
