@@ -1,7 +1,7 @@
 <?php
 /**
  * /pedidos (lista por etapa) y /pedidos/{id} (detalle, historial, cambio de etapa). Solo personal (requireStaff).
- * POST action=move (to, note) | discount (pct) con csrf_token. Reglas del dueño 2026-11-26: ver docs/AVANCES.md.
+ * POST action=move (to, note) | revert (to, note: devolver a etapa anterior) | delete | discount (pct) con csrf_token. Reglas del dueño 2026-11-26: ver docs/AVANCES.md.
  */
 require_once __DIR__ . '/../services/Orders.php';
 $db = getDB();
@@ -27,6 +27,8 @@ if ($orderId > 0) {
             $err = 'Token inválido. Recarga la página.';
         } elseif ($act === 'move') {
             $err = Orders::move($db, $orderId, (string) ($_POST['to'] ?? ''), trim((string) ($_POST['note'] ?? '')), $me, $role);
+        } elseif ($act === 'revert') {
+            $err = Orders::revert($db, $orderId, (string) ($_POST['to'] ?? ''), trim((string) ($_POST['note'] ?? '')), $me, $role);
         } elseif ($act === 'delete') {
             $err = Orders::deletePasswordOk((string) ($_POST['password'] ?? ''))
                 ?? Orders::softDelete($db, $orderId, trim((string) ($_POST['note'] ?? '')), $me, $role);

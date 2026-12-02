@@ -155,6 +155,44 @@ class Orders
         return null;
     }
 
+    /** Etapas a las que se puede devolver un pedido desde `$from` (hacia atrás, sin pasar por «Recibido»). */
+    public static function backStages(string $from): array
+    {
+        $line = ['por_alistar', 'en_alistamiento', 'listo_facturar', 'facturado'];
+        $i = array_search($from, $line, true);
+        return $i === false ? [] : array_slice($line, 0, $i);
+    }
+
+    /**
+     * Devuelve el pedido a una etapa anterior (Admin, Dev o Facturación, motivo obligatorio). Si estaba facturado, quita la marca;
+     * si vuelve a alistamiento, reabre el checklist de bodega (los productos ya alistados siguen marcados y se desbloquean con clave).
+     * Queda en el historial. Devuelve mensaje de error o null.
+     */
+    public static function revert(PDO $db, int $id, string $to, string $reason, ?array $user, string $role): ?string
+    {
+        if (!self::canDelete($role)) return 'Tu perfil no puede devolver pedidos. Lo hace Facturación o Administración.';
+        if (trim($reason) === '') return 'Escribe el motivo para devolver el pedido.';
+        $s = $db->prepare('SELECT stage, warehouse_order_id FROM orders WHERE id = ?');
+        $s->execute([$id]);
+        $o = $s->fetch(PDO::FETCH_ASSOC);
+        if (!$o) return 'Pedido no encontrado.';
+        if (!in_array($to, self::backStages($o['stage']), true)) return 'No se puede devolver de «' . self::label($o['stage']) . '» a «' . self::label($to) . '».';
+        if (!$o['warehouse_order_id']) return 'Este pedido no tiene checklist de bodega.';
+        $db->beginTransaction();
+        try {
+            $sets = 'invoiced_at = NULL';
+            if ($to !== 'listo_facturar') $sets .= ", status = 'pendiente', finished_at = NULL";
+            $db->prepare("UPDATE warehouse_orders SET $sets WHERE id = ? AND deleted_at IS NULL")->execute([$o['warehouse_order_id']]);
+            $db->prepare('UPDATE orders SET stage = ?, stage_at = NOW() WHERE id = ?')->execute([$to, $id]);
+            self::addHistory($db, $id, $o['stage'], $to, 'Devuelto: ' . $reason, $user);
+            $db->commit();
+        } catch (\Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+        return null;
+    }
+
     /** Quién puede eliminar un pedido (aunque esté facturado): Admin, Dev y Facturación. */
     public static function canDelete(string $role): bool
     {
