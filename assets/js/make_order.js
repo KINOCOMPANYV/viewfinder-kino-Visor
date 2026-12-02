@@ -38,13 +38,30 @@
     function drawItems(items, append) {
         items.forEach((p) => { meta[p.sku] = p; });
         if (!append) lastCat = null;
-        const group = !st.q && !st.marca; // con búsqueda o una sola categoría no hacen falta encabezados
+        const group = !st.q && !st.marca && st.orden !== 'nuevos-desc'; // con búsqueda o una sola categoría no hacen falta encabezados
         const html = items.map((p) => {
             let h = '';
             if (group && p.category !== lastCat) { lastCat = p.category; h = '<h3 class="mo-cat">' + esc(p.category || 'Sin categoría') + '</h3>'; }
             return h + tile(p);
         }).join('');
         $('moItems').innerHTML = append ? $('moItems').innerHTML + html : html;
+    }
+    // Filtros activos como chips con ✕ (igual que en la tienda)
+    const optTxt = (id) => { const o = $(id).selectedOptions[0]; return o ? o.textContent : ''; };
+    function activeChips() {
+        const c = [];
+        if (st.q) c.push(['q', '«' + st.q + '»']);
+        if (st.marca) c.push(['marca', st.marca]);
+        if (st.genero) c.push(['genero', st.genero.charAt(0).toUpperCase() + st.genero.slice(1)]);
+        if (st.precio) c.push(['precio', optTxt('moPrecio')]);
+        if (st.stock) c.push(['stock', 'Solo con stock']);
+        if (st.orden) c.push(['orden', optTxt('moOrden')]);
+        return c;
+    }
+    function chips() {
+        const c = activeChips(), box = $('moChips');
+        box.hidden = !c.length;
+        box.innerHTML = c.map((x) => '<button type="button" class="mo-chip" data-chipx="' + x[0] + '" aria-label="Quitar filtro ' + esc(x[1]) + '">' + esc(x[1]) + ' ✕</button>').join('');
     }
     function crumbs(path) {
         const bits = [st.marca || st.q ? '<a href="#" data-f="">Todas las categorías</a>' : '<span>Todas las categorías</span>'];
@@ -59,7 +76,7 @@
         if (st.genero) params.set('genero', st.genero);
         if (st.stock) params.set('stock', 'con');
         if (st.precio) { const [a, b] = st.precio.split('-'); if (a) params.set('pmin', a); if (b) params.set('pmax', b); }
-        if (st.orden) { const [k, d] = st.orden.split('-'); params.set(k === 'precio' ? 'oprecio' : 'ocodigo', d); }
+        if (st.orden) { const [k, d] = st.orden.split('-'); if (k === 'nuevos') params.set('onuevos', 1); else params.set(k === 'precio' ? 'oprecio' : 'ocodigo', d); }
         params.set('cats', 1);
         if (!st.facets) params.set('facets', 1);
         $('moHint').textContent = append ? '' : 'Cargando…';
@@ -71,9 +88,10 @@
             st.facets = true;
             $('moMarca').innerHTML = '<option value="">Todas las categorías</option>' + j.facets.brands.map((b) => '<option>' + esc(b) + '</option>').join('');
             st.cats = j.facets.cats || [];
+            $('moInv').textContent = j.facets.inv || '';
             if (!j.facets.prices) { $('moPrecio').hidden = true; }
         }
-        crumbs(j.path);
+        crumbs(j.path); chips();
         const on = !!(st.marca || st.genero || st.stock || st.precio);
         $('moClear').hidden = !on;
         if (!append) {
@@ -85,13 +103,21 @@
         $('moMore').hidden = st.page >= j.pages;
         const catsShown = !st.marca && !st.q && !on;
         $('moHint').textContent = catsShown ? 'Elige una categoría o busca por código.'
-            : (!j.items.length ? (st.q ? 'Sin resultados para «' + st.q + '».' : 'No hay productos aquí.') : (j.total ? j.total + ' producto' + (j.total === 1 ? '' : 's') : ''));
+            : (!j.items.length ? (st.q ? 'Sin resultados para «' + st.q + '».' : 'No hay productos aquí.') + (activeChips().length ? ' Quita un filtro de arriba (✕) para ver más.' : '') : (j.total ? j.total + ' producto' + (j.total === 1 ? '' : 's') : ''));
     }
     function go(cat) { st.marca = cat || ''; $('moMarca').value = st.marca; st.page = 1; st.q = ''; $('moQ').value = ''; load(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
     document.addEventListener('click', (ev) => {
         const f = ev.target.closest('[data-f]'); if (f) { ev.preventDefault(); go(''); return; }
         const c = ev.target.closest('[data-cat]'); if (c) { ev.preventDefault(); go(c.dataset.cat); return; }
+    });
+    $('moChips').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-chipx]'); if (!b) return; const k = b.dataset.chipx;
+        if (k === 'q') { st.q = ''; $('moQ').value = ''; } else if (k === 'marca') { st.marca = ''; $('moMarca').value = ''; }
+        else if (k === 'genero') { st.genero = ''; $('moGenero').querySelectorAll('.mo-chip').forEach((c) => c.classList.remove('on')); }
+        else if (k === 'precio') { st.precio = ''; $('moPrecio').value = ''; } else if (k === 'stock') { st.stock = false; $('moStock').classList.remove('on'); }
+        else if (k === 'orden') { st.orden = ''; $('moOrden').value = ''; }
+        refilter();
     });
     $('moItems').addEventListener('click', (ev) => {
         const tl = ev.target.closest('.mo-tile'); if (!tl) return;
@@ -112,8 +138,8 @@
         refilter();
     });
     $('moClear').addEventListener('click', () => {
-        Object.assign(st, { marca: '', genero: '', stock: false, precio: '' });
-        $('moMarca').value = ''; $('moPrecio').value = ''; $('moStock').classList.remove('on');
+        Object.assign(st, { marca: '', genero: '', stock: false, precio: '', orden: '' });
+        $('moOrden').value = ''; $('moMarca').value = ''; $('moPrecio').value = ''; $('moStock').classList.remove('on');
         $('moGenero').querySelectorAll('.mo-chip').forEach((c) => c.classList.remove('on'));
         refilter();
     });

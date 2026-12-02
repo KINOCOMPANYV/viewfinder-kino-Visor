@@ -352,3 +352,13 @@ body.tn-lock { overflow: hidden; }
 
 .tn-cat { grid-column: 1 / -1; margin: 1.1rem 0 .1rem; padding-bottom: .4rem; border-bottom: 1px solid var(--color-border); font-size: .74rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted); }
 .tn-cat:first-child { margin-top: 0; }
+
+/* Tocar la foto suma 1: contador sobre la foto, chips de filtros activos */
+.tn-ph { cursor: pointer; }
+.tn-qb { position: absolute; top: .5rem; right: .5rem; min-width: 26px; height: 26px; padding: 0 .4rem; border-radius: 999px; background: var(--tn-red); color: #fff; font-weight: 700; font-size: .85rem; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.tn-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: .5rem 0 .25rem; }
+.tn-chips-e { justify-content: center; margin-top: .9rem; }
+.tn-fchip { min-height: 36px; padding: 0 .8rem; border-radius: 999px; border: 1px solid var(--color-border-hover); background: var(--color-surface); color: var(--color-text); font-size: .85rem; font-weight: 600; cursor: pointer; }
+.tn-fchip:hover { border-color: var(--tn-red); }
+.tn-fchip:focus-visible, .tn-ph:focus-visible { outline: 2px solid var(--tn-red); outline-offset: 2px; }
+@media (pointer: coarse) { .tn-fchip { min-height: 44px; } }

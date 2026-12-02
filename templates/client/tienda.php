@@ -89,7 +89,7 @@ if ($banner) $hero = null; // con banner, la portada va sin la foto lateral
                 </select>
                 <button type="button" class="tn-pill" id="tnStock" aria-pressed="false">Solo con stock</button>
                 <select id="tnOrden" class="tn-sel" aria-label="Ordenar">
-                    <option value="">Ordenar: Código A-Z</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option><option value="codigo-desc">Código Z-A</option>
+                    <option value="">Ordenar: Código A-Z</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option><option value="nuevos-desc">Novedades (lo más nuevo)</option><option value="codigo-desc">Código Z-A</option>
                 </select>
                 <button type="button" class="tn-link" id="tnClear" hidden>Limpiar</button>
             </div>
@@ -158,6 +158,7 @@ if ($banner) $hero = null; // con banner, la portada va sin la foto lateral
             <button type="button" class="tn-sharebtn tn-sharewa" id="tnShareWa" aria-label="Enviar por WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20z"/></svg><span>WhatsApp</span></button>
             <small id="tnShareMsg" role="status" hidden></small>
         </div>
+        <div class="tn-chips" id="tnChips" aria-label="Filtros activos" hidden></div>
         <nav class="tn-subs" id="tnSubs" aria-label="Subcategorías" hidden></nav>
         <div class="tn-grid" id="tnGrid" aria-live="polite"></div>
         <p class="tn-empty" id="tnEmpty" hidden>No encontramos productos con esa búsqueda. Prueba con otra referencia o quita filtros.</p>
@@ -168,6 +169,7 @@ if ($banner) $hero = null; // con banner, la portada va sin la foto lateral
 <footer class="tn-foot">
     <b>Kino Company</b> · <?= e($tagline) ?>
     <span>Precios en pesos colombianos (COP). Pedidos por WhatsApp.</span>
+    <?php $inv = inventoryUpdatedLabel(); if ($inv !== ''): ?><span><?= e($inv) ?></span><?php endif; ?>
 </footer>
 
 <button type="button" class="tn-bottombar" id="tnBar" hidden><span id="tnBarN"></span><b id="tnBarT"></b><span class="tn-bar-go">Revisar pedido</span></button>
