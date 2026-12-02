@@ -34,6 +34,17 @@
         </form>
         <?php endif; ?>
         <?php endif; ?>
+        <?php $back = Orders::canDelete($role) ? Orders::backStages($order['stage']) : []; if ($back && $order['warehouse_order_id']): ?>
+        <details style="margin-top:.9rem"><summary class="v2-act" style="cursor:pointer">↩ Devolver a una etapa anterior</summary>
+            <form method="post" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem;align-items:center" onsubmit="return confirm('¿Devolver este pedido? Queda en el historial.')">
+                <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="revert">
+                <select name="to" style="padding:.55rem .7rem;border-radius:8px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit"><?php foreach ($back as $b): ?><option value="<?= e($b) ?>"><?= e(Orders::label($b)) ?></option><?php endforeach; ?></select>
+                <input name="note" required placeholder="Motivo (obligatorio)" style="flex:1 1 240px;padding:.55rem .7rem;border-radius:8px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit">
+                <button class="v2-btn" type="submit">Devolver</button>
+            </form>
+            <small class="v2-code">Si estaba facturado se quita la marca. Al volver a alistamiento se reabre el checklist; los productos alistados se cambian con la clave de desbloqueo. Después avanza normal.</small>
+        </details>
+        <?php endif; ?>
         <?php if ($order['stage'] === 'eliminado'): ?>
         <p style="margin:.8rem 0 0;color:var(--color-text-muted)">🗑 Pedido eliminado. Solo se conserva para consulta: el motivo y quién lo eliminó están en el historial.</p>
         <?php elseif (Orders::canDelete($role)): ?>
