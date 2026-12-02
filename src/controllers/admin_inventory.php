@@ -182,7 +182,7 @@ if ($msReady) {
     $msTotal = (int) $c->fetchColumn();
     $msPages = max(1, (int) ceil($msTotal / $msPerPage));
     $msPage = min($msPage, $msPages);
-    $q = $db->prepare('SELECT id, sku, name, category, committed, ' . stockBaseSql() . ' AS cur FROM products WHERE ' . $msWhere . ' ORDER BY ' . categoryOrderSql($db, 'category') . ', LENGTH(sku), sku LIMIT ' . $msPerPage . ' OFFSET ' . (($msPage - 1) * $msPerPage));
+    $q = $db->prepare('SELECT id, sku, name, category, committed, cover_image_url, ' . stockBaseSql() . ' AS cur FROM products WHERE ' . $msWhere . ' ORDER BY ' . categoryOrderSql($db, 'category') . ', LENGTH(sku), sku LIMIT ' . $msPerPage . ' OFFSET ' . (($msPage - 1) * $msPerPage));
     $q->execute($msParams);
     $msRows = $q->fetchAll(PDO::FETCH_ASSOC);
     $msCats = $db->query("SELECT category, COUNT(*) AS n FROM products WHERE category <> '' GROUP BY category ORDER BY category")->fetchAll(PDO::FETCH_ASSOC);

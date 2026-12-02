@@ -203,6 +203,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
 ## Historial (1 línea por PR)
+- 2026-12-02 (v2): lista manual de Inventario con miniatura, nombre enlazado a la ficha, «Editar» (→ Productos) y arreglo móvil del botón Guardar. El ajuste manual solo cambia `products.sys_stock` (no escribe la Hoja master).
 - 2026-12-02 (v2): Inventario abre primero con la lista de productos y filtros (corrección manual); pasos, tarjetas, carga SYS y cargas quedan debajo.
 - 2026-12-02 (v2): paleta azul noche/rojo Kino y Segoe UI del informe en todo el sistema.
 - 2026-12-02 (v2): 12 arreglos del informe de usuarios UX (cartera, envío honesto, bodega en servidor, guardado, sesiones, textos).
