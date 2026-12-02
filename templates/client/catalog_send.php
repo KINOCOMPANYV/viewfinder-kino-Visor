@@ -13,7 +13,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Enviar fotos con lista · Viewfinder</title>
+    <title>Enviar fotos con lista · Sistema Kino Company SAS V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
@@ -73,7 +73,7 @@
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">VF</span> Viewfinder</a>
+            <a href="/" class="logo"><span class="logo-icon">KC</span> Sistema Kino Company SAS V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>
                 <a href="/" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Catálogo</a>

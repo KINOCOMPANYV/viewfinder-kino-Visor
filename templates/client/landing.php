@@ -6,10 +6,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Viewfinder — Centro de Contenido</title>
+    <title>Sistema Kino Company SAS V1 — Centro de Contenido</title>
     <?= shareMetaTags([
-        'title' => 'Catálogo Kino — Viewfinder',
-        'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Viewfinder Visor.',
+        'title' => 'Catálogo Kino — Sistema Kino Company SAS V1',
+        'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Sistema Kino Company SAS V1.',
         'url' => publicBaseUrl() . '/',
     ]) ?>
     <style>
@@ -35,8 +35,8 @@
     <header class="header">
         <div class="container header-inner">
             <a href="/" class="logo">
-                <span class="logo-icon">VF</span>
-                Viewfinder
+                <span class="logo-icon">KC</span>
+                Sistema Kino Company SAS V1
             </a>
             <div style="display:flex; gap:0.5rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>

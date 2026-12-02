@@ -44,7 +44,7 @@ $fmtDay = function (string $d): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Novedades · Viewfinder</title>
+    <title>Novedades · Sistema Kino Company SAS V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}img{max-width:100%;height:auto}</style>
     <link rel="preconnect" href="https://lh3.googleusercontent.com">
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
@@ -54,7 +54,7 @@ $fmtDay = function (string $d): string {
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">VF</span> Viewfinder</a>
+            <a href="/" class="logo"><span class="logo-icon">KC</span> Sistema Kino Company SAS V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>
                 <a href="/mi-seleccion" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">📌 Mi selección</a>

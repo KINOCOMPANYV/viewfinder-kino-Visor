@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Login · Viewfinder</title>
+    <title>Admin Login · Sistema Kino Company SAS V1</title>
     <style>
         body {
             background: var(--color-bg,#161618);
@@ -19,9 +19,9 @@
     <div style="min-height:100vh; display:flex; align-items:center; justify-content:center;">
         <div class="container-sm fade-in" style="max-width:400px;">
             <div style="text-align:center; margin-bottom:2rem;">
-                <div class="logo" style="justify-content:center; font-size:2rem; margin-bottom:0.5rem;">
-                    <span class="logo-icon" style="width:48px;height:48px;font-size:1rem;">VF</span>
-                    Viewfinder
+                <div class="logo" style="justify-content:center; font-size:1.4rem; margin-bottom:0.5rem;">
+                    <span class="logo-icon" style="width:48px;height:48px;font-size:1rem;">KC</span>
+                    Sistema Kino Company SAS V1
                 </div>
                 <p style="color:var(--color-text-muted); font-size:0.9rem;">Panel de Administración</p>
             </div>

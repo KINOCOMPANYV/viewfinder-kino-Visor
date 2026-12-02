@@ -262,7 +262,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <title>
-        <?= $q ? e($q) . ' — ' : '' ?>Búsqueda · Viewfinder
+        <?= $q ? e($q) . ' — ' : '' ?>Búsqueda · Sistema Kino Company SAS V1
     </title>
     <?php
     // Vista previa al compartir la búsqueda por WhatsApp: foto del primer resultado
@@ -286,7 +286,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">VF</span> Viewfinder</a>
+            <a href="/" class="logo"><span class="logo-icon">KC</span> Sistema Kino Company SAS V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
