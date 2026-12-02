@@ -46,7 +46,7 @@
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">KC</span> Sistema Kino Company SAS V1 · Admin</a>
+            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
             <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
         </div>
     </header>

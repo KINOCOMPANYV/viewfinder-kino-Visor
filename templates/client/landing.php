@@ -35,7 +35,7 @@
     <header class="header">
         <div class="container header-inner">
             <a href="/" class="logo">
-                <span class="logo-icon">KC</span>
+                <span class="logo-icon">SK</span>
                 Sistema Kino Company SAS V1
             </a>
             <div style="display:flex; gap:0.5rem; align-items:center;">

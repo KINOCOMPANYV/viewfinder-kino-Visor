@@ -84,7 +84,7 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">KC</span> Sistema Kino Company SAS V1</a>
+            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <a href="/extractor" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Extractor</a>
                 <?= pedidosHeaderBtn() ?>
