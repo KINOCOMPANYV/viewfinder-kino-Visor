@@ -123,6 +123,15 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
                 <nav class="inv-pagination" aria-label="Páginas de observaciones"><?php if ($page > 1): ?><a class="v2-chip" href="<?= e($link(['pagina' => $page - 1])) ?>#resultado">← Anterior</a><?php endif; ?><span>Página <?= $page ?> de <?= $pages ?> · <?= $number(count($filtered)) ?> observaciones</span><?php if ($page < $pages): ?><a class="v2-chip" href="<?= e($link(['pagina' => $page + 1])) ?>#resultado">Siguiente →</a><?php endif; ?></nav>
                 <?php endif; ?>
             </details>
+            <?php if (!empty($result['cuadre'])): $cu = $result['cuadre']; $bad = count(array_filter($cu, fn($c) => (int) ($c['diferencia'] ?? 0) !== 0)); ?>
+            <details class="inv-report" <?= $bad ? 'open' : '' ?>><summary>Cuadre de pedidos facturados <span><?= $number(count($cu)) ?> códigos · <?= $number($bad) ?> con diferencia</span></summary>
+                <p class="inv-help">Compara cuánto bajó SYS con lo que KINO tenía comprometido por pedidos facturados. Diferencia 0 = cuadra. Positiva = SYS bajó de más (otras ventas). Negativa = SYS bajó menos: quizá falta facturar ese pedido en SYS. Los compromisos de esta carga ya se liberaron.</p>
+                <table class="inv-table"><thead><tr><th scope="col">Código</th><th scope="col">SYS antes</th><th scope="col">SYS nuevo</th><th scope="col">Comprometido</th><th scope="col">Diferencia</th><th scope="col">Pedidos</th></tr></thead><tbody>
+                <?php foreach (array_slice($cu, 0, 100) as $c): ?><tr><td data-label="Código"><b><?= e($c['codigo']) ?></b><small><?= e($c['nombre']) ?></small></td><td data-label="SYS antes"><?= $c['sys_antes'] === null ? '—' : (int) $c['sys_antes'] ?></td><td data-label="SYS nuevo"><?= $c['sys_nuevo'] === null ? '—' : (int) $c['sys_nuevo'] ?></td><td data-label="Comprometido"><?= (int) $c['comprometido'] ?></td><td data-label="Diferencia"><b><?= $c['diferencia'] === null ? '—' : (int) $c['diferencia'] ?></b></td><td data-label="Pedidos"><?= e($c['pedidos']) ?></td></tr><?php endforeach; ?>
+                </tbody></table>
+                <?php if (count($cu) > 100): ?><p class="inv-help">Se muestran 100; el reporte descargable trae todos (pestaña «Cuadre pedidos»).</p><?php endif; ?>
+            </details>
+            <?php endif; ?>
             <details class="inv-exports"><summary>Columnas para trabajar en Excel</summary><div class="inv-actions"><a class="v2-chip" href="<?= e($link(['descargar' => 'stock'])) ?>">Columna STOCK</a><a class="v2-chip" href="<?= e($link(['descargar' => 'precio'])) ?>">Columna PRICE</a></div><p class="inv-help">Conservan el orden de la Hoja master al comparar esta carga.</p></details>
         </div>
     </section>

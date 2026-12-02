@@ -27,6 +27,8 @@
             <?php endforeach; ?>
         </form>
         <?php endif; ?>
+        <style>@media print{.v2-side,.v2-top,.v2-more,.v2-noprint,#alistar,details.v2-card,form{display:none!important}.v2-main{margin:0!important;padding:0!important}.v2-card{box-shadow:none!important;border:0!important}body{background:#fff!important;color:#000!important}}</style>
+        <p style="margin:.9rem 0 0"><button type="button" class="v2-act v2-noprint" onclick="window.print()" title="Imprime o guarda en PDF desde el navegador">🖨 Imprimir recibo</button></p>
         <details class="v2-more" style="margin-top:.9rem"><summary class="v2-act" style="cursor:pointer">Más acciones</summary>
         <?php // Compartir (listo para facturar / facturado): pasa cliente y líneas (cantidad alistada, precio del pedido) a Remisión y a Enviar fotos con lista
         $shareLines = [];

@@ -136,9 +136,11 @@ class InventorySync
             $id = (int) $this->db->lastInsertId();
             try {
                 $this->db->beginTransaction();
+                require_once __DIR__ . '/StockCommit.php';
+                $snap = StockCommit::snapshot($this->db, $importAt);
                 $count = InventoryImport::applyToVisor($this->db, $safe, $negativeToZero);
                 $result['meta']['aplicado'] = $count;
-                require_once __DIR__ . '/StockCommit.php';
+                if ($snap) $result['cuadre'] = StockCommit::reconcile($this->db, $snap);
                 $result['meta']['comprometido_liberado'] = StockCommit::releaseForImport($this->db, $importAt);
                 $this->save($id, $result, 'applied', $sendSheet ? 'pending' : 'not_requested', '', $count);
                 $this->db->commit();
