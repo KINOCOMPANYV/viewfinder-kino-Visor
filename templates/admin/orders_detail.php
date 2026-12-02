@@ -28,6 +28,24 @@
         </form>
         <?php endif; ?>
         <details class="v2-more" style="margin-top:.9rem"><summary class="v2-act" style="cursor:pointer">Más acciones</summary>
+        <?php // Compartir (listo para facturar / facturado): pasa cliente y líneas (cantidad alistada, precio del pedido) a Remisión y a Enviar fotos con lista
+        $shareLines = [];
+        if (in_array($order['stage'], ['listo_facturar', 'facturado'], true)) {
+            if (!empty($whData['lines'])) {
+                foreach ($whData['lines'] as $l) { if ((int) ($l['qty'] ?? 0) > 0 && (string) ($l['code'] ?? '') !== '') $shareLines[] = ['code' => (string) $l['code'], 'qty' => (int) $l['qty'], 'desc' => (string) ($l['name'] ?? ''), 'priceText' => isset($l['price']) && $l['price'] !== null ? (string) $l['price'] : ''];
+                }
+            } else {
+                foreach ($items as $it) { if ((int) $it['qty'] > 0) $shareLines[] = ['code' => (string) $it['sku'], 'qty' => (int) $it['qty'], 'desc' => (string) $it['name'], 'priceText' => (string) (float) $it['unit_price']]; }
+            }
+        }
+        if ($shareLines): $sharePayload = ['order' => ['number' => $order['number'], 'client' => (string) $order['customer_name'], 'date' => date('d/m/Y'), 'phone' => (string) $order['customer_phone']], 'docType' => 'remision', 'discountPct' => $pct, 'discountCols' => $pct > 0, 'items' => $shareLines, 'warnings' => []]; ?>
+        <div class="v2-noprint" style="margin-top:.6rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center" id="shareBox" data-doc='<?= e(json_encode($sharePayload, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS)) ?>'>
+            <b>Compartir:</b>
+            <button type="button" class="v2-act" data-share="pdf" title="Abre la Remisión/Cotización con este cliente y estos productos">📄 Cotización / Remisión PDF</button>
+            <button type="button" class="v2-act" data-share="fotos" title="Abre Enviar fotos con lista con los códigos del pedido (ahí también está el catálogo PDF)">📤 Fotos para compartir</button>
+        </div>
+        <script>(function(){var b=document.getElementById('shareBox');if(!b)return;var d=JSON.parse(b.dataset.doc);b.addEventListener('click',function(ev){var t=ev.target.closest('[data-share]');if(!t)return;try{if(t.dataset.share==='pdf'){sessionStorage.setItem('kinoPedido',JSON.stringify(d));location.href='/lista-pedido';}else{sessionStorage.setItem('kinoCsText',d.items.map(function(i){return i.code;}).join('\n'));location.href='/enviar-catalogo';}}catch(e){alert('No se pudo pasar el pedido en este dispositivo.');}});})();</script>
+        <?php endif; ?>
         <?php $maxDisc = Orders::maxDiscount($role); if ($next && $maxDisc !== 0.0): ?>
         <form method="post" style="display:flex;gap:.5rem;margin-top:.6rem;align-items:center">
             <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="discount">
