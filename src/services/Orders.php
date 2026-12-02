@@ -152,6 +152,8 @@ class Orders
         $db->prepare('UPDATE orders SET stage = ?, stage_at = NOW(), responsible_user_id = ? WHERE id = ?')->execute([$to, $user['id'] ?? null, $id]);
         if ($to === 'por_alistar') self::toWarehouse($db, $id);
         self::addHistory($db, $id, $from, $to, $note, $user);
+        require_once __DIR__ . '/StockCommit.php';
+        StockCommit::sync($db, $id);
         return null;
     }
 
@@ -186,6 +188,8 @@ class Orders
             $db->prepare('UPDATE orders SET stage = ?, stage_at = NOW() WHERE id = ?')->execute([$to, $id]);
             self::addHistory($db, $id, $o['stage'], $to, 'Devuelto: ' . $reason, $user);
             $db->commit();
+            require_once __DIR__ . '/StockCommit.php';
+            StockCommit::sync($db, $id);
         } catch (\Throwable $e) {
             $db->rollBack();
             throw $e;
@@ -235,6 +239,10 @@ class Orders
                     ->execute([$o['warehouse_order_id']]);
             }
             $db->commit();
+            if ((int) $o['id'] > 0) {
+                require_once __DIR__ . '/StockCommit.php';
+                StockCommit::sync($db, (int) $o['id']);
+            }
         } catch (\Throwable $e) {
             $db->rollBack();
             throw $e;
@@ -288,6 +296,8 @@ class Orders
             $db->prepare('UPDATE orders SET stage = ?, stage_at = NOW(), items_count = ?, total = COALESCE(?, total) WHERE id = ?')
                 ->execute([$to, $w['items_count'], $w['total_final'], $o['id']]);
             self::addHistory($db, (int) $o['id'], $o['stage'], $to, 'Desde Pedidos bodega', null);
+            require_once __DIR__ . '/StockCommit.php';
+            StockCommit::sync($db, (int) $o['id']);
         } catch (\Throwable $e) { /* migración 041 pendiente: no frenar bodega */ }
     }
 

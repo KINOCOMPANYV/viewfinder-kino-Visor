@@ -14,7 +14,7 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
 
     <?php if ($msReady): ?>
     <section class="inv-panel inv-manual" id="manual" aria-labelledby="inv-manual-title">
-        <header class="inv-panel-head"><span class="inv-eyebrow">AJUSTE MANUAL</span><h2 id="inv-manual-title">Editar existencias a mano</h2><p>Un producto o un lote por filtro. Cada cambio queda guardado con quién y cuándo. La próxima carga SYS vuelve a poner el valor de SYS.</p></header>
+        <header class="inv-panel-head"><span class="inv-eyebrow">AJUSTE MANUAL</span><h2 id="inv-manual-title">Editar existencias a mano</h2><p>Un producto o un lote por filtro. Cada cambio queda guardado con quién y cuándo. La próxima carga SYS vuelve a poner el valor de SYS. «Comprometido» = unidades de pedidos facturados que SYS aún no refleja; disponible = SYS − comprometido.</p></header>
         <form method="get" class="inv-report-tools" action="/admin/inventario#manual">
             <label>Buscar<input type="search" name="ms_q" value="<?= e($msFilters['q']) ?>" placeholder="Código, nombre o marca"></label>
             <label>Categoría<select name="ms_cat"><option value="">Todas</option><?php foreach ($msCats as $c): ?><option value="<?= e($c['category']) ?>" <?= $c['category'] === $msFilters['categoria'] ? 'selected' : '' ?>><?= e($c['category']) ?> (<?= (int) $c['n'] ?>)</option><?php endforeach; ?></select></label>
@@ -35,12 +35,13 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
             <p class="inv-progress" data-inventory-progress role="status" aria-live="polite" hidden>Aplicando…</p>
         </form>
         <?php endif; ?>
-        <table class="inv-table"><caption class="inv-sr-only">Existencias por producto</caption><thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Categoría</th><th scope="col">Existencias</th></tr></thead><tbody>
+        <table class="inv-table"><caption class="inv-sr-only">Existencias por producto</caption><thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Categoría</th><th scope="col">Existencias SYS</th><th scope="col">Comprometido</th><th scope="col">Disponible</th></tr></thead><tbody>
         <?php foreach ($msRows as $r): ?><tr>
             <td data-label="Código"><b><?= e($r['sku']) ?></b></td><td data-label="Nombre"><?= e($r['name']) ?></td><td data-label="Categoría"><?= e($r['category'] ?: '—') ?></td>
             <td data-label="Existencias"><form method="post" class="inv-one"><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="ajustar"><input type="hidden" name="product_id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="ms_q" value="<?= e($msFilters['q']) ?>"><input type="hidden" name="ms_cat" value="<?= e($msFilters['categoria']) ?>"><input type="hidden" name="ms_marca" value="<?= e($msFilters['marca']) ?>"><input type="hidden" name="ms_stock" value="<?= e($msFilters['stock']) ?>"><input type="hidden" name="ms_pag" value="<?= (int) $msPage ?>"><input type="text" name="cantidad" inputmode="numeric" pattern="[0-9]*" maxlength="7" value="<?= $r['cur'] === null ? '' : (int) $r['cur'] ?>" placeholder="—" aria-label="Existencias de <?= e($r['sku']) ?>"><button type="submit" class="v2-chip">Guardar</button></form></td>
+            <td data-label="Comprometido"><?= (int) $r['committed'] ?></td><td data-label="Disponible"><b><?= $r['cur'] === null ? '—' : (int) $r['cur'] - (int) $r['committed'] ?></b></td>
         </tr><?php endforeach; ?>
-        <?php if (!$msRows): ?><tr><td colspan="4">No hay productos con ese filtro.</td></tr><?php endif; ?>
+        <?php if (!$msRows): ?><tr><td colspan="6">No hay productos con ese filtro.</td></tr><?php endif; ?>
         </tbody></table>
         <?php $msLink = fn($pg) => '/admin/inventario?' . http_build_query($msQuery + ['ms_pag' => $pg]) . '#manual'; ?>
         <nav class="inv-pagination" aria-label="Páginas de productos"><?php if ($msPage > 1): ?><a class="v2-chip" href="<?= e($msLink($msPage - 1)) ?>">← Anterior</a><?php endif; ?><span>Página <?= $msPage ?> de <?= $msPages ?></span><?php if ($msPage < $msPages): ?><a class="v2-chip" href="<?= e($msLink($msPage + 1)) ?>">Siguiente →</a><?php endif; ?></nav>
