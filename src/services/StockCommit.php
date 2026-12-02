@@ -41,6 +41,51 @@ final class StockCommit
         return self::release($db, "WHERE status = 'activo' AND created_at <= ?", [$importAtUtc], 'carga SYS');
     }
 
+    /**
+     * Antes de aplicar una carga SYS: por cada código con compromisos activos, existencias SYS actuales, unidades comprometidas y pedidos.
+     * @return array<string,array{sku:string,name:string,antes:?int,comprometido:int,pedidos:string}>
+     */
+    public static function snapshot(PDO $db, string $importAtUtc): array
+    {
+        $q = $db->prepare("SELECT c.sku, SUM(c.qty) AS q, GROUP_CONCAT(DISTINCT o.number ORDER BY o.number SEPARATOR ', ') AS pedidos
+            FROM stock_commits c LEFT JOIN orders o ON o.id = c.order_id WHERE c.status = 'activo' AND c.created_at <= ? GROUP BY c.sku ORDER BY c.sku LIMIT 2000");
+        $q->execute([$importAtUtc]);
+        $out = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out[$r['sku']] = ['sku' => $r['sku'], 'name' => '', 'antes' => null, 'comprometido' => (int) $r['q'], 'pedidos' => mb_substr((string) $r['pedidos'], 0, 200)];
+        foreach (array_chunk(array_keys($out), 200) as $chunk) {
+            $p = $db->prepare('SELECT sku, name, sys_stock FROM products WHERE sku IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+            $p->execute($chunk);
+            foreach ($p->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $out[$r['sku']]['name'] = mb_substr((string) $r['name'], 0, 80);
+                $out[$r['sku']]['antes'] = $r['sys_stock'] === null ? null : (int) $r['sys_stock'];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Cuadre tras la carga: cuánto bajó SYS frente a lo comprometido. diferencia = (SYS antes − SYS nuevo) − comprometido:
+     * 0 = SYS descontó justo lo facturado; > 0 = SYS bajó de más (otras ventas); < 0 = SYS bajó menos (quizá falta facturar allá).
+     * @return list<array<string,mixed>>
+     */
+    public static function reconcile(PDO $db, array $snapshot): array
+    {
+        $rows = [];
+        foreach (array_chunk(array_keys($snapshot), 200) as $chunk) {
+            $p = $db->prepare('SELECT sku, sys_stock FROM products WHERE sku IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+            $p->execute($chunk);
+            foreach ($p->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $s = $snapshot[$r['sku']];
+                $new = $r['sys_stock'] === null ? null : (int) $r['sys_stock'];
+                $drop = ($s['antes'] !== null && $new !== null) ? $s['antes'] - $new : null;
+                $rows[] = ['codigo' => $s['sku'], 'nombre' => $s['name'], 'sys_antes' => $s['antes'], 'sys_nuevo' => $new, 'comprometido' => $s['comprometido'],
+                    'baja_sys' => $drop, 'diferencia' => $drop === null ? null : $drop - $s['comprometido'], 'pedidos' => $s['pedidos']];
+            }
+        }
+        usort($rows, fn($a, $b) => abs((int) ($b['diferencia'] ?? 0)) <=> abs((int) ($a['diferencia'] ?? 0)));
+        return $rows;
+    }
+
     /** @return array<string,int> unidades finales por código (cantidad 0 no cuenta) */
     public static function lines(PDO $db, int $whId): array
     {

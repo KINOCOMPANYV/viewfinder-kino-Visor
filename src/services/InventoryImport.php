@@ -66,6 +66,11 @@ class InventoryImport
             $widths = array_map(fn($c) => $c === 'descripcion' ? 40 : ($c === 'nota' ? 60 : 16), array_values($keep));
             $sheets[$label] = ['rows' => $rows, 'widths' => $widths];
         }
+        if (!empty($result['cuadre'])) {
+            $rows = [['Código', 'Nombre', 'SYS antes', 'SYS nuevo', 'Comprometido (facturado en KINO)', 'Bajó SYS', 'Diferencia', 'Pedidos']];
+            foreach ($result['cuadre'] as $c) $rows[] = [$c['codigo'], $c['nombre'], $c['sys_antes'], $c['sys_nuevo'], $c['comprometido'], $c['baja_sys'], $c['diferencia'], $c['pedidos']];
+            $sheets['Cuadre pedidos'] = ['rows' => $rows, 'widths' => [18, 40, 10, 10, 16, 10, 12, 40]];
+        }
         return XlsxWriter::build($sheets);
     }
 
