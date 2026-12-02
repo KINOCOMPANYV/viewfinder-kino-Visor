@@ -22,7 +22,7 @@
 .mo-order{background:var(--color-surface,#1f1f22);border:1px solid var(--color-border,#34343a);border-radius:12px;padding:.7rem 1rem;margin-bottom:.6rem}
 .mo-order summary{cursor:pointer}
 .mo-order small{color:var(--color-text-muted,#9a9aa8);margin-left:.4rem}
-.mo-badge{background:#c4a46b;color:#111;border-radius:999px;padding:0 .5rem;font-size:.75rem}
+.mo-badge{background:var(--color-primary);color:var(--color-on-primary);border-radius:999px;padding:0 .5rem;font-size:.75rem}
 .mo-table{width:100%;border-collapse:collapse;margin-top:.5rem;font-size:.9rem}
 .mo-table th,.mo-table td{text-align:left;padding:.35rem .4rem;border-top:1px solid var(--color-border,#34343a)}
 

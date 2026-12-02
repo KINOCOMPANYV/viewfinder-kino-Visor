@@ -3646,3 +3646,47 @@ a.active, .filter-field.on, summary.filter-field.on { background: var(--color-su
 
 /* Contador del carrito «Hacer pedido» (v2) */
 .cart-count{display:inline-block;min-width:1.15rem;padding:0 .3rem;margin-left:.2rem;border-radius:999px;background:#fff;color:#111;font-size:.7rem;line-height:1.15rem;text-align:center;font-weight:700}
+
+/* ── Paleta y fuente del informe KINO (2026-12-02) ──
+   Azul noche #171d27 · rojo Kino #b91f31 · fondo #f8f9fb · borde #dde2e8 · texto #20252d · Segoe UI.
+   Reemplaza el dorado/grafito. Contrastes medidos: texto ≥ 4.5, botón rojo con texto blanco 6.7. */
+:root {
+    --font: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Roboto, sans-serif;
+    --color-bg: #11161e;
+    --color-surface: #171d27;
+    --color-surface-2: #1e2530;
+    --color-surface-3: #272f3c;
+    --color-text: #f4f6f9;
+    --color-text-muted: #aab4c3;
+    --color-text-dim: #8d9db3;
+    --color-primary: #ff7a89;
+    --color-primary-hover: #ff93a0;
+    --color-primary-light: #ffb0b9;
+    --color-primary-glow: rgba(255, 122, 137, 0.22);
+    --color-on-primary: #171d27;
+    --color-accent: #6ea8ff;
+    --color-danger: #ff8a8a;
+    --rgb-bg: 17 22 30; --rgb-surface: 23 29 39; --rgb-primary: 255 122 137;
+}
+:root[data-theme="light"] {
+    --color-bg: #f8f9fb;
+    --color-surface: #ffffff;
+    --color-surface-2: #edf0f5;
+    --color-surface-3: #dde2e8;
+    --color-border: #dde2e8;
+    --color-border-hover: #c3cbd6;
+    --color-text: #20252d;
+    --color-text-muted: #4a5565;
+    --color-text-dim: #5d6b7e;
+    --color-primary: #b91f31;
+    --color-primary-hover: #9c1a29;
+    --color-primary-light: #9c1a29;
+    --color-primary-glow: rgba(185, 31, 49, 0.18);
+    --color-on-primary: #fff;
+    --color-accent: #2c5aa0;
+    --color-danger: #b91f31;
+    --color-danger-strong: #b91f31;
+    --rgb-bg: 248 249 251; --rgb-surface: 255 255 255; --rgb-primary: 185 31 49;
+}
+:root[data-theme="light"] .header { background: rgb(248 249 251 / 0.85); }
+.header { border-top: 3px solid var(--color-primary); }

@@ -30,13 +30,13 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
         .ol-order { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:0.5rem 1rem; font-size:0.95rem; }
         .ol-order > * > span { color:var(--color-text-muted,#a0a0b0); display:block; font-size:0.78rem; }
         .ol-miss { color:#ff9f43; }
-        .ol-edit { width:100%; box-sizing:border-box; padding:0.35rem 0.5rem; margin:0.15rem 0; background:var(--color-surface,#1c1c1e); color:var(--color-text,#f0f0f0); border:1px solid #c4a46b; border-radius:6px; font:inherit; }
+        .ol-edit { width:100%; box-sizing:border-box; padding:0.35rem 0.5rem; margin:0.15rem 0; background:var(--color-surface,#1c1c1e); color:var(--color-text,#f0f0f0); border:1px solid var(--color-primary); border-radius:6px; font:inherit; }
         .ol-note { display:block; color:var(--color-text-muted,#a0a0b0); font-size:0.75rem; }
         .ol-field { cursor:pointer; }
         .ol-type { display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem 1.2rem; margin:0 0 1rem; padding:0.7rem 1rem; border-radius:10px;
-            border:1px solid #c4a46b55; background:#c4a46b14; font-size:0.92rem; }
+            border:1px solid color-mix(in srgb, var(--color-primary) 30%, transparent); background:color-mix(in srgb, var(--color-primary) 30%, transparent); font-size:0.92rem; }
         .ol-type label { cursor:pointer; }
-        .ol-type input { accent-color:#c4a46b; vertical-align:middle; }
+        .ol-type input { accent-color:var(--color-primary); vertical-align:middle; }
         .ol-type small { flex-basis:100%; color:var(--color-text-muted,#a0a0b0); }
         body.ol-remision .ol-type { border-color:#e0505a66; background:#e0505a14; }
         body.ol-remision .ol-type input, body.ol-remision .ol-field input, body.ol-remision .ol-opts input { accent-color:#e0505a; }
@@ -54,7 +54,7 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
         @keyframes olPulse { 0% { box-shadow:0 0 0 0 rgba(255,170,40,.6); } 70% { box-shadow:0 0 0 12px rgba(255,170,40,0); } 100% { box-shadow:0 0 0 0 rgba(255,170,40,0); } }
         @media (prefers-reduced-motion: reduce) { .ol-preview-btn { animation:none; } }
         .ol-field.off { opacity:0.45; text-decoration:line-through; }
-        .ol-field input, .ol-opts input { accent-color:#c4a46b; vertical-align:middle; }
+        .ol-field input, .ol-opts input { accent-color:var(--color-primary); vertical-align:middle; }
         .ol-opts { display:flex; flex-wrap:wrap; gap:0.4rem 1.2rem; margin-top:0.8rem; font-size:0.85rem; color:var(--color-text-muted,#c8c8d0); }
         .ol-opts label { cursor:pointer; }
         .ol-cols { flex-basis:100%; display:flex; flex-wrap:wrap; gap:0.3rem 1rem; padding:0.6rem 0.7rem; border:1px solid var(--color-surface-3,#2c2c2e); border-radius:8px; }
@@ -71,7 +71,7 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
         .ol-list .cd { font-weight:600; word-break:break-all; }
         .ol-list .cd small { display:block; font-weight:400; color:var(--color-text-muted,#a0a0b0); font-size:0.75rem; }
         .ol-list .cd small.nm { font-size:0.78rem; word-break:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-        .ol-list .q { font-size:1.05rem; font-weight:700; color:var(--color-primary-light, #c4a46b); white-space:nowrap; }
+        .ol-list .q { font-size:1.05rem; font-weight:700; color:var(--color-primary-light, var(--color-primary)); white-space:nowrap; }
         .ol-bar [hidden], #olBody[hidden], #olEmpty[hidden] { display:none !important; }
         @media (max-width: 640px) {
             .ol-list li { grid-template-columns:1.4rem 56px 1fr auto; gap:0.5rem; }
