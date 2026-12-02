@@ -24,7 +24,7 @@ if ($orderId > 0) {
         $act = (string) ($_POST['action'] ?? '');
         $err = null;
         if (!verifyCsrf()) {
-            $err = 'Token inválido. Recarga la página.';
+            $err = 'Tu sesión terminó. Recarga la página y vuelve a intentarlo.';
         } elseif ($act === 'move') {
             $err = Orders::move($db, $orderId, (string) ($_POST['to'] ?? ''), trim((string) ($_POST['note'] ?? '')), $me, $role);
         } elseif ($act === 'revert') {
@@ -51,7 +51,7 @@ if ($orderId > 0) {
                     ->execute([$orderId, $order['stage'], $order['stage'], 'Descuento ' . rtrim(rtrim(number_format($pct, 2, '.', ''), '0'), '.') . '%', $me['id'] ?? null, $me['username'] ?? 'admin']);
             }
         }
-        $_SESSION['orders_flash'] = $err ? ['err', $err] : ['ok', 'Listo.'];
+        $_SESSION['orders_flash'] = $err ? ['err', $err] : ['ok', 'Listo: ' . $order['number'] . ' ' . (($_POST['action'] ?? '') === 'move' ? 'pasó a «' . Orders::label((string) ($_POST['to'] ?? '')) . '».' : 'actualizado.')];
         redirect(($_POST['back'] ?? '') === 'lista' ? '/pedidos' : '/pedidos/' . $orderId);
     }
     $items = [];
@@ -116,6 +116,11 @@ $where = [$visSql];
 $args = $visArgs;
 if (isset(Orders::STAGES[$stage])) { $where[] = 'o.stage = ?'; $args[] = $stage; }
 else { $where[] = "o.stage <> 'eliminado'"; }
+$mine = !empty($_GET['mio']);
+if ($mine) { // «Me toca a mí»: se filtra en la consulta (antes del LIMIT) para que una tarea vieja no quede fuera
+    $mineSt = array_values(array_filter(array_keys(Orders::STAGES), fn($k) => !in_array($k, ['facturado', 'cancelado', 'eliminado'], true) && Orders::nextAction($role, $k)));
+    $where[] = $mineSt ? 'o.stage IN (' . implode(',', array_map(fn($k) => "'" . $k . "'", $mineSt)) . ')' : '1=0';
+}
 if ($q !== '') {
     $where[] = '(o.number LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ?)';
     $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
@@ -123,7 +128,6 @@ if ($q !== '') {
 }
 $rows = [];
 $counts = [];
-$mine = !empty($_GET['mio']);
 $mineN = 0;
 try {
     $st = $db->prepare("SELECT o.stage FROM orders o WHERE $visSql AND o.stage NOT IN ('facturado','cancelado','eliminado')");
@@ -132,7 +136,6 @@ try {
     $st = $db->prepare('SELECT o.* FROM orders o WHERE ' . implode(' AND ', $where) . ' ORDER BY o.id DESC LIMIT 200');
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    if ($mine) $rows = array_values(array_filter($rows, fn($o) => Orders::nextAction($role, $o['stage'])));
     $st = $db->prepare("SELECT o.stage, COUNT(*) FROM orders o WHERE $visSql GROUP BY o.stage");
     $st->execute($visArgs);
     $counts = $st->fetchAll(PDO::FETCH_KEY_PAIR);

@@ -143,6 +143,18 @@ function sessionUser(): ?array
         try {
             require_once __DIR__ . '/services/Users.php';
             $u = Users::find(getDB(), $id);
+            $ver = null;
+            try { // versión de acceso (migración 052): si cambió la clave, las sesiones abiertas antes ya no valen
+                $vs = getDB()->prepare('SELECT auth_version FROM users WHERE id = ?');
+                $vs->execute([$id]);
+                $ver = (int) $vs->fetchColumn();
+            } catch (\Throwable $e) { /* migración 052 pendiente: sin revocación */ }
+            if ($ver !== null && isset($_SESSION['auth_ver']) && (int) $_SESSION['auth_ver'] !== $ver) {
+                $u = null;
+                $_SESSION['login_error'] = 'Tu clave cambió. Entra de nuevo con la clave nueva.';
+            } elseif ($ver !== null && !isset($_SESSION['auth_ver'])) {
+                $_SESSION['auth_ver'] = $ver; // sesión anterior a la migración: se adopta la versión actual
+            }
             if ($u && (int) $u['is_active']) {
                 $cache = $u;
             } else {
@@ -300,7 +312,7 @@ function stockBaseSql(string $alias = ''): string
 function stockTag($stock): string
 {
     if ($stock === null || $stock === '' || $stock === false) return '';
-    return (int) $stock > 0 ? '<span class="stock-tag in">In Stock</span>' : '<span class="stock-tag out">Out stock</span>';
+    return (int) $stock > 0 ? '<span class="stock-tag in">Disponible</span>' : '<span class="stock-tag out">Agotado</span>';
 }
 
 /** Línea de precio para tarjetas y ficha; con $stock (ver stockSql) pone al lado «In Stock» / «Out stock». */

@@ -68,7 +68,7 @@ class Users
         $username = strtolower(trim($username));
         if (!self::validUsername($username)) return 'Usuario: 3 a 40 letras minúsculas, números, punto, guion o guion bajo.';
         if (defined('ADMIN_USER') && strtolower((string) ADMIN_USER) === $username) return 'Ese usuario está reservado.';
-        if (!in_array($role, self::manageable($actorRole), true)) return 'No puedes crear ese tipo de cuenta.';
+        if (!in_array($role, self::manageable($actorRole), true) || $role === 'cliente') return 'No puedes crear ese tipo de cuenta.';
         if (mb_strlen($password) < 8) return 'La clave debe tener al menos 8 caracteres.';
         try {
             $db->prepare("INSERT INTO users (username, name, password_hash, role) VALUES (?, ?, ?, ?)")

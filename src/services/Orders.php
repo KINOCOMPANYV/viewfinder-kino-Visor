@@ -5,10 +5,16 @@
  */
 class Orders
 {
+    /** Total final de un pedido (con su descuento). Es el único importe que se muestra en listas, ficha del cliente y detalle. */
+    public static function finalTotal(array $o): float
+    {
+        return round((float) ($o['total'] ?? 0) * (1 - (float) ($o['discount_pct'] ?? 0) / 100), 2);
+    }
+
     public const STAGES = [
         'recibido'  => 'Recibido',
-        'por_alistar' => 'Por alistar',
-        'en_alistamiento' => 'En alistamiento',
+        'por_alistar' => 'Por preparar',
+        'en_alistamiento' => 'En preparación',
         'listo_facturar' => 'Listo para facturar',
         'facturado' => 'Facturado',
         'cancelado' => 'Cancelado',

@@ -14,7 +14,19 @@
             body: JSON.stringify({ lines, who: who.trim(), checked: lines.filter((l) => l.checked).length, done: !!done, unlock: unlock || undefined }),
         }).then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'error ' + r.status); return j; }));
     }
-    const later = () => { clearTimeout(timer); timer = setTimeout(() => save(false).then(() => { msg.textContent = 'Guardado.'; }).catch((e) => { msg.textContent = '⚠️ No se guardó: ' + e.message; }), 800); };
+    // Estado de guardado real: «Guardado» solo después de que el servidor confirma; si falla, botón para reintentar.
+    let dirty = false, seq = 0;
+    const hhmm = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+    function autosave() {
+        const mine = ++seq; msg.textContent = 'Guardando…';
+        return save(false).then(() => { if (mine === seq) { dirty = false; msg.textContent = 'Guardado a las ' + hhmm() + '.'; } })
+            .catch((e) => {
+                msg.textContent = 'No se pudo guardar: ' + e.message + ' ';
+                const b = document.createElement('button'); b.type = 'button'; b.className = 'v2-act'; b.textContent = 'Reintentar'; b.onclick = autosave; msg.appendChild(b);
+            });
+    }
+    const later = () => { dirty = true; clearTimeout(timer); msg.textContent = 'Cambios sin guardar…'; timer = setTimeout(autosave, 800); };
+    window.addEventListener('beforeunload', (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
     const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
     const pct = +d.pct || 0;
     // Total en vivo: lo pedido (precio original × cantidad pedida) vs lo alistado (precio × cantidad actual), con descuento.
@@ -124,7 +136,7 @@
         document.getElementById('alWho').oninput = (e) => { who = e.target.value; later(); };
         document.getElementById('alDone').onclick = () => {
             if (pending() || !who.trim()) { msg.textContent = 'Marca todo y escribe quién chequeó.'; return; }
-            save(true).then(() => location.reload()).catch((e) => { msg.textContent = '⚠️ ' + e.message; });
+            save(true).then(() => { dirty = false; location.reload(); }).catch((e) => { msg.textContent = '⚠️ ' + e.message; });
         };
     }
     function zoom(code, src, name) {
@@ -137,11 +149,18 @@
         o.addEventListener('click', close); document.addEventListener('keydown', key); document.body.appendChild(o);
     }
     function unlockLine(l) {
-        const pw = window.prompt('Producto alistado. Para cambiarlo escribe la contraseña de un usuario Administración o Facturación:');
-        if (pw === null || pw === '') return;
-        l.checked = false;
-        save(false, { password: pw }).then(() => { msg.textContent = 'Desbloqueado: ya puedes editar ' + l.code + '.'; draw(); })
-            .catch((e) => { l.checked = true; msg.textContent = '⚠️ ' + e.message; draw(); });
+        // Campo de contraseña oculto (no se ve la clave); el servidor deja escrito quién autorizó.
+        const o = document.createElement('div'); o.className = 'al-lb'; o.setAttribute('role', 'dialog');
+        o.innerHTML = '<form style="background:var(--color-surface,#fff);color:var(--color-text,#20252d);padding:1.2rem;border-radius:10px;max-width:340px;width:90%;display:grid;gap:.6rem"><b>Producto ya alistado</b><small>Para cambiarlo, un usuario de Facturación o Administración debe escribir su contraseña. Queda registrado quién autorizó.</small><input type="password" autocomplete="off" placeholder="Contraseña" required style="padding:.6rem;border-radius:8px;border:1px solid var(--color-border,#ccc)"><div style="display:flex;gap:.5rem;justify-content:flex-end"><button type="button" class="v2-act">Cancelar</button><button class="v2-btn">Autorizar</button></div></form>';
+        const f = o.querySelector('form'), inp = o.querySelector('input');
+        const close = () => o.remove();
+        o.addEventListener('click', (ev) => { if (ev.target === o) close(); }); o.querySelector('button[type=button]').onclick = close;
+        f.onsubmit = (ev) => {
+            ev.preventDefault(); const pw = inp.value; if (!pw) return; close(); l.checked = false;
+            save(false, { password: pw }).then(() => { msg.textContent = 'Autorizado: ya puedes editar ' + l.code + '.'; draw(); })
+                .catch((e) => { l.checked = true; msg.textContent = '⚠️ ' + e.message; draw(); });
+        };
+        document.body.appendChild(o); inp.focus();
     }
     list.addEventListener('click', (e) => {
         const z = e.target.closest('.al-zoom'); if (z) { zoom(z.dataset.code, z.src, z.dataset.name); return; }

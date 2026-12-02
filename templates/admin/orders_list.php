@@ -1,4 +1,5 @@
 <?php include __DIR__ . '/partials/v2_start.php'; ?>
+<?php if (!empty($flash)): ?><p class="v2-card" role="status" style="padding:.8rem 1rem;color:var(--color-<?= $flash[0] === 'ok' ? 'success' : 'danger' ?>)"><?= e($flash[1]) ?></p><?php endif; ?>
 <?php if (!$tableOk): ?><p class="v2-card" style="padding:1rem">Falta aplicar la migración 041 (se aplica sola al desplegar).</p><?php endif; ?>
 <div class="v2-card">
     <form class="v2-bar" method="get" action="/pedidos">
@@ -27,11 +28,11 @@
                     <?php elseif ($na): ?><a class="v2-btn" href="/pedidos/<?= (int) $o['id'] ?><?= $na['go'] ?>"><?= e($na['label']) ?></a>
                     <?php else: ?><small class="v2-code">Espera a: <?= e(Orders::TURN[$o['stage']] ?? '') ?></small><?php endif; ?></td>
                 <td class="v2-hide-m"><?= (int) $o['items_count'] ?></td>
-                <td><?= (float) $o['total'] > 0 ? e(priceText($o['total'])) : '—' ?></td>
+                <td><?= (float) $o['total'] > 0 ? e(priceText(Orders::finalTotal($o))) : '—' ?></td>
                 <td class="v2-hide-m"><?= e(substr($o['created_at'], 0, 16)) ?></td>
             </tr>
         <?php endforeach; ?>
-        <?php if (!$rows): ?><tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--color-text-muted)">No hay pedidos<?= $stage !== '' || $q !== '' ? ' con ese filtro' : ' todavía' ?>.</td></tr><?php endif; ?>
+        <?php if (!$rows): ?><tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--color-text-muted)">No hay pedidos<?= $stage !== '' || $q !== '' || $mine ? ' con ese filtro. <a href="/pedidos">Limpiar filtros</a>' : ' todavía' ?></td></tr><?php endif; ?>
         </tbody>
     </table>
 </div>
