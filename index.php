@@ -630,6 +630,12 @@ if ($uri === '/admin/inventario') {
     exit;
 }
 
+if ($uri === '/admin/kyte') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_kyte.php';
+    exit;
+}
+
 if ($uri === '/admin/shopify') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_shopify.php';

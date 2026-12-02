@@ -14,6 +14,7 @@ $configTools = [
     'problemas' => ['/admin/problemas', '🩺 Problemas', 'Productos y fotos con algo por corregir.', 'Datos'],
     'shopify' => ['/admin/shopify', '🛍 Enviar a Shopify', 'Vista previa y envío de existencias y precios SYS a Shopify Poedagar.', 'Datos'],
     'inventario' => ['/admin/inventario', '📦 Inventario', 'Actualizar stock y precios SYS, ver historial y reintentar envíos a la Hoja master.', 'Datos'],
+    'kyte' => ['/admin/kyte', '📥 Importar desde KYTE', 'Excel de KYTE: qué se muestra en el catálogo y en qué categoría (vista previa, luego Aplicar).', 'Datos'],
     'precios' => ['/admin/precios', '💲 Precios', 'Precio SYS, multiplicador y precio público.', 'Datos'],
     'condenados' => ['/admin/condenados', '🚫 Condenados', 'Códigos que se ignoran en todo el sistema.', 'Datos'],
     'tienda' => ['/admin/tienda', '🛍️ Tienda', 'Catálogo de venta público: celular de avisos y datos de transferencia.', 'Documentos'],

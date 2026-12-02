@@ -136,7 +136,7 @@ class SheetWriter
             $line = array_fill(0, $width, '');
             $line[$idx['SKU']] = $r['code'];
             if ($idx['NAME'] !== false) $line[$idx['NAME']] = $r['desc'];
-            if ($idx['STOCK'] !== false) $line[$idx['STOCK']] = (int) $r['stock'];
+            if ($idx['STOCK'] !== false && ($r['stock'] ?? 0) !== null) $line[$idx['STOCK']] = (int) ($r['stock'] ?? 0); // stock null = dejar vacío (SYS manda)
             if ($idx['PRICE'] !== false && ($r['price'] ?? 0) > 0) $line[$idx['PRICE']] = $r['price'] + 0;
             $fk = InventoryImport::familyKey($r['code']);
             if ($fk !== '' && isset($fam[$fk])) {
@@ -154,6 +154,8 @@ class SheetWriter
                     $sinFam[] = $r['code'];
                 }
             }
+            // Categoría impuesta por quien llama (importación KYTE): gana sobre la del hermano o la carpeta
+            if (($r['category'] ?? '') !== '' && isset($copy['CATEGORY'])) $line[$copy['CATEGORY']] = $r['category'];
             $new[] = $line;
         }
         foreach (array_chunk($new, 1000) as $chunk) {
