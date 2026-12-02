@@ -622,6 +622,12 @@ if ($uri === '/admin/inventario') {
     exit;
 }
 
+if ($uri === '/admin/shopify') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_shopify.php';
+    exit;
+}
+
 if ($uri === '/admin/remision') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_remision.php';
