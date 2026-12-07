@@ -321,3 +321,4 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
   `/lista-pedido` la recibe en `window.KINO_REMISION`; logos de fábrica en `assets/img/remision/`, los subidos (data URL en el
   JSON) se sirven por `/lista-pedido/logo/{id}?v=…`. `order_list.js` → `remBand()` (franja con logos) y pie por página.
 - Si no hay esa tabla, sigue el recibo de siempre («N artículos» … «Total:», `5x código … $`).
+- `PriceImport::discrepancias()`: al subir un archivo KYTE compara su stock y precio con `products.sys_stock` / `sys_price × priceMultiplier()` y agrega al reporte los tipos `disc_stock` / `disc_precio` (solo informa). Admin → Inventario escribe PRICE/STOCK en la Hoja master siempre al subir SYS.
