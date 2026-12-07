@@ -272,7 +272,7 @@
     function drawList() {
         $('olList').innerHTML = lines.map((l) => {
             const ph = l.photo === undefined ? '<span class="ph none">…</span>'
-                : l.photo ? '<span class="ph"><img src="https://lh3.googleusercontent.com/d/' + encodeURIComponent(l.photo.id) + '=s200" alt="" loading="lazy"></span>'
+                : l.photo ? '<a class="ph" href="https://drive.google.com/file/d/' + encodeURIComponent(l.photo.id) + '/view" target="_blank" rel="noopener" title="Abrir o descargar la foto"><img src="https://lh3.googleusercontent.com/d/' + encodeURIComponent(l.photo.id) + '=s200" alt="Abrir foto de ' + esc(l.code) + '" loading="lazy"></a>'
                 : '<span class="ph none">Foto no disponible</span>';
             return '<li><span class="n">' + l.n + '</span>' + ph + '<span class="cd">' + (nameOf(l) ? '<small class="nm">' + esc(nameOf(l)) + '</small>' : '') + esc(l.code) +
                 (l.photo && l.photo.sku !== l.code ? '<small>en el visor: ' + esc(l.photo.sku) + '</small>' : '') +
