@@ -411,3 +411,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - Rama `claude/project-thread-w0d9c9-abierto` (2026-11-28): por pedido del dueño, **sin `PEDIDOS_CLAVE` Pedidos bodega vuelve a abrirse sin clave** (cualquiera con el enlace ve pedidos y clientes); al definirla en Railway se exige de nuevo. Borrar sigue pidiendo `PEDIDOS_DELETE_PASSWORD`.
 - Revisión rápida de sync cada 10 min (hoja por huella + Drive por API de cambios, sin solapar).
 - Marca visible renombrada a «Sistema Kino Company SAS V1» (logo «SK», títulos, login, vista previa al compartir); dominios, variables, rutas y nombres internos sin cambios. v2 aún dice «Viewfinder» en sus textos (pendiente decisión del dueño).
+- Extractor (2026-12-07): cotización en tabla ahora lee filas con la cantidad pegada a la descripción («HOMBR1 UNIDAD», p. ej. 866B-4/866B-5); solo si cantidad × precio = TOTAL de la línea. Si el aviso «faltan $…» persiste tras esto, falta otra causa (ver el PDF).
