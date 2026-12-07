@@ -2,7 +2,10 @@
 /**
  * Prepara los cambios para la Hoja master a partir de SYS, KYTE y Drive. SOLO LEE: nunca escribe en la hoja ni en la BD.
  *
+ *   php scripts/preparar_hoja.php --subidas --hoja-en-vivo --db     (RECOMENDADO, en el servidor: usa lo que se subió a KINO)
  *   php scripts/preparar_hoja.php --hoja HOJA.csv|.xlsx --sys SYS.xlsx [--kyte KYTE.xlsx] [--drive LISTA.txt | --db]
+ *   --subidas        SYS y KYTE = las últimas cargas hechas en Admin (Inventario: storage/inventario/ultimo.json o, en v2,
+ *                    inventory_imports; Precios: storage/precios/ultimo.json), no archivos sueltos. Corre donde está la BD.
  *                                 [--salida carpeta] [--limite-filas N] [--fecha AAAA-MM-DD]
  *   --hoja-en-vivo   en vez de --hoja, descarga la Hoja master (MasterSheet::fetchCsv, necesita GOOGLE_SHEET_ID)
  *   --drive FILE     un archivo de Drive por línea ("nombre.jpg" o "MARCA/CARPETA/nombre.jpg"); las rutas con DESACTIVADOS se ignoran
@@ -16,6 +19,7 @@
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../src/helpers.php';
 require_once __DIR__ . '/../src/services/MasterSheet.php';
 require_once __DIR__ . '/../src/services/InventoryImport.php';
@@ -72,7 +76,7 @@ function buscar(string $code, array $exact, array $loose): ?int
 $o = opciones($argv);
 $fecha = is_string($o['fecha'] ?? null) ? $o['fecha'] : date('Y-m-d');
 $salida = rtrim(is_string($o['salida'] ?? null) ? $o['salida'] : 'storage/preparar_hoja/' . $fecha, '/');
-if (empty($o['sys'])) salir('falta --sys ARCHIVO_SYS.xlsx');
+if (empty($o['sys']) && empty($o['subidas'])) salir('falta --subidas (o --sys ARCHIVO_SYS.xlsx)');
 if (empty($o['hoja']) && empty($o['hoja-en-vivo'])) salir('falta --hoja HOJA.csv (o --hoja-en-vivo)');
 if (!is_dir($salida) && !mkdir($salida, 0775, true)) salir("no pude crear $salida");
 
@@ -97,11 +101,51 @@ foreach ($hojaFilas as $i => $r) {
     $loose[InventoryImport::looseKey($sku)] ??= $n;
 }
 
-$sys = InventoryImport::parseItems(leerFilas((string) $o['sys']))['items'];
-$kyteItems = $kyteCat = $kyteStock = [];
-if (!empty($o['kyte'])) {
+$sysEstado = '';
+$kyteEstado = '';
+$uploadSys = $uploadKyte = null;
+$sys = $kyteItems = $kyteCat = $kyteStock = [];
+if (!empty($o['subidas'])) {
+    // Lo que se subió a KINO: resultado de la última carga SYS (y KYTE). Nunca archivos del PC.
+    $uploadSys = null;
+    $f = BASE_DIR . '/storage/inventario/ultimo.json';
+    if (is_file($f)) { $uploadSys = json_decode((string) file_get_contents($f), true); $sysEstado = ($uploadSys['meta']['archivo'] ?? '?') . ' · ' . ($uploadSys['meta']['fecha'] ?? '?') . ' (Admin → Inventario)'; }
+    if (!$uploadSys) {
+        try {
+            $r = getDB()->query("SELECT filename, created_at, result_json FROM inventory_imports WHERE status IN ('applied','partial') ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+            if ($r) { $uploadSys = json_decode($r['result_json'], true); $sysEstado = $r['filename'] . ' · ' . $r['created_at'] . ' (inventory_imports)'; }
+        } catch (\Throwable $e) { /* sin esa tabla (main) */ }
+    }
+    if (!$uploadSys || empty($uploadSys['paste'])) salir('no hay una carga SYS guardada en este servidor (storage/inventario/ultimo.json o inventory_imports). Corre el script donde está la BD de KINO, o usa --sys.');
+    $f = BASE_DIR . '/storage/precios/ultimo.json';
+    if (is_file($f)) { $uploadKyte = json_decode((string) file_get_contents($f), true); $kyteEstado = ($uploadKyte['meta']['archivo'] ?? '?') . ' · ' . ($uploadKyte['meta']['fecha'] ?? '?') . ' (Admin → Precios, ' . ($uploadKyte['meta']['origen'] ?? '?') . ')'; }
+    // Códigos que SYS tenía en la hoja: valor que quedó en la carga (STOCK_nuevo / PRICE_nuevo)
+    foreach ($uploadSys['paste'] as $p) {
+        if (($p['SKU'] ?? '') === '') continue;
+        $sys[] = ['line' => $p['fila_hoja'], 'code' => $p['SKU'], 'desc' => '', 'stock' => (int) ($p['STOCK_nuevo'] ?? 0),
+            'price' => $p['PRICE_nuevo'] ?? null, 'ya_en_hoja' => true];
+    }
+    // Códigos de SYS que no estaban en la hoja cuando se subió (con stock)
+    foreach ($uploadSys['report'] ?? [] as $r) {
+        if (($r['tipo'] ?? '') !== 'solo_inventario') continue;
+        $sys[] = ['line' => 0, 'code' => $r['codigo_inventario'], 'desc' => (string) ($r['descripcion'] ?? ''), 'stock' => (int) ($r['stock_inventario'] ?? 0),
+            'price' => $r['precio_inventario'] ?? null];
+    }
+    if ($uploadKyte && ($uploadKyte['meta']['origen'] ?? '') === 'KYTE') {
+        foreach ($uploadKyte['report'] ?? [] as $r) {
+            if (($r['tipo'] ?? '') !== 'falta_hoja') continue;
+            $kyteItems[] = ['line' => 0, 'code' => $r['codigo_archivo'], 'name' => (string) ($r['nombre'] ?? ''), 'price' => (float) ($r['precio_archivo'] ?? 0),
+                'category' => '', 'stock' => null];
+        }
+    }
+} else {
+    $sys = InventoryImport::parseItems(leerFilas((string) $o['sys']))['items'];
+    $sysEstado = basename((string) $o['sys']) . ' (archivo suelto)';
+}
+if (!empty($o['kyte']) && empty($o['subidas'])) {
     $kRows = leerFilas((string) $o['kyte']);
     $kyteItems = PriceImport::parseItems($kRows)['items'];
+    $kyteEstado = basename((string) $o['kyte']) . ' (archivo suelto)';
     // columna Categoría (y existencias) de KYTE, opcional
     $norm = fn($s) => trim(strtolower(strtr((string) $s, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n'])));
     $cCat = $cStock = null;
@@ -121,8 +165,8 @@ if (!empty($o['kyte'])) {
     unset($it);
 }
 
-// ---------- 1) SYS contra la hoja ----------
-$cambios = [['Fila', 'SKU', 'Campo', 'Antes (hoja)', 'Ahora (SYS)', 'Línea SYS']];
+// ---------- 1) SYS contra la hoja EN VIVO ----------
+$cambios = [['Fila', 'SKU', 'Campo', 'Antes (hoja ahora)', 'Debe quedar (SYS subido)', 'Línea SYS']];
 $nuevos = [];     // clave floja => fila a entrar
 $fuera = [['Código', 'Fuente', 'Clasificación', 'Motivo']];
 $vistos = [];     // claves ya procesadas del archivo SYS (duplicados)
@@ -144,6 +188,7 @@ foreach ($sys as $it) {
         if ($cambio) $nSysCambia++;
         continue;
     }
+    if ($stock <= 0 && !empty($uploadSys)) continue; // la carga solo crea códigos con stock
     $k = InventoryImport::looseKey($code);
     if (isset($vistos[$k])) { $fuera[] = [$code, 'SYS', 'Repetición', 'Mismo código que ' . $vistos[$k] . ' dentro del archivo SYS']; continue; }
     $vistos[$k] = $code;
@@ -250,7 +295,9 @@ $archivosOut = [
 ];
 
 echo "Hoja master: " . count($sheetRows) . " códigos, última fila usada $ultima (solo lectura, no se escribió nada)\n";
-echo "SYS: " . count($sys) . " filas; $nSysExist ya están en la hoja ($nSysCambia con cambios de stock/precio)\n";
+echo "SYS usado: $sysEstado\n";
+if ($kyteEstado) echo "KYTE usado: $kyteEstado\n";
+echo "SYS: " . count($sys) . " filas; $nSysExist ya están en la hoja; $nSysCambia NO coinciden con lo subido (hoja sin sincronizar)\n";
 if ($kyteItems) echo "KYTE: " . count($kyteItems) . " filas; $nKyteExist ya están en la hoja\n";
 echo "Filas nuevas para entrar: $nNuevas\n";
 if ($archivos) echo "Drive: $nArch archivos con código; $nArchOk coinciden; " . (count($renombrar) - 1) . " por renombrar\n";
