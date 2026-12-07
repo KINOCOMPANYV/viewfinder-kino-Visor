@@ -965,18 +965,6 @@ if ($uri === '/api/webhook/sheets' && $method === 'POST') {
 }
 
 // ============================================================
-// CRON: Pre-caché Drive — calienta media_search_cache
-// GET /api/cron/precache-drive?token=CRON_SECRET
-// ============================================================
-
-if ($uri === '/api/cron/precache-drive') {
-    // Nombre viejo del cron: hoy es lo mismo que /api/cron/sync-covers (índice de Drive + portadas)
-    session_write_close();
-    include __DIR__ . '/src/controllers/admin_sync_covers.php';
-    exit;
-}
-
-// ============================================================
 // HEALTH CHECK
 // ============================================================
 
