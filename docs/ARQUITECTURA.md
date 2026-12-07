@@ -321,3 +321,6 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
   `/lista-pedido` la recibe en `window.KINO_REMISION`; logos de fábrica en `assets/img/remision/`, los subidos (data URL en el
   JSON) se sirven por `/lista-pedido/logo/{id}?v=…`. `order_list.js` → `remBand()` (franja con logos) y pie por página.
 - Si no hay esa tabla, sigue el recibo de siempre («N artículos» … «Total:», `5x código … $`).
+
+## Script de preparación de la Hoja master
+- `php scripts/preparar_hoja.php --hoja HOJA.csv --sys SYS.xlsx [--kyte KYTE.xlsx] [--drive LISTA.txt | --db] [--salida dir] [--limite-filas N]` (`--hoja-en-vivo` baja la hoja). Reutiliza `InventoryImport` (lectura, claves exacta/floja), `PriceImport::parseItems` (KYTE), `driveCodeFromName` y `XlsxWriter`. `--db` solo hace SELECT sobre `drive_index`. Salidas `.xlsx` con fecha en `storage/preparar_hoja/AAAA-MM-DD/`. Prueba manual con archivos pequeños: ver cabecera del script.
