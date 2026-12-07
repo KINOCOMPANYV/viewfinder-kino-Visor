@@ -417,7 +417,22 @@
                 cols.map(colLabel).forEach((t, i) => { doc.text(t, x + COLS[i] / 2, y + 5.6, { align: 'center' }); x += COLS[i]; });
                 y += TH;
             };
-            const newPage = () => { if (page) doc.addPage(); page++; band(); y = BAND + (rem ? 8 : 7); };
+            // Remisión/Cotización, páginas 2 en adelante: encabezado sencillo (título y número a la izquierda, cliente a la derecha, raya fina)
+            const SB = 11;
+            const simpleBand = () => {
+                const num = show.number && has(order.number) ? clean(order.number).replace(/^#\s*/, '') : '';
+                const t = T().title + (num ? ' ' + (has(REM.numPrefix) ? REM.numPrefix + ' ' : '') + num : '');
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...C1);
+                doc.text(fitText(t, 110), M, 8);
+                const cl = show.client && has(order.client) ? clean(order.client) : '';
+                if (cl) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...GREY); doc.text(fitText(cl, W - 2 * M - 115), W - M, 8, { align: 'right' }); }
+                doc.setDrawColor(...C2); doc.setLineWidth(0.5); doc.line(M, SB, W - M, SB);
+            };
+            const newPage = () => {
+                if (page) doc.addPage(); page++;
+                if (rem && page > 1) { simpleBand(); y = SB + 5; return; }
+                band(); y = BAND + (rem ? 8 : 7);
+            };
 
             // Encabezado del pedido (primera página)
             newPage();
