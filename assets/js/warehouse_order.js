@@ -49,7 +49,8 @@
         const n = parseFloat(s);
         return isFinite(n) && n > 0 ? n : null;
     }
-    const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+    // Estilo único de precios (2026-12-07): «$165.000», punto de miles, sin decimales (se redondean)
+    const money = (n) => (n < 0 ? '-' : '') + '$' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
     // Líneas del pedido, en el orden del Extractor
     let uid = 0;
@@ -151,7 +152,7 @@
 
     // ---- Pantalla ----
     function drawOrder() {
-        const f = [['N.º', order.number], ['Cliente', order.client], ['Fecha', order.date], ['Total de ítems', order.itemsPdf], ['Unidades', order.noQty ? null : order.unitsPdf], ['Valor total (PDF)', order.totalText]]
+        const f = [['N.º', order.number], ['Cliente', order.client], ['Fecha', order.date], ['Total de ítems', order.itemsPdf], ['Unidades', order.noQty ? null : order.unitsPdf], ['Valor total (PDF)', parsePrice(order.totalText) == null ? order.totalText : money(parsePrice(order.totalText))]]
             .filter((x) => x[1] != null && String(x[1]).trim() !== '');
         $('pbOrder').innerHTML = f.map((x) => '<div><span>' + esc(x[0]) + '</span>' + esc(x[1]) + '</div>').join('') || '<div>Sin datos del pedido</div>';
     }

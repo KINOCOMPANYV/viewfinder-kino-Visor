@@ -54,6 +54,7 @@ $('exRun').addEventListener('click', async () => {
         if (!lines.length) throw new Error('El PDF no tiene texto (¿es una foto escaneada?). Prueba con «📷 Leer lista de una foto» en Enviar fotos con lista.');
         result = core.parseOrder(lines);
         if (!result.items.length) throw new Error('No se hallaron códigos ni cantidades en el PDF.');
+        pesos(result);
         rows = result.items.map((it) => ({ ...it }));
         editing = false; edited = false; fromPaste = false;
         render();
@@ -80,6 +81,7 @@ $('exPasteRun').addEventListener('click', async () => {
         order: { format: tabla ? 'tabla' : 'recibo', number: '', client: '', clientPdf: '', date: '', totalText: '', total: null, canCheck: false,
             unitPrices: true, noQty: false, itemsPdf: null, unitsPdf: null, itemsFound: items.length,
             unitsFound: items.reduce((s, it) => s + (it.qty || 0), 0), sumPrice: 0 } };
+    pesos(result);
     rows = items.map((it) => ({ ...it }));
     st.textContent = bad.length ? '⚠️ Se saltaron ' + bad.length + ' línea(s) sin código: ' + bad.slice(0, 3).join(' | ') + (bad.length > 3 ? '…' : '') : '';
     const btn = $('exPasteRun'); btn.disabled = true; btn.textContent = '⏳ Buscando precios…';
@@ -102,6 +104,15 @@ async function visorPrices(codes) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.photos) throw new Error('error ' + r.status);
     return j.photos;
+}
+// Precios en el estilo único «$165.000» (sin decimales) para mostrar y pasar a los documentos. Solo cambia el texto:
+// los números leídos (it.price, it.lineTotal, order.total) quedan iguales, así el chequeo contra el TOTAL no cambia.
+function pesos(r) {
+    r.items.forEach((it) => {
+        if (it.priceText) it.priceText = core.money(it.priceText);
+        if (it.lineTotalText) it.lineTotalText = core.money(it.lineTotalText);
+    });
+    if (r.order && r.order.totalText) r.order.totalText = core.money(r.order.totalText);
 }
 // Pone el precio del visor en la línea (guarda el del PDF/escrito para poder volver). Devuelve true si había precio.
 function setVisorPrice(it, photos) {
@@ -313,7 +324,7 @@ $('exRows').addEventListener('input', (e) => {
     }
     if (inp.dataset.f === 'code') { it.code = inp.value.replace(/\s+/g, '').toUpperCase(); it.desc = ''; }
     else if (inp.dataset.f === 'qty') { const q = parseInt(inp.value, 10); it.qty = isNaN(q) ? null : Math.max(0, q); }
-    else { it.priceText = inp.value.trim(); it.price = core.readPrice(it.priceText); it.fromVisor = false; it.prev = null; const b = tr.querySelector('.ex-vp'); if (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } }
+    else { it.price = core.readPrice(inp.value.trim()); it.priceText = it.price == null ? inp.value.trim() : core.money(it.price); it.fromVisor = false; it.prev = null; const b = tr.querySelector('.ex-vp'); if (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } }
     // Cotización en tabla: el total de la línea sigue a cantidad × precio
     if (it.lineTotalText !== undefined || result.order.format === 'tabla') {
         it.lineTotal = it.price != null && it.qty != null ? it.price * it.qty : null;

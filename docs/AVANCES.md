@@ -18,6 +18,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   3 envío más rápido, 4 estética consistente, 5 app instalable, 6 búsqueda inteligente. Hechas: etapas 1 (#34), 2 (#35), 3 (#36) y 4 (#37).
 
 ## Decisiones vigentes (del dueño)
+- **Precios siempre «$150.000»** (2026-12-07): signo pesos, punto de miles, sin decimales (se redondean), en todo el visor. Extractor/Remisión/Lista Bodega leen cualquier forma de entrada («55000,00», «55,000.00», «55.000») y solo cambian el texto mostrado; los números y el chequeo contra el TOTAL no cambian. Helper: `money()` en `assets/js/extractor_core.js` (PHP: `priceText()`).
 - **Extraer una vez, armar cualquier documento** (2026-11-26): en el Extractor, «📄 Crear con esta lista» abre Lista Bodega, Cotización o Fotos/Catálogo PDF (se resalta el que corresponde al PDF). En Lista Bodega/Cotización, además de las columnas de siempre, **«Precio -X%» y «Total -X%»** con el % editable ahí mismo (viene del Extractor, 40 por defecto); con alguna marcada sale «Valor con X% desc.» en el encabezado y el recuadro «TOTAL CON X% DESC.» al final. Apagar «Valor total» quita también «TOTAL COTIZACIÓN». Precio, «Con descuento» y el % están en la misma tarjeta que los botones (un solo paso); escribir un % activa el descuento solo; con él marcado el documento abre con esas columnas.
 - **Precio c/u y totales al día** (2026-11-26): Lista Bodega/Cotización llevan la columna «Precio c/u» (unitario; si el recibo trae el total de la línea se divide por la cantidad) junto a «Total», con la casilla de columnas de siempre. Si el Extractor edita la lista, los totales (referencias, unidades, valor total) se recalculan al pasar al documento. Catálogo PDF: «✕ Quitar» por producto antes de generar (conteo y total al instante).
 - **Precio del visor opcional al editar PDFs** (2026-11-25): «precio del sistema» = el precio público del visor (SYS × multiplicador). Extractor → ✏️ Editar lista: botón para toda la lista y 💲 por línea (reversible); Catálogo PDF: casilla «Usar el precio del visor». Pedido bodega sigue con precios de solo lectura para el alistador.
@@ -192,6 +193,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
 ## Historial (1 línea por PR)
+- 2026-12-07: precios con formato único «$150.000» (sin decimales) en Extractor, Remisión/Cotización, Lista Bodega, Pedidos bodega, Enviar catálogo y Admin (Precios/Inventario).
 - 2026-12-07: Cotización (PDF de `/lista-pedido`), páginas 2+: encabezado sencillo (título y n.º a la izquierda, cliente a la derecha, raya fina) en vez de la franja grande con logos; la 1.ª página no cambia. Lista Bodega igual que antes.
 - 2026-12-07: en la lista de `/lista-pedido` la foto ahora es un enlace (abre/descarga en Drive, pestaña nueva); en el PDF ya lo era.
 - 2026-11-24: precio público = Precio SYS × multiplicador (configurable); KYTE solo reporte; precio por defecto en Extractor y Catálogo PDF; mayorista opcional en ficha.
