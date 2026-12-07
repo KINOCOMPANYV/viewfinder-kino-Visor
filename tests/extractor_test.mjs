@@ -1,7 +1,7 @@
 // Prueba del Extractor con una cotización real (texto del PDF 106776, datos del cliente cambiados).
 // Uso: node tests/extractor_test.mjs
 import { readFileSync } from 'node:fs';
-import { looksLikeCode, parseTable, parseOrder, parsePastedList } from '../assets/js/extractor_core.js';
+import { looksLikeCode, parseTable, parseOrder, parsePastedList, money } from '../assets/js/extractor_core.js';
 
 let fail = 0;
 const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALLA') + ' ' + msg); if (!cond) fail++; };
@@ -11,6 +11,10 @@ ok(looksLikeCode('S-640+S-647', false), 'S-640+S-647 es código');
 ok(!looksLikeCode('S-640+', false), '«S-640+» no es código');
 ok(!looksLikeCode('+S-640', false), '«+S-640» no es código');
 ok(looksLikeCode('NO.2519A-5', false), 'NO.2519A-5 es código');
+
+// Precios: siempre «$165.000» (punto de miles, sin decimales), sea cual sea la forma de entrada
+for (const [i, e] of [['55000,00', '$55.000'], ['55,000.00', '$55.000'], ['55.000', '$55.000'], ['$295,000.00', '$295.000'], ['165.000,00', '$165.000'], ['$12.500,60', '$12.501'], [150000, '$150.000'], ['', '']])
+    ok(money(i) === e, 'money(' + JSON.stringify(i) + ') = ' + e + ' (salió ' + money(i) + ')');
 
 const lines = JSON.parse(readFileSync(new URL('./fixtures/cotizacion_106776.json', import.meta.url), 'utf8'));
 const r = parseTable(lines);
