@@ -48,7 +48,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
             'fuente_hoja' => $sheet['source'], 'neg_cero' => !empty($_POST['neg_cero']),
             'aplicado' => InventoryImport::applyToVisor(getDB(), $parsed['items'], !empty($_POST['neg_cero']))];
         // Y en la Hoja master (decisión del dueño 2026-11-20): PRICE = Precio SYS y STOCK, solo lo que cambia
-        if (!empty($_POST['hoja'])) {
+        {  // decisión del dueño 2026-12-07: SYS siempre escribe la Hoja master (sin casilla)
             $price = $stock = [];
             foreach ($result['paste'] as $p) {
                 if ($p['SKU'] === '') continue;
@@ -125,7 +125,7 @@ $pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $
             <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
             <input type="file" name="archivo" accept=".xlsx,.csv,.txt" required>
             <label><input type="checkbox" name="neg_cero" value="1" checked> Negativos → 0</label>
-            <label><input type="checkbox" name="hoja" value="1" checked> También escribir en la Hoja master</label>
+            <span class="pb-help">Siempre escribe PRICE y STOCK en la Hoja master (solo celdas que cambian).</span>
             <button type="submit" class="btn btn-sm btn-primary">Comparar con la Hoja master</button>
         </form>
         <?php if ($error): ?><p class="pb-empty" style="color:#ff8080">⚠️ <?= e($error) ?></p><?php endif; ?>

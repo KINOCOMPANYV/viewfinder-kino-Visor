@@ -40,6 +40,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
         $sheet = PriceImport::sheetRows(getDB());
         if (!$sheet['rows']) throw new RuntimeException('No hay filas de la Hoja master para comparar.');
         $result = PriceImport::compare($parsed['items'], $sheet['rows']);
+        if ($parsed['source'] === 'KYTE') { // KYTE vs SYS: solo informa discrepancias, espera corrección (decisión del dueño 2026-12-07)
+            $d = PriceImport::discrepancias(getDB(), $parsed['items']);
+            $result['report'] = array_merge($result['report'], $d);
+            $order = array_flip(array_keys(PriceImport::TYPES));
+            usort($result['report'], fn($a, $b) => [$order[$a['tipo']], $a['codigo_hoja'] ?: $a['codigo_archivo']] <=> [$order[$b['tipo']], $b['codigo_hoja'] ?: $b['codigo_archivo']]);
+            $result['summary']['discrepancias'] = count($d);
+        }
         $result['meta'] = ['archivo' => $up['name'], 'origen' => $parsed['source'], 'fecha' => date('Y-m-d H:i'), 'fuente_hoja' => $sheet['source'], 'columna' => 'PRICE_SUGGESTED'];
         // Decisión del dueño 2026-11-24: KYTE ya NO pone precio. Solo se compara (reporte); el precio público sale de SYS × multiplicador.
         if (!is_dir($dir)) @mkdir($dir, 0775, true);
