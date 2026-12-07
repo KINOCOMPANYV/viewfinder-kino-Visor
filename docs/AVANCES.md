@@ -3,6 +3,7 @@
 Estado vivo del proyecto: decisiones vigentes y qué está hecho. Corto a propósito.
 El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el porqué.
 **Regla: al terminar cada trabajo (PR fusionado), actualiza este archivo** (estado, decisiones, historial en 1 línea).
+**Errores pasados y su regla: `docs/LECCIONES.md`** (leer antes de tocar datos; agregar una línea por error nuevo).
 
 ## Estado actual (2026-11-09)
 - Producción: `viewfinder-k.up.railway.app` según los logs de Railway del 2026-11-10 (deploy automático desde `main`).
@@ -194,6 +195,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 ## Historial (1 línea por PR)
 - 2026-12-07: Cotización (PDF de `/lista-pedido`), páginas 2+: encabezado sencillo (título y n.º a la izquierda, cliente a la derecha, raya fina) en vez de la franja grande con logos; la 1.ª página no cambia. Lista Bodega igual que antes.
 - 2026-12-07: en la lista de `/lista-pedido` la foto ahora es un enlace (abre/descarga en Drive, pestaña nueva); en el PDF ya lo era.
+- 2026-12-07: `docs/LECCIONES.md` (errores pasados → regla para no repetirlos) + revisión de código basura (solo reporte, nada borrado).
 - 2026-11-24: precio público = Precio SYS × multiplicador (configurable); KYTE solo reporte; precio por defecto en Extractor y Catálogo PDF; mayorista opcional en ficha.
 - #1–#7 (oct 2026): carpetas como en Drive (todos los niveles), códigos con prefijo M:/M/M-, búsqueda tolerante,
   hoja maestra como única fuente + activación solo en admin, familias bajo el código -1, visor responsive.
