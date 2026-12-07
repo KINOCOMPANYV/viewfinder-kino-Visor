@@ -35,7 +35,6 @@ Resumen pensado para orientarse rápido (humanos y agentes) sin leer todo el có
 | `/api/media/{sku}` | inline en `index.php` | Archivos de un SKU para la galería (desde `drive_index`) |
 | `/api/download/{fileId}` | inline en `index.php` | Proxy de descarga autenticado. Solo archivos de `drive_index` no ocultos (el admin, todo): el token tiene acceso a todo el Drive del dueño |
 | `/api/cron/sync-covers?token=` | `admin_sync_covers.php` | **Actualiza el índice de Drive** y asigna portada + álbum |
-| `/api/cron/precache-drive?token=` | `admin_sync_covers.php` | Nombre viejo del cron = `sync-covers` (compatibilidad) |
 | `/api/webhook/sheets` POST | `webhook_sheets.php` | Sync incremental desde Apps Script (misma regla que el sync completo) |
 | `/admin/products` (`?q=&estado=&marca=&categoria=&genero=&carpeta=&pmin=&pmax=`; `q` por palabras en código/nombre/marca/categoría/color/carpeta; estado: activos, inactivos, fuera, sinfoto, conportada, sinportada, hoy, sinprecio, preciomanual; las tarjetas de `/admin` enlazan aquí y cuentan con el mismo `adminProductFilter`; `&descargar=xlsx` baja toda la lista del filtro en Excel) | `admin_products.php` | Listado, activar/desactivar y precio editable. Cambio: `POST /admin/products/active` (`ids` o `all=1` + filtros); precio: `POST /admin/products/price` (`admin_products_price.php`: `id`+`price` → `price_manual=1`; `id`+`reset=1` → vuelve a `price_sheet`) |
 | `/admin/sync` | `templates/admin/sync.php` | Botones: hoja maestra (`POST /admin/sync-sheets`, `?dry_run=1`) y Drive (`/admin/media/sync-covers`) |
@@ -75,7 +74,8 @@ Resumen pensado para orientarse rápido (humanos y agentes) sin leer todo el có
 - `drive_cache`: hoy solo guarda la visibilidad por archivo (`visible_publico`) y subcarpetas para la búsqueda.
 - `google_tokens`: OAuth (último registro = activo; `getValidToken()` renueva solo). Se escribe en `/admin/google/callback`
   (`admin_google_callback.php`); errores → flash en `/admin/media`.
-- Otras: `migrations`, `task_queue`, `media_assets` y `downloads_log` (heredadas, poco usadas).
+- Otras: `migrations` y `downloads_log` (heredada). `task_queue` y `media_assets` se borraron (migración 039, sin uso).
+- `.htaccess` devuelve 404 a lo interno (`src`, `config`, `templates`, `storage`, `migrations`, `scripts`, `tests`, `docs`, `migrate.php`…); carpeta nueva no pública = agregarla ahí.
 
 ## Índice local de Drive (clave del rendimiento)
 - `DriveIndex::sync()` recorre la carpeta raíz por niveles (40 carpetas por consulta, `listChildrenOfMany`),
@@ -322,3 +322,6 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
   JSON) se sirven por `/lista-pedido/logo/{id}?v=…`. `order_list.js` → `remBand()` (franja con logos) y pie por página.
 - Si no hay esa tabla, sigue el recibo de siempre («N artículos» … «Total:», `5x código … $`).
 - `PriceImport::discrepancias()`: al subir un archivo KYTE compara su stock y precio con `products.sys_stock` / `sys_price × priceMultiplier()` y agrega al reporte los tipos `disc_stock` / `disc_precio` (solo informa). Admin → Inventario escribe PRICE/STOCK en la Hoja master siempre al subir SYS.
+
+## Script de preparación de la Hoja master
+- Uso normal, en el servidor (donde está la BD y lo subido): `php scripts/preparar_hoja.php --subidas --hoja-en-vivo --db` (SYS = `storage/inventario/ultimo.json` o, en v2, `inventory_imports`; KYTE = `storage/precios/ultimo.json`, solo códigos «falta en hoja», sin categoría). Compara lo subido con la hoja de ahora: lo que difiere = hoja sin sincronizar. Con archivos sueltos: `php scripts/preparar_hoja.php --hoja HOJA.csv --sys SYS.xlsx [--kyte KYTE.xlsx] [--drive LISTA.txt | --db] [--salida dir] [--limite-filas N]` (`--hoja-en-vivo` baja la hoja). Reutiliza `InventoryImport` (lectura, claves exacta/floja), `PriceImport::parseItems` (KYTE), `driveCodeFromName` y `XlsxWriter`. `--db` solo hace SELECT sobre `drive_index`. Salidas `.xlsx` con fecha en `storage/preparar_hoja/AAAA-MM-DD/`. Prueba manual con archivos pequeños: ver cabecera del script.

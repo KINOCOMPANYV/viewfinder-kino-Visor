@@ -46,28 +46,30 @@ export function readPrice(s) {
     return isNaN(n) ? null : (neg ? -n : n);
 }
 
-/** Forma del precio original (símbolo, miles, decimales) para escribir otro número igual. */
-export function priceStyle(s) {
-    const raw = String(s || '').trim();
-    const t = raw.replace(/[^\d.,]/g, '');
-    const lastDot = t.lastIndexOf('.'), lastComma = t.lastIndexOf(',');
-    let dec = '', decimals = 0;
-    if (lastDot >= 0 && lastComma >= 0) dec = lastDot > lastComma ? '.' : ',';
-    else if (lastDot >= 0 || lastComma >= 0) {
-        const sep = lastDot >= 0 ? '.' : ',';
-        if (t.split(sep).length - 1 === 1 && t.length - t.lastIndexOf(sep) - 1 !== 3) dec = sep;
-    }
-    if (dec) decimals = t.length - t.lastIndexOf(dec) - 1;
-    const thou = dec === '.' ? ',' : dec === ',' ? '.' : (t.includes('.') ? '.' : t.includes(',') ? ',' : (dec === ',' ? '.' : ','));
-    return { symbol: raw.includes('$'), dec: dec || (thou === '.' ? ',' : '.'), thou, decimals };
+/** Estilo único de precios del visor (regla del dueño 2026-12-07): «$165.000» — signo pesos, punto de miles, sin decimales. */
+const PESOS = { symbol: true, dec: ',', thou: '.', decimals: 0 };
+
+/** Antes copiaba la forma del PDF («55000,00», «$295,000.00»); ahora todos los precios salen en el estilo único. */
+export function priceStyle() {
+    return PESOS;
 }
 
 export function formatPrice(n, style) {
-    const st = style || { symbol: true, dec: '.', thou: ',', decimals: 0 };
+    const st = style || PESOS;
     const fixed = Math.abs(n).toFixed(st.decimals);
     let [int, frac] = fixed.split('.');
     int = int.replace(/\B(?=(\d{3})+(?!\d))/g, st.thou);
-    return (n < 0 ? '-' : '') + (st.symbol ? '$' : '') + int + (frac ? st.dec + frac : '');
+    return (n < 0 && fixed !== (0).toFixed(st.decimals) ? '-' : '') + (st.symbol ? '$' : '') + int + (frac ? st.dec + frac : '');
+}
+
+/**
+ * Precio para mostrar: número o texto en cualquier forma («55000,00», «55,000.00», «55.000», «$295,000.00») → «$55.000».
+ * Los decimales se redondean al entero. Texto sin cifras → tal cual ('' sigue vacío).
+ */
+export function money(v) {
+    if (v == null || v === '') return '';
+    const n = typeof v === 'number' ? v : readPrice(v);
+    return n == null || !isFinite(n) ? String(v) : formatPrice(n, PESOS);
 }
 
 /**
@@ -243,6 +245,16 @@ export function parseOrder(lines) {
 const isTableHead = (t) => /^CODIGO\b/i.test(t) && /\bCANT\b/i.test(t) && /\bPRECIO\b/i.test(t) && /\bTOTAL\b/i.test(t);
 // código · producto · cantidad · unidad · desc · precio · total («302B-1 POEDAGAR … 1 UNIDAD 0.00 50,000.00 50,000»)
 const TABLE_ROW = /^(\S+)\s+(.*\S)\s+(\d{1,5})\s+([A-Za-zÁÉÍÓÚÑáéíóúñ.]{1,12})\s+(-?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)$/;
+// Igual, pero con la cantidad PEGADA al final de la descripción («…HOMBR1 UNIDAD 0.00 55,000.00 55,000», sin espacio antes del 1)
+const TABLE_ROW_GLUED = /^(\S+)\s+(.*[^\d\s])(\d{1,5})\s+([A-Za-zÁÉÍÓÚÑáéíóúñ.]{1,12})\s+(-?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)$/;
+/** Fila con cantidad pegada: solo se acepta si cantidad × precio cuadra con el TOTAL de la línea (no inventa datos). */
+function glueRow(t) {
+    const m = t.match(TABLE_ROW_GLUED);
+    if (!m || !looksLikeCode(m[1], false)) return null;
+    const price = readPrice(m[6]), lineTotal = readPrice(m[7]);
+    if (price == null || lineTotal == null || Math.abs(+m[3] * price - lineTotal) > 0.5) return null;
+    return m;
+}
 const isTableEnd = (t) => /^(NOTA\b|TOTAL\s*:|RECIBIDO\b|SUBTOTAL\b)/i.test(t);
 
 /**
@@ -265,7 +277,7 @@ export function parseTable(lines) {
             else map[i].tag = afterTable ? 'Pie' : 'Encabezado';
             return;
         }
-        const m = t.match(TABLE_ROW);
+        const m = t.match(TABLE_ROW) || glueRow(t);
         if (m && looksLikeCode(m[1], false)) {
             const qty = +m[3], disc = readPrice(m[5]) || 0, price = readPrice(m[6]), lineTotal = readPrice(m[7]);
             const it = { code: m[1], qty, priceText: m[6].replace(/\s+/g, ''), price, lineTotal, lineTotalText: m[7].replace(/\s+/g, ''), desc: m[2], n: items.length + 1 };

@@ -81,15 +81,6 @@ class GoogleDriveService
     }
 
     /**
-     * Configura los tokens para las llamadas API.
-     */
-    public function setTokens(string $accessToken, string $refreshToken): void
-    {
-        $this->accessToken = $accessToken;
-        $this->refreshToken = $refreshToken;
-    }
-
-    /**
      * Obtiene un access_token válido, renovando si es necesario.
      */
     public function getValidToken(PDO $db): ?string
@@ -722,15 +713,6 @@ class GoogleDriveService
     }
 
     /**
-     * Obtiene thumbnail/preview URL de un archivo.
-     * @deprecated Usar https://lh3.googleusercontent.com/d/{fileId}=s{size} directamente
-     */
-    public function getThumbnailUrl(string $fileId): string
-    {
-        return "https://drive.google.com/thumbnail?id={$fileId}&sz=w400";
-    }
-
-    /**
      * Id del primer archivo (o carpeta, con $folder) llamado exactamente $name dentro de $parentId ('root' = Mi unidad).
      * null = no existe. Lanza RuntimeException si Drive no respondió (para no crear duplicados por un error).
      */
@@ -815,49 +797,6 @@ class GoogleDriveService
         ]);
         $data = json_decode($this->httpGet($url), true);
         return ($this->lastRequestFailed || !is_array($data)) ? null : $data;
-    }
-
-    /**
-     * Obtiene el ID del álbum (carpeta de primer nivel bajo la raíz) para un archivo.
-     * Retorna el ID de la carpeta o null si no se encuentra.
-     */
-    public function getAlbumIdForFile(array $file, string $rootFolderId): ?string
-    {
-        $parents = $file['parents'] ?? [];
-        if (empty($parents))
-            return null;
-
-        // Si ya es hijo directo de la raíz, su propio ID (si es carpeta) o su padre
-        if (in_array($rootFolderId, $parents)) {
-            return ($file['mimeType'] === 'application/vnd.google-apps.folder') ? $file['id'] : null;
-        }
-
-        // Si no es hijo directo, necesitamos buscar hacia arriba hasta encontrar el hijo directo de la raíz
-        return $this->findTopLevelParent($parents[0], $rootFolderId);
-    }
-
-    public function findTopLevelParent(string $folderId, string $rootFolderId): ?string
-    {
-        static $folderCache = [];
-        if (isset($folderCache[$folderId]))
-            return $folderCache[$folderId];
-
-        $url = "https://www.googleapis.com/drive/v3/files/{$folderId}?fields=id,parents&supportsAllDrives=true";
-        $response = $this->httpGet($url);
-        $data = json_decode($response, true);
-
-        if (empty($data['parents']))
-            return null;
-
-        if (in_array($rootFolderId, $data['parents'])) {
-            $folderCache[$folderId] = $folderId;
-            return $folderId;
-        }
-
-        // Recursión hacia arriba
-        $topId = $this->findTopLevelParent($data['parents'][0], $rootFolderId);
-        $folderCache[$folderId] = $topId;
-        return $topId;
     }
 
     private function httpPost(string $url, array $data): string

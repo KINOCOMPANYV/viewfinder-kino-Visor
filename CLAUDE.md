@@ -8,7 +8,8 @@ Catálogo para distribuidores: buscar por SKU y ver/descargar fotos y videos de 
 PHP 8.2 puro (sin framework) + MySQL, Docker en Railway. Idioma del código y la UI: español.
 
 **Lee primero `docs/AVANCES.md`** (estado actual, decisiones del dueño, historial de PRs) y luego
-`docs/ARQUITECTURA.md` (mapa de archivos, rutas, tablas y flujo de portadas). Así no hace falta abrir los archivos grandes.
+`docs/ARQUITECTURA.md` (mapa de archivos, rutas, tablas y flujo de portadas). Antes de tocar datos, lee `docs/LECCIONES.md`
+(errores pasados y la regla para no repetirlos). Así no hace falta abrir los archivos grandes.
 
 **Al terminar cada trabajo, actualiza `docs/AVANCES.md`** (estado, decisión nueva, 1 línea en el historial) en el mismo PR.
 Si cambias cómo funciona algo, actualiza también `docs/ARQUITECTURA.md`. Mantén ambos cortos: viñetas, sin relleno.

@@ -90,6 +90,7 @@ if (!isset($counts[$tab])) $tab = array_key_first($counts) ?? '';
 $shown = array_slice(array_values(array_filter($result['report'] ?? [], fn($r) => $r['tipo'] === $tab)), 0, 300);
 $s = $result['summary'] ?? [];
 $n = fn($v) => $v === null || $v === '' ? '—' : number_format((float) $v, 0, ',', '.');
+$pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $v, 0, ',', '.'); // precios: $150.000
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -185,8 +186,8 @@ $n = fn($v) => $v === null || $v === '' ? '—' : number_format((float) $v, 0, '
                                     <td data-h="Descripción"><?= e($r['descripcion']) ?></td>
                                     <td data-h="Stock SYS"><?= $n($r['stock_inventario']) ?></td>
                                     <td data-h="Stock Hoja master"><?= $n($r['stock_hoja']) ?></td>
-                                    <td data-h="Precio SYS"><?= $n($r['precio_inventario']) ?></td>
-                                    <td data-h="PRICE Hoja master"><?= $n($r['PRICE_hoja']) ?></td>
+                                    <td data-h="Precio SYS"><?= $pn($r['precio_inventario']) ?></td>
+                                    <td data-h="PRICE Hoja master"><?= $pn($r['PRICE_hoja']) ?></td>
                                     <td data-h="Nota"><?= e($r['nota']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
