@@ -88,6 +88,8 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         .pb-state.red { border-color:#e0505a88; border-left-color:#e0505a; background:#e0505a14; }
         .pb-state.green { border-color:#3fb95088; border-left-color:#3fb950; background:#3fb95012; }
         .pb-state.orange { border-color:#f0883e88; border-left-color:#f0883e; background:#f0883e14; }
+        .pb-state.gray { border-color:#8886; border-left-color:#888; background:#8883; }
+        .pb-state.blue { border-color:#4a90e266; border-left-color:#4a90e2; background:#4a90e214; }
         .pb-state[hidden] { display:none; }
 
         .pb-prog { flex-wrap:nowrap; align-items:flex-start; justify-content:space-between; gap:0.5rem; }
@@ -96,6 +98,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         .pb-units b { font-size:1rem; }
         .pb-viewbar { display:flex; flex-direction:column; gap:0.3rem; align-items:flex-end; flex-shrink:0; } .pb-viewbar label { font-size:0.75rem; }
         .pb-brand { font-size:0.95rem; margin:1rem 0 0.4rem; padding:0.2rem 0.6rem; border-radius:8px; background:var(--color-surface-3,#2c2c2e); display:inline-block; }
+        .pb-whocard { width:100%; margin-bottom:0.6rem; box-sizing:border-box; }
         .pb-cardtop { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; font-size:0.9rem; }
         .pb-chip { background:#171d27; color:#fff; border-radius:8px; padding:0.2rem 0.6rem; font-weight:700; }
         .pb-cardbox { border:1px solid rgb(var(--rgb-fg,255 255 255) / 0.1); border-radius:16px; padding:0.8rem; background:var(--color-surface,#1c1c1e); }
@@ -143,6 +146,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 
         <div id="pbBody" hidden>
             <div class="pb-state" id="pbState" hidden></div>
+            <div class="pb-state gray" id="pbLock" hidden></div>
             <section class="pb-card" id="pbInfo">
                 <h2>Datos del pedido</h2>
                 <div class="pb-order" id="pbOrder"></div>
@@ -204,7 +208,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         <div class="pb-pv-pages" id="pbPages"></div>
     </div>
 
-    <script>window.CS_CSRF = '<?= csrfToken() ?>';</script>
+    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;</script>
     <script src="/assets/vendor/jspdf-4.2.1.umd.min.js" defer></script>
     <script src="/assets/js/pdf_shared.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/warehouse_order.js?v=<?= $wbJs ?>" defer></script>

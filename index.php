@@ -377,6 +377,12 @@ if (preg_match('#^/pedidos-alistar/api/(\d+)/borrar$#', $uri, $matches) && $meth
     $woId = (int) $matches[1];
     include __DIR__ . '/src/controllers/warehouse_orders.php';
 }
+if (preg_match('#^/pedidos-alistar/api/(\d+)/(tomar|soltar)$#', $uri, $matches) && $method === 'POST') {
+    checkRateLimit(120); // el celular avisa cada ~30 s que sigue alistando
+    $woAction = $matches[2] === 'tomar' ? 'lock' : 'unlock';
+    $woId = (int) $matches[1];
+    include __DIR__ . '/src/controllers/warehouse_orders.php';
+}
 if (preg_match('#^/pedidos-alistar/api/(\d+)/facturado$#', $uri, $matches) && $method === 'POST') {
     checkRateLimit(60);
     $woAction = 'invoice';

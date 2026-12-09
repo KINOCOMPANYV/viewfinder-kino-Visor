@@ -38,6 +38,8 @@
             .wo-row.has-inv .wo-inv br { display:none; }
             .wo-row.has-inv .wo-del { min-height:44px; }
         }
+        .wo-item.locked { filter:grayscale(1); opacity:.6; border-color:#8888; border-left-color:#888; background:#8882; }
+        .wo-item.mine { box-shadow:0 0 0 2px #4a90e2aa; }
         .wo-item.new { box-shadow:0 0 0 2px #c4a46b; }
         .wo-dot { font-size:1.4rem; }
         .wo-main { flex:1; min-width:0; }
@@ -90,7 +92,7 @@
             </div>
         </form>
     </dialog>
-    <script>window.CS_CSRF = '<?= csrfToken() ?>';</script>
+    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;</script>
 
     <script>
     (function () {
@@ -100,6 +102,9 @@
         const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         const qs = new URLSearchParams(location.search), isNew = Number(qs.get('nuevo')) || 0;
         let orders = [], tab = 'pendiente';
+        // Mismo identificador de celular que usa /pedido-bodega para tomar el pedido
+        let DEV = ''; try { DEV = localStorage.getItem('kinoDevice') || ''; } catch (e) { /* sin guardado */ }
+        if (!/^[a-f0-9]{32}$/.test(DEV)) DEV = '';
         function draw() {
             const pend = orders.filter((o) => o.status !== 'listo'), done = orders.filter((o) => o.status === 'listo' && !o.invoiced),
                 inv = orders.filter((o) => o.status === 'listo' && o.invoiced).sort((a, b) => b.invoiced - a.invoiced);
@@ -107,18 +112,19 @@
                 .map((t) => '<button type="button" data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('');
             const shown = tab === 'todos' ? orders : tab === 'listo' ? done : tab === 'facturado' ? inv : pend;
             $('woList').innerHTML = shown.map((o) => {
-                const ok = o.status === 'listo', fac = ok && !!o.invoiced;
+                const ok = o.status === 'listo', fac = ok && !!o.invoiced, lk = !ok && o.lock ? o.lock : null, other = !!lk && !lk.mine;
                 const title = (o.number ? 'Pedido ' + o.number : 'Pedido sin número') + (o.client ? ' · ' + o.client : '');
                 const sub = fac
                     ? '🧾 Facturado ' + esc(when(o.invoiced)) + ' · listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
                     : ok
                     ? '✅ Listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
-                    : o.checked + ' de ' + o.items + ' chequeados' + (o.date ? ' · fecha ' + esc(o.date) : '') + ' · enviado ' + esc(when(o.created));
-                return '<div class="wo-row' + (ok ? ' has-inv' : '') + '"><a class="wo-item ' + (fac ? 'orange' : ok ? 'green' : 'red') + (o.id === isNew ? ' new' : '') + '" href="/pedido-bodega?id=' + o.id + '">' +
+                    : (lk ? (lk.mine ? '🔒 Lo tienes tú · ' : '🔒 Lo está alistando ' + esc(lk.by || 'otro celular') + ' · ') : '') + o.checked + ' de ' + o.items + ' chequeados' + (o.date ? ' · fecha ' + esc(o.date) : '') + ' · enviado ' + esc(when(o.created));
+                return '<div class="wo-row' + (ok ? ' has-inv' : '') + '"><a class="wo-item ' + (fac ? 'orange' : ok ? 'green' : 'red') + (o.id === isNew ? ' new' : '') + (other ? ' locked' : lk ? ' mine' : '') + '" href="/pedido-bodega?id=' + o.id + '">' +
                     '<span class="wo-dot">' + (fac ? '🟠' : ok ? '🟢' : '🔴') + '</span><span class="wo-main"><span class="wo-title">' + esc(title) + '</span><br><span class="wo-sub">' + sub + '</span></span>' +
-                    '<span class="wo-act">' + (fac ? 'Ver ›' : ok ? 'Verificar ›' : 'Alistar ›') + '</span></a>' +
+                    '<span class="wo-act">' + (fac ? 'Ver ›' : ok ? 'Verificar ›' : other ? 'Ver ›' : 'Alistar ›') + '</span></a>' +
                     (fac ? '<button type="button" class="wo-inv undo" data-inv="' + o.id + '" data-on="0" title="Quitar la marca de facturado (vuelve a verde)">↩<br> Quitar facturado</button>'
                         : ok ? '<button type="button" class="wo-inv" data-inv="' + o.id + '" data-on="1" title="Marcar como facturado (pasa a naranja)">🧾<br> Marcar facturado</button>' : '') +
+                    (other && window.CS_ADMIN ? '<button type="button" class="wo-inv undo" data-unlock="' + o.id + '" title="Soltar el pedido para que otra persona lo alistee">🔓<br> Soltar</button>' : '') +
                     '<button type="button" class="wo-del" data-del="' + o.id + '" title="Borrar pedido" aria-label="Borrar pedido">🗑</button></div>';
             }).join('') || '<div class="wo-empty">' + (tab === 'listo' ? 'No hay pedidos listos por facturar.' : tab === 'facturado' ? 'Todavía no hay pedidos facturados.' : tab === 'pendiente' ? '✅ No hay pedidos por alistar.' : 'No hay pedidos.') +
                 ' Para enviar uno: Extractor → Lista Bodega → «📦 Enviar a pedidos bodega».</div>';
@@ -135,6 +141,18 @@
                 .then((r) => r.json().catch(() => ({})).then((j) => { if (!r.ok) throw new Error(j.error || 'Error ' + r.status); return j; }))
                 .then((j) => { orders = orders.map((x) => x.id === id ? j.order : x); draw();
                     $('woNote').textContent = on ? '🟠 Pedido marcado como facturado (está en «Facturados»).' : '🟢 Se quitó la marca de facturado.'; })
+                .catch((err) => { b.disabled = false; $('woNote').textContent = '⚠️ ' + err.message; });
+        });
+        // Soltar un pedido bloqueado por otra persona (solo administrador; el servidor lo vuelve a comprobar)
+        $('woList').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-unlock]'); if (!b) return;
+            const id = Number(b.dataset.unlock);
+            b.disabled = true;
+            fetch('/pedidos-alistar/api/' + id + '/soltar?device=' + DEV, { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
+                body: JSON.stringify({ device: DEV, force: true }) })
+                .then((r) => r.json().catch(() => ({})).then((j) => { if (!r.ok) throw new Error(j.error || 'Error ' + r.status); return j; }))
+                .then((j) => { orders = orders.map((x) => x.id === id ? j.order : x); draw(); $('woNote').textContent = '🔓 Pedido soltado: ya se puede alistar.'; })
                 .catch((err) => { b.disabled = false; $('woNote').textContent = '⚠️ ' + err.message; });
         });
         // Borrar: confirmación + contraseña (la valida el servidor)
@@ -158,7 +176,11 @@
                 .then(() => { orders = orders.filter((x) => x.id !== delId); dlg.close(); draw(); $('woNote').textContent = '🗑 Pedido borrado.'; })
                 .catch((err) => { $('woDlgErr').textContent = '⚠️ ' + err.message; $('woDlgOk').disabled = false; $('woDlgPass').select(); });
         });
-        fetch('/pedidos-alistar/api', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        // Cada 30 s se refresca la lista para ver qué pedidos están en alistamiento (en gris)
+        const refreshList = () => fetch('/pedidos-alistar/api?device=' + DEV, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then((r) => r.json()).then((j) => { if (Array.isArray(j.orders) && !document.hidden && !dlg.open) { orders = j.orders; draw(); } }).catch(() => {});
+        setInterval(refreshList, 30000);
+        fetch('/pedidos-alistar/api?device=' + DEV, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'error ' + r.status); return j; }))
             .then((j) => { orders = j.orders || [];
                 const n = orders.find((o) => o.id === isNew); if (n && n.status === 'listo') tab = n.invoiced ? 'facturado' : 'listo';
