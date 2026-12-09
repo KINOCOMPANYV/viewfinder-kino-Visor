@@ -29,6 +29,7 @@ Al cometer un error nuevo (o evitar uno por poco), agregar una línea aquí en e
 ## Fotos y productos
 - Un gemelo oculto (M8291-1 viejo) se quedaba con las fotos del producto visible (#44) → **el enlace foto ↔ código
   prefiere el producto visible y activo; un solo flujo: `DriveIndex::relink()`**.
+- Una fila «RELOJ» (código sacado del nombre en KYTE, 2026-12-05) se quedó con las fotos «Reloj …» de otros relojes → **un código sin números nunca reclama archivos con sufijo; el código sacado del nombre debe tener números**.
 - Portadas con `thumbnailLink` de la API caducaban → **guardar solo `lh3Url($fileId)`**.
 - WhatsApp guarda en caché la vista previa por URL → **para probar una vista previa usar un enlace nunca compartido**.
 

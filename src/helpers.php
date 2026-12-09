@@ -944,9 +944,33 @@ function matchFileToProduct(string $filename, array $index): ?array
         $prefix = substr($name, 0, $len);
         if (!isset($index[$prefix])) continue;
         if ($len === strlen($name)) return [$index[$prefix], 3];
+        // Un código sin números («RELOJ», «KIT») no reclama «Reloj bicolor M8445-3.png»: solo el nombre exacto
+        if (!preg_match('/\d/', $prefix)) continue;
         if (isSkuBoundary($name, $len)) return [$index[$prefix], 2];
     }
-    return null;
+    return matchCodeInsideName($name, $index);
+}
+
+/**
+ * Código COMPLETO (con su guion de variante) escrito dentro de un nombre descriptivo:
+ * «Reloj bicolor M8445-3 en soporte negro-1.png» → M:8445-3; «Reloj CURREN M_8445-1 sobre soporte» → M:8445-1.
+ * Decisión del dueño 2026-12-09: siempre por nombre completo; si no lo encuentra, no inventa.
+ * Reglas: palabra aparte; solo códigos con números y de 4+ caracteres; «M8445-3» nunca es del padre «M:8445»
+ * ni de «M:8445-30»; si el nombre trae dos códigos distintos queda sin enlazar (se revisa a mano).
+ * Sufijo de foto permitido: «-A», «-V1», «-F2». Calidad 1 (la foto con nombre exacto manda como portada).
+ * @return array{0:string,1:int}|null
+ */
+function matchCodeInsideName(string $name, array $index): ?array
+{
+    $found = [];
+    if (!preg_match_all('/[a-z0-9][a-z0-9:._+\-]*/', $name, $tokens)) return null;
+    foreach ($tokens[0] as $i => $token) {
+        $token = rtrim($token, ':._+-');
+        $token = preg_replace('/[-_.](?:[a-z]|[vf]\d{1,2})$/', '', $token); // «M8445-3-A» → «M8445-3»
+        if (strlen($token) < 4 || !preg_match('/\d/', $token) || !isset($index[$token])) continue;
+        $found[$index[$token]] = true;
+    }
+    return count($found) === 1 ? [array_key_first($found), 1] : null;
 }
 
 /**

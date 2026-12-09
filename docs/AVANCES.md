@@ -194,6 +194,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
 ## Historial (1 línea por PR)
+- 2026-12-09: enlace foto ↔ código «inteligente» (decisión del dueño): un nombre descriptivo con el código COMPLETO dentro («Reloj bicolor M8445-3 en soporte negro-1.png» → M:8445-3; «M_8445-1» igual) enlaza con calidad 1; nunca al padre ni a otra variante, dos códigos distintos = sin enlace, si no lo encuentra no inventa. Códigos sin números («RELOJ») ya no reclaman archivos con sufijo (`matchCodeInsideName()` en helpers). Pendiente con el dueño: quitar la fila «RELOJ» de la Hoja master y que el importador KYTE no use palabras sin números como código.
 - 2026-12-07: precios con formato único «$150.000» (sin decimales) en Extractor, Remisión/Cotización, Lista Bodega, Pedidos bodega, Enviar catálogo y Admin (Precios/Inventario).
 - 2026-12-07: Cotización (PDF de `/lista-pedido`), páginas 2+: encabezado sencillo (título y n.º a la izquierda, cliente a la derecha, raya fina) en vez de la franja grande con logos; la 1.ª página no cambia. Lista Bodega igual que antes.
 - 2026-12-07: en la lista de `/lista-pedido` la foto ahora es un enlace (abre/descarga en Drive, pestaña nueva); en el PDF ya lo era.
