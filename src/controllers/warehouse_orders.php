@@ -49,6 +49,7 @@ $woRow = function (array $r, bool $full = false) use (&$woDevice): array {
     if ($full) {
         $out['order'] = json_decode($r['order_json'], true);
         $out['lines'] = $r['lines_json'] ? json_decode($r['lines_json'], true) : null;
+        $out['md5'] = md5((string) $r['lines_json']); // huella del avance guardado: el celular detecta si otro lo cambió mientras no tenía señal
     }
     return $out;
 };
@@ -258,13 +259,13 @@ if ($woAction === 'save') {
     } elseif ($woDevice !== '' && $lr['status'] !== 'listo') {
         $db->prepare('UPDATE warehouse_orders SET locked_device = ?, locked_by = ?, locked_at = NOW() WHERE id = ?')->execute([$woDevice, $cut($input['who'] ?? '', 80), $woId]);
     }
-    $chk = $db->prepare('SELECT status FROM warehouse_orders WHERE id = ?');
+    $chk = $db->prepare('SELECT status, lines_json FROM warehouse_orders WHERE id = ?');
     $chk->execute([$woId]);
-    $status = $chk->fetchColumn();
-    if ($status === false) {
+    $row = $chk->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
         jsonResponse(['error' => 'Ese pedido no existe.'], 404);
     }
-    jsonResponse(['ok' => true, 'status' => $status]);
+    jsonResponse(['ok' => true, 'status' => $row['status'], 'md5' => md5((string) $row['lines_json'])]);
 }
 
 jsonResponse(['error' => 'Acción desconocida.'], 400);
