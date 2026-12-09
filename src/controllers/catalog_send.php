@@ -65,7 +65,7 @@ function catalogSendExtract(PDO $db, string $text): array
 {
     // Solo lo visible en el portal
     $rows = $db->query(
-        "SELECT sku, name, price_suggested, cover_image_url FROM products WHERE archived = 0 AND cover_image_url > '' ORDER BY id ASC"
+        "SELECT sku, name, brand, price_suggested, cover_image_url FROM products WHERE archived = 0 AND cover_image_url > '' ORDER BY id ASC"
     )->fetchAll(PDO::FETCH_ASSOC);
     $exact = [];
     $norm = [];
@@ -210,7 +210,7 @@ function catalogSendLookup(PDO $db, array $codes): array
         $photo = $p ? (catalogSendPhotos($db, $p['sku'], (string) $p['cover_image_url'], $indexReady, $forcedId)[0] ?? null) : null;
         // Nombre y precio del visor (los usa «Pedido de bodega»; Lista Bodega los ignora). Sin foto no hay entrada.
         $out[$code] = $photo ? [
-            'sku' => $p['sku'], 'id' => $photo['id'], 'name' => (string) ($p['name'] ?? ''),
+            'sku' => $p['sku'], 'id' => $photo['id'], 'name' => (string) ($p['name'] ?? ''), 'brand' => trim((string) ($p['brand'] ?? '')),
             'price' => ($p['price_suggested'] ?? null) !== null && (float) $p['price_suggested'] > 0 ? (float) $p['price_suggested'] : null,
         ] : null;
     }
