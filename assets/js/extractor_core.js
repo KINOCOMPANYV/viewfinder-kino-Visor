@@ -16,6 +16,16 @@ const QTY_CODE = /^(\d{1,5})\s*[x×]\s*(\S+)(.*)$/i;
 // «+» une dos códigos en uno solo (estuche pareja «S-640+S-647»), como en la regla foto ↔ código (helpers isSkuBoundary)
 const CODE = /^[A-Za-z0-9][A-Za-z0-9:.\-\/]*(?:\+[A-Za-z0-9][A-Za-z0-9:.\-\/]*)*$/;
 
+/**
+ * Limpia caracteres «raros» que algunos PDF traen y que se ven iguales: guiones tipográficos (‐ ‑ – — −) → «-»,
+ * «＋»/«﹢» → «+», y quita invisibles (guion suave, espacio de ancho cero). Sin esto «S‑640+S‑647» no se leía como código.
+ */
+export function normText(s) {
+    return String(s ?? '').normalize('NFKC')
+        .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
+        .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '');
+}
+
 /** ¿Parece código? Debe tener un dígito y (si no trae cantidad delante) una letra o guion: 810-C1, 312-1, A10. */
 export function looksLikeCode(tok, strict) {
     if (!tok || !CODE.test(tok) || !/\d/.test(tok)) return false;
@@ -82,7 +92,7 @@ export function money(v) {
 export function parsePastedList(text) {
     const items = [], bad = [];
     String(text || '').split(/\r?\n/).forEach((raw) => {
-        const line = raw.trim();
+        const line = normText(raw).trim();
         if (!line) return;
         let toks = line.split(/\t|;|\s+|,(?=\s)|,$/).map((t) => t.trim().replace(/,$/, '')).filter(Boolean)
             .filter((t) => !/^(unidad|unidades|und|uds?|cant\.?|x)$/i.test(t));
@@ -401,7 +411,7 @@ export function buildLines(page, items) {
             end = i.x + i.w;
         }
         cells.push(cur); bold.push(curBold);
-        const clean = cells.map((c) => c.replace(/\s+/g, ' ').trim());
+        const clean = cells.map((c) => normText(c).replace(/\s+/g, ' ').trim());
         return { page, text: clean.join(' '), cells: clean, bold };
     });
 }
