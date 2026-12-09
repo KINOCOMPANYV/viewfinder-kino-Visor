@@ -7,7 +7,7 @@
  * Al subir el archivo se aplica solo en el visor (applyToVisor): precio editado (price_manual = 1); cuando la Hoja
  * master ya tiene ese mismo precio, el sync quita la marca sola (MasterSheet::upsert) y la Hoja master vuelve a mandar.
  *
- * Código: columna Código; si está vacía (KYTE), la primera palabra del Nombre («K-001-4 RELOJ KARDOO…» → K-001-4).
+ * Código: columna Código; si está vacía (KYTE), la primera palabra del Nombre («K-001-4 RELOJ KARDOO…» → K-001-4), solo si tiene números («RELOJ JESOU…» queda en `sin_codigo`).
  * Cruce: código exacto, luego clave normalizada («M:», «M», «M-» iguales) — InventoryImport::exactKey/looseKey.
  */
 require_once __DIR__ . '/InventoryImport.php';
@@ -55,11 +55,16 @@ class PriceImport
             : (preg_grep('/^exist/', $headers) || in_array('articulo', $headers, true) ? 'SYS' : 'archivo');
 
         $items = [];
+        $sinCodigo = []; // filas KYTE sin código cuya 1.ª palabra no es un código («RELOJ JESOU…»): se revisan a mano
         foreach (array_slice($rows, $hi + 1, null, true) as $ri => $r) {
             $name = isset($map['name']) ? trim((string) ($r[$map['name']] ?? '')) : '';
             $code = isset($map['code']) ? trim(str_replace("\u{00A0}", ' ', (string) ($r[$map['code']] ?? ''))) : '';
             $fromName = false;
-            if ($code === '' && $name !== '') { $code = preg_split('/\s+/', $name)[0]; $fromName = true; }
+            if ($code === '' && $name !== '') {
+                $code = preg_split('/\s+/', $name)[0]; $fromName = true;
+                // Un código sin números («RELOJ», «KIT», «CARA») no es un código: no se inventa (2026-12-09)
+                if (!preg_match('/\d/', $code)) { $sinCodigo[] = ['line' => $ri + 1, 'name' => $name]; continue; }
+            }
             $raw = trim((string) ($r[$map['price']] ?? ''));
             if ($code === '' || $raw === '') continue;
             $items[] = ['line' => $ri + 1, 'code' => $code, 'from_name' => $fromName, 'name' => $name,
@@ -67,7 +72,7 @@ class PriceImport
                 'catalog' => isset($map['catalog']) ? strtoupper(trim((string) ($r[$map['catalog']] ?? ''))) : '',
                 'stock' => isset($map['stock']) && trim((string) ($r[$map['stock']] ?? '')) !== '' ? (int) round(MasterSheet::parseNumber((string) $r[$map['stock']])) : null];
         }
-        return ['items' => $items, 'source' => $source];
+        return ['items' => $items, 'source' => $source, 'sin_codigo' => $sinCodigo];
     }
 
     /** Filas de la Hoja master en orden: [{row, sku, name, price}] con PRICE_SUGGESTED (precio del visor). Hoja en vivo; si no, la BD. */
