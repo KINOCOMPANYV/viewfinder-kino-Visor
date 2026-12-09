@@ -14,10 +14,20 @@
     const msg = (t) => { $('pbMsg').textContent = t || ''; };
 
     const SID = Number(new URLSearchParams(location.search).get('id')) || 0;
+    // Identificador de este celular (para el bloqueo del pedido: nadie más lo alista mientras este lo tiene)
+    const DEV = (() => {
+        let d = '';
+        try { d = localStorage.getItem('kinoDevice') || ''; } catch (e) { /* sin guardado */ }
+        if (!/^[a-f0-9]{32}$/.test(d)) {
+            d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            try { localStorage.setItem('kinoDevice', d); } catch (e) { /* sin guardado */ }
+        }
+        return d;
+    })();
     let data = null, srv = null;
     if (SID) {
         try {
-            const r = await fetch('/pedidos-alistar/api/' + SID, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const r = await fetch('/pedidos-alistar/api/' + SID + '?device=' + DEV, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
             srv = await r.json();
             if (!r.ok) throw new Error(srv.error || 'error ' + r.status);
             data = srv.order;
@@ -79,13 +89,17 @@
     let srvTimer = null, srvBusy = Promise.resolve();
     const cleanLines = () => lines.map((l) => Object.assign({}, l, { photo: l.photo === undefined ? null : l.photo }));
     function saveServer(done) {
-        if (!SID) return Promise.resolve();
+        if (!SID || ro) return Promise.resolve();
         clearTimeout(srvTimer); srvTimer = null;
-        const body = JSON.stringify({ lines: cleanLines(), who: who.trim(), checked: lines.filter((l) => l.checked).length, total: totals().fin, done: !!done });
+        const body = JSON.stringify({ device: DEV, lines: cleanLines(), who: who.trim(), checked: lines.filter((l) => l.checked).length, total: totals().fin, done: !!done });
         srvBusy = srvBusy.then(() => fetch('/pedidos-alistar/api/' + SID, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' }, body,
-        }).then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'error ' + r.status); if (j.status) setStatus(j.status); }))
+        }).then((r) => r.json().then((j) => {
+                if (r.status === 423) { takeLock(); throw new Error(j.error || 'Otro celular tiene el pedido.'); }
+                if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+                if (j.status) setStatus(j.status);
+            }))
             .catch((e) => { msg('⚠️ No se guardó en el servidor (' + (e && e.message ? e.message : e) + '). Sigue guardado en este dispositivo.'); $('pbMsg').dataset.keep = '1'; }));
         return srvBusy;
     }
@@ -93,7 +107,64 @@
         try { localStorage.setItem('kinoBodega', JSON.stringify({ key: KEY, who, lines })); } catch (e) { /* sin guardado */ }
         if (SID) { clearTimeout(srvTimer); srvTimer = setTimeout(() => saveServer(false), 1200); }
     }
-    window.addEventListener('pagehide', () => { if (srvTimer) saveServer(false); });
+    window.addEventListener('pagehide', () => {
+        if (srvTimer) saveServer(false);
+        // Al salir del pedido se suelta el bloqueo (si no llega, vence solo a los 15 min)
+        if (SID && !ro && !isDone && navigator.sendBeacon) {
+            try { navigator.sendBeacon('/pedidos-alistar/api/' + SID + '/soltar?device=' + DEV + '&csrf=' + encodeURIComponent(window.CS_CSRF || ''), new Blob([JSON.stringify({ device: DEV })], { type: 'text/plain' })); } catch (e) { /* sin aviso */ }
+        }
+    });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+    // ---- Bloqueo del pedido (Etapa 3): quien lo abre lo «toma»; los demás lo ven en solo lectura ----
+    let ro = false, lockTimer = 0;
+    const lockApi = (path, extra) => fetch('/pedidos-alistar/api/' + SID + '/' + path + '?device=' + DEV, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
+        body: JSON.stringify(Object.assign({ device: DEV, who: (who || '').trim() }, extra || {})),
+    });
+    function drawLock(lock) {
+        const b = $('pbLock');
+        if (!b) return;
+        if (!SID || isDone) { b.hidden = true; return; }
+        b.hidden = false;
+        if (ro) {
+            const mins = lock && lock.ts ? Math.max(0, Math.round((Date.now() / 1000 - lock.ts) / 60)) : 0;
+            b.className = 'pb-state gray';
+            b.innerHTML = '🔒 Lo está alistando <b>' + esc((lock && lock.by) || 'otro celular') + '</b>' + (lock && lock.ts ? ' (último aviso hace ' + mins + ' min)' : '') +
+                '. Puedes mirarlo, pero no cambiarlo hasta que lo termine o suelte. Si lo abandonó, se libera solo a los 15 min sin señal.' +
+                (window.CS_ADMIN ? ' <button type="button" class="btn btn-sm btn-secondary" id="pbForce">🔓 Soltar pedido (admin)</button>' : '');
+            const f = $('pbForce');
+            if (f) f.addEventListener('click', async () => {
+                f.disabled = true;
+                try { const r = await lockApi('soltar', { force: true }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'error ' + r.status); location.reload(); }
+                catch (e) { f.disabled = false; msg('⚠️ ' + (e && e.message ? e.message : e)); $('pbMsg').dataset.keep = '1'; }
+            });
+        } else {
+            b.className = 'pb-state blue';
+            b.innerHTML = '🔒 Estás alistando este pedido: nadie más puede alistarlo mientras no lo termines o lo sueltes. <button type="button" class="btn btn-sm btn-secondary" id="pbRelease">Soltar pedido</button>';
+            $('pbRelease').addEventListener('click', async () => {
+                $('pbRelease').disabled = true;
+                try { await saveServer(false); await lockApi('soltar'); } catch (e) { /* vence solo */ }
+                location.href = '/pedidos-alistar';
+            });
+        }
+    }
+    function setRo(on, lock) {
+        ro = on;
+        ['pbList', 'pbCard', 'pbAddBox', 'pbFin'].forEach((id) => { const e = $(id); if (e) { if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert'); } });
+        drawLock(lock);
+    }
+    // Toma el pedido (o renueva el latido). Sin señal no cambia nada: el avance sigue en el celular.
+    async function takeLock() {
+        if (!SID || isDone) return;
+        try {
+            const r = await lockApi('tomar'), j = await r.json().catch(() => ({}));
+            if (r.status === 423) { if (!ro) { clearTimeout(srvTimer); srvTimer = null; } setRo(true, j.order && j.order.lock); return; }
+            if (!r.ok) return;
+            if (ro) { location.reload(); return; } // el otro lo soltó: se recarga con su avance
+            drawLock(null);
+        } catch (e) { /* sin señal */ }
+    }
     let isDone = !!(srv && srv.status === 'listo');
     function setStatus(st) {
         isDone = st === 'listo';
@@ -106,10 +177,12 @@
             ? (fac ? '🟠 <b>Facturado</b> ' + esc(new Date(srv.invoiced * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) + ' · Pedido listo' : '🟢 <b>Pedido listo</b>') + (srv && srv.who ? ' · chequeó ' + esc(srv.who) : '') + (srv && srv.finished ? ' · ' + esc(new Date(srv.finished * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) : '').replace(/\.$/, '') + '. Revisa los cambios y copia el listado abajo.'
             : '🔴 <b>Falta alistar.</b> El avance se guarda solo en el servidor: otro celular puede seguirlo.';
         $('pbDone').textContent = isDone ? '📋 Ver listado para copiar' : '✅ Finalizar pedido';
+        if (typeof drawLock === 'function' && SID) drawLock(null);
         drawCopy();
     }
     if (srv && Array.isArray(srv.lines) && srv.lines.length) {
-        lines = srv.lines; who = srv.who || ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
+        // Pedido por alistar: el nombre es el de ESTE celular (no el del último que guardó, para que el bloqueo diga quién es quién)
+        lines = srv.lines; who = srv.status === 'listo' ? (srv.who || '') : ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
         try { if (!who) { const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null'); if (s && s.who) who = s.who; } } catch (e) { /* sin guardado */ }
     } else try {
         const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null');
@@ -242,7 +315,7 @@
             : '<div class="pb-big none" data-act="tap" data-id="' + l.id + '">Foto no disponible<br>(toca para sumar 1)</div>';
         const all = lines.every((x) => x.checked);
         const fv = l.fval == null ? g : l.fval;
-        $('pbCard').innerHTML =
+        $('pbCard').innerHTML = (who.trim() ? '' : '<input class="pb-in pb-whocard" id="pbWhoCard" maxlength="80" autocomplete="name" placeholder="Tu nombre (así ven quién alista)" aria-label="Tu nombre">') +
             '<div class="pb-cardtop"><span class="pb-chip">' + esc(brandOf(l) || 'Sin marca') + '</span><span>' + (i + 1) + ' de ' + n + '</span></div>' +
             '<div class="pb-help" style="margin-bottom:0.4rem">Pedido ' + esc(order.number || '') + (order.client ? ' · ' + esc(order.client) : '') + '</div>' +
             '<div class="pb-cardbox' + (l.checked ? ' done' : '') + (l.qty === 0 ? ' gone' : '') + '">' + ph +
@@ -361,6 +434,10 @@
         refresh();
     });
     // Un producto a la vez (mismas líneas que la lista; ver drawCard)
+    $('pbCard').addEventListener('change', (e) => {
+        if (e.target.id !== 'pbWhoCard') return;
+        who = e.target.value; $('pbWho').value = who; delete $('pbMsg').dataset.keep; save(); takeLock(); drawList();
+    });
     $('pbCard').addEventListener('click', (e) => {
         const b = e.target.closest('[data-act]'); if (!b) return;
         const act = b.dataset.act, l = b.dataset.id ? byId(b.dataset.id) : null;
@@ -615,6 +692,10 @@
     $('pbBody').hidden = false; $('pbFin').hidden = false;
     setStatus(isDone ? 'listo' : 'pendiente');
     drawOrder(); drawProg(); drawList();
+    if (SID && !isDone) {
+        if (srv && srv.lock && !srv.lock.mine) setRo(true, srv.lock); else takeLock();
+        lockTimer = setInterval(takeLock, 30000);
+    }
     (async () => {
         try {
             const need = lines.filter((l) => l.photo === undefined || l.brand === undefined || (l.orig && !l.name) || l.price == null);
