@@ -88,6 +88,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         .pb-state.red { border-color:#e0505a88; border-left-color:#e0505a; background:#e0505a14; }
         .pb-state.green { border-color:#3fb95088; border-left-color:#3fb950; background:#3fb95012; }
         .pb-state.orange { border-color:#f0883e88; border-left-color:#f0883e; background:#f0883e14; }
+        .pb-state.amber { border-color:#e0a10088; border-left-color:#e0a100; background:#e0a10018; }
         .pb-state.gray { border-color:#8886; border-left-color:#888; background:#8883; }
         .pb-state.blue { border-color:#4a90e266; border-left-color:#4a90e2; background:#4a90e214; }
         .pb-state[hidden] { display:none; }
@@ -147,6 +148,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         <div id="pbBody" hidden>
             <div class="pb-state" id="pbState" hidden></div>
             <div class="pb-state gray" id="pbLock" hidden></div>
+            <div class="pb-state amber" id="pbNet" hidden></div>
             <section class="pb-card" id="pbInfo">
                 <h2>Datos del pedido</h2>
                 <div class="pb-order" id="pbOrder"></div>

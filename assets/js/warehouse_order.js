@@ -24,12 +24,21 @@
         }
         return d;
     })();
-    let data = null, srv = null;
+    let data = null, srv = null, offline = false;
+    const SNAP = 'kinoBodegaSnap:' + SID, PEND = 'kinoBodegaPend:' + SID; // última copia del servidor / avance por subir (sin señal)
     if (SID) {
         try {
-            const r = await fetch('/pedidos-alistar/api/' + SID + '?device=' + DEV, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-            srv = await r.json();
-            if (!r.ok) throw new Error(srv.error || 'error ' + r.status);
+            let r = null;
+            try { r = await fetch('/pedidos-alistar/api/' + SID + '?device=' + DEV, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); } catch (netErr) { r = null; }
+            if (r) {
+                srv = await r.json();
+                if (!r.ok) throw new Error(srv.error || 'error ' + r.status);
+                try { localStorage.setItem(SNAP, JSON.stringify(srv)); } catch (e) { /* sin guardado */ }
+            } else { // sin señal: se abre la última copia guardada en este celular
+                try { srv = JSON.parse(localStorage.getItem(SNAP) || 'null'); } catch (e) { srv = null; }
+                if (!srv) throw new Error('sin señal, y este pedido no se había abierto antes en este celular');
+                srv.lock = null; offline = true;
+            }
             data = srv.order;
         } catch (e) {
             $('pbEmpty').innerHTML = '<p>⚠️ No se pudo abrir el pedido (' + esc(e && e.message ? e.message : e) + ').</p><p><a href="/pedidos-alistar">← Volver a Pedidos bodega</a></p>';
@@ -87,26 +96,72 @@
     // ---- Guardado local ----
     const KEY = (order.number || '') + '|' + (order.client || '') + '|' + data.items.map((i) => i.code + ':' + i.qty).join(',');
     let srvTimer = null, srvBusy = Promise.resolve();
+    let dirty = false, rev = 0, baseMd5 = srv ? (srv.md5 || '') : '', lostNote = '', wasOffline = false;
     const cleanLines = () => lines.map((l) => Object.assign({}, l, { photo: l.photo === undefined ? null : l.photo }));
+    // Avance por subir: se guarda en el celular en cada cambio y se borra cuando el servidor lo confirma.
+    // base = huella del avance del servidor sobre el que se trabajó (si otro lo cambia mientras tanto, gana el servidor).
+    function setPending(on) {
+        dirty = on;
+        try { if (on) localStorage.setItem(PEND, JSON.stringify({ base: baseMd5, who, lines: cleanLines(), ts: Date.now() })); else localStorage.removeItem(PEND); } catch (e) { /* sin guardado */ }
+    }
+    function drawNet(synced) {
+        const b = $('pbNet');
+        if (!b) return;
+        if (!SID) { b.hidden = true; return; }
+        b.hidden = false;
+        if (offline) {
+            b.className = 'pb-state amber';
+            b.innerHTML = '📴 <b>Sin señal.</b> Sigue alistando: tu avance se guarda en este celular y se sube solo cuando vuelva la señal.' + (dirty ? ' <span class="pb-help">(hay avance por subir)</span>' : '') +
+                (isDone ? '' : ' Para finalizar el pedido sí hace falta señal.');
+        } else if (synced) {
+            b.className = 'pb-state green'; b.innerHTML = '✅ Volvió la señal: tu avance ya se subió.';
+            setTimeout(() => { if (!offline) drawNet(); }, 4000);
+        } else if (lostNote) {
+            b.className = 'pb-state amber'; b.textContent = lostNote;
+        } else b.hidden = true;
+    }
     function saveServer(done) {
         if (!SID || ro) return Promise.resolve();
         clearTimeout(srvTimer); srvTimer = null;
+        const myRev = rev;
         const body = JSON.stringify({ device: DEV, lines: cleanLines(), who: who.trim(), checked: lines.filter((l) => l.checked).length, total: totals().fin, done: !!done });
+        const fatal = (m) => Object.assign(new Error(m), { fatal: true });
         srvBusy = srvBusy.then(() => fetch('/pedidos-alistar/api/' + SID, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' }, body,
-        }).then((r) => r.json().then((j) => {
-                if (r.status === 423) { takeLock(); throw new Error(j.error || 'Otro celular tiene el pedido.'); }
-                if (!r.ok) throw new Error(j.error || 'error ' + r.status);
-                if (j.status) setStatus(j.status);
-            }))
-            .catch((e) => { msg('⚠️ No se guardó en el servidor (' + (e && e.message ? e.message : e) + '). Sigue guardado en este dispositivo.'); $('pbMsg').dataset.keep = '1'; }));
+        }).then(async (r) => {
+            const j = await r.json().catch(() => ({}));
+            if (r.status === 423) { takeLock(); throw fatal(j.error || 'Otro celular tiene el pedido.'); }
+            if (r.status === 403 && navigator.onLine) { // la página abierta sin señal trae una sesión vieja: se recarga una vez (el avance por subir se conserva)
+                if (!sessionStorage.getItem('kinoReload')) { sessionStorage.setItem('kinoReload', '1'); setTimeout(() => location.reload(), 300); }
+                throw fatal('La sesión caducó; recargando…');
+            }
+            if (r.status >= 500 || r.status === 0) throw new Error('servidor');
+            if (!r.ok) throw fatal(j.error || 'error ' + r.status);
+            sessionStorage.removeItem('kinoReload');
+            baseMd5 = j.md5 || baseMd5;
+            if (done || rev === myRev) setPending(false);
+            try { localStorage.setItem(SNAP, JSON.stringify(Object.assign({}, srv, { lines: cleanLines(), who: who.trim(), md5: baseMd5, status: j.status || (srv && srv.status) }))); } catch (e) { /* sin guardado */ }
+            const was = wasOffline; offline = false; wasOffline = false;
+            if (j.status) setStatus(j.status);
+            drawNet(was);
+        })).catch((e) => {
+            if (e && e.fatal) { msg('⚠️ ' + e.message + (dirty ? ' Tu avance sin subir sigue guardado en este celular.' : '')); $('pbMsg').dataset.keep = '1'; return; }
+            offline = true; wasOffline = true; drawNet(); // sin señal o servidor caído: queda en cola y se reintenta
+        });
         return srvBusy;
     }
     function save() {
         try { localStorage.setItem('kinoBodega', JSON.stringify({ key: KEY, who, lines })); } catch (e) { /* sin guardado */ }
-        if (SID) { clearTimeout(srvTimer); srvTimer = setTimeout(() => saveServer(false), 1200); }
+        if (SID) {
+            if (!ro) { rev++; setPending(true); }
+            clearTimeout(srvTimer); srvTimer = setTimeout(() => saveServer(false), 1200);
+        }
     }
+    // Reintento: al volver la señal y cada 15 s mientras haya avance por subir
+    window.addEventListener('online', () => { if (dirty && !ro) saveServer(false); takeLock(); });
+    window.addEventListener('offline', () => { offline = true; wasOffline = true; drawNet(); });
+    setInterval(() => { if (dirty && !ro && !srvTimer) saveServer(false); }, 15000);
     window.addEventListener('pagehide', () => {
         if (srvTimer) saveServer(false);
         // Al salir del pedido se suelta el bloqueo (si no llega, vence solo a los 15 min)
@@ -132,6 +187,7 @@
             b.className = 'pb-state gray';
             b.innerHTML = '🔒 Lo está alistando <b>' + esc((lock && lock.by) || 'otro celular') + '</b>' + (lock && lock.ts ? ' (último aviso hace ' + mins + ' min)' : '') +
                 '. Puedes mirarlo, pero no cambiarlo hasta que lo termine o suelte. Si lo abandonó, se libera solo a los 15 min sin señal.' +
+                (dirty ? ' Tu avance sin subir sigue guardado en este celular.' : '') +
                 (window.CS_ADMIN ? ' <button type="button" class="btn btn-sm btn-secondary" id="pbForce">🔓 Soltar pedido (admin)</button>' : '');
             const f = $('pbForce');
             if (f) f.addEventListener('click', async () => {
@@ -163,7 +219,8 @@
             if (!r.ok) return;
             if (ro) { location.reload(); return; } // el otro lo soltó: se recarga con su avance
             drawLock(null);
-        } catch (e) { /* sin señal */ }
+            if (dirty && !srvTimer) saveServer(false); // hay avance hecho sin señal: se sube ahora
+        } catch (e) { offline = true; wasOffline = true; drawNet(); }
     }
     let isDone = !!(srv && srv.status === 'listo');
     function setStatus(st) {
@@ -189,6 +246,18 @@
         if (s && s.key === KEY && Array.isArray(s.lines) && s.lines.length) { lines = s.lines; who = s.who || ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0); }
         else if (s && s.who) who = s.who; // el nombre de quien chequea se recuerda entre pedidos
     } catch (e) { /* sin guardado */ }
+
+    // Avance sin subir (se cortó la señal o se cerró la página antes de que el servidor lo confirmara)
+    if (SID && srv && srv.status !== 'listo') {
+        let pend = null; try { pend = JSON.parse(localStorage.getItem(PEND) || 'null'); } catch (e) { pend = null; }
+        if (pend && Array.isArray(pend.lines) && pend.lines.length) {
+            if (offline || (pend.base || '') === baseMd5) { lines = pend.lines; who = pend.who || who; uid = lines.reduce((m, l) => Math.max(m, l.id), 0); dirty = true; }
+            else { // otro celular avanzó el pedido mientras tanto: gana el servidor y esta copia queda aparte
+                try { localStorage.setItem('kinoBodegaLost:' + SID, JSON.stringify(pend)); localStorage.removeItem(PEND); } catch (e) { /* sin guardado */ }
+                lostNote = '⚠️ Otro celular avanzó este pedido mientras no tenías señal. Se muestra lo que tiene el servidor; tu avance anterior quedó guardado aparte en este celular.';
+            }
+        }
+    }
 
     // Reparar avances guardados con la lectura antigua del precio (p. ej. 13000000 en vez de 130000):
     // solo cambia el precio que coincide exactamente con el valor mal leído del PDF; uno escrito a mano se respeta.
@@ -679,9 +748,13 @@
     $('pbDone').addEventListener('click', async () => {
         if (busy) return;
         if (!isDone) {
+            if (SID && (offline || !navigator.onLine)) { msg('📴 Sin señal: para finalizar hace falta señal. Tu avance está guardado en este celular.'); $('pbMsg').dataset.keep = '1'; return; }
             $('pbDone').disabled = true; $('pbMsg').dataset.keep = '1';
-            if (SID) { if (srv) { srv.who = who.trim(); srv.finished = Math.floor(Date.now() / 1000); } await saveServer(true); }
-            else setStatus('listo');
+            if (SID) {
+                if (srv) { srv.who = who.trim(); srv.finished = Math.floor(Date.now() / 1000); }
+                await saveServer(true);
+                if (!isDone) { $('pbDone').disabled = false; msg('⚠️ No se pudo finalizar todavía (' + (offline ? 'sin señal' : 'revisa el aviso') + '). Tu avance sigue guardado en este celular; inténtalo de nuevo.'); return; }
+            } else setStatus('listo');
             msg('✅ Pedido finalizado' + (SID ? ' y marcado en verde en Pedidos bodega' : '') + '. Revisa los cambios y copia el listado.');
             delete $('pbMsg').dataset.keep; drawFin();
         }
@@ -696,11 +769,30 @@
         if (srv && srv.lock && !srv.lock.mine) setRo(true, srv.lock); else takeLock();
         lockTimer = setInterval(takeLock, 30000);
     }
+    if (offline) { wasOffline = true; }
+    drawNet();
+    // Sin señal (Etapa 4): service worker que guarda la página, los scripts y las fotos para poder abrir el pedido sin internet
+    if (SID && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw-bodega.js', { scope: '/pedido-bodega' }).catch(() => {});
+    async function warm() { // primera vez: deja en la copia del celular la página, los archivos y las fotos de este pedido
+        if (!SID || offline || !('caches' in window)) return;
+        try {
+            const c = await caches.open('kino-bodega-v1');
+            const urls = [location.href].concat(Array.from(document.querySelectorAll('link[rel=stylesheet][href], script[src]')).map((e) => e.href || e.src),
+                lines.filter((l) => l.photo).map((l) => new URL('/enviar-catalogo/foto/' + encodeURIComponent(l.photo.id), location.origin).href));
+            for (const u of new Set(urls)) {
+                try {
+                    if (u !== location.href && await c.match(u, { ignoreVary: true })) continue;
+                    const r = await fetch(u, { credentials: 'same-origin' });
+                    if (r.ok) await c.put(u, r);
+                } catch (e) { /* ese archivo no se guardó */ }
+            }
+        } catch (e) { /* sin copia local */ }
+    }
     (async () => {
         try {
             const need = lines.filter((l) => l.photo === undefined || l.brand === undefined || (l.orig && !l.name) || l.price == null);
             const codes = [...new Set(need.map((l) => l.code).filter(Boolean))];
-            if (!codes.length) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); return; }
+            if (!codes.length) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); return; } // (finally: warm)
             const p = await lookup(codes);
             lines.forEach((l) => {
                 const x = pick(p, l.code);
@@ -713,6 +805,7 @@
                 }
             });
             save(); drawList();
-        } catch (e) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); drawList(); msg('⚠️ No se pudieron buscar las fotos (' + (e && e.message ? e.message : e) + ').'); $('pbMsg').dataset.keep = '1'; }
+        } catch (e) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); drawList(); if (!offline) { msg('⚠️ No se pudieron buscar las fotos (' + (e && e.message ? e.message : e) + ').'); $('pbMsg').dataset.keep = '1'; } }
+        finally { warm(); }
     })();
 })();
