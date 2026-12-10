@@ -531,6 +531,12 @@ if (preg_match('#^/pedidos(?:/(\d+))?$#', $uri, $matches)) {
     include __DIR__ . '/src/controllers/orders_v2.php';
     exit;
 }
+if ($uri === '/manifiestos/buscar' || $uri === '/manifiestos/pdf') { // KINO TRACE (src/services/KinoTrace.php)
+    requireStaff();
+    $manifAction = $uri === '/manifiestos/pdf' ? 'pdf' : 'buscar';
+    include __DIR__ . '/src/controllers/manifiestos_api.php';
+    exit;
+}
 if ($uri === '/manifiestos') {
     requireStaff();
     include __DIR__ . '/templates/admin/manifiestos.php';
