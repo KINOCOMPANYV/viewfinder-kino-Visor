@@ -90,8 +90,7 @@
         l.base = { code: l.code, name: l.name, price: l.price, photo: null };
         return l;
     });
-    let who = '', onlyPending = false, curId = 0, falta = false;
-    let view = 'card'; try { view = localStorage.getItem('kinoBodegaView') === 'list' ? 'list' : 'card'; } catch (e) { /* sin guardado */ }
+    let who = '', onlyPending = false;
 
     // ---- Guardado local ----
     const KEY = (order.number || '') + '|' + (order.client || '') + '|' + data.items.map((i) => i.code + ':' + i.qty).join(',');
@@ -207,7 +206,7 @@
     }
     function setRo(on, lock) {
         ro = on;
-        ['pbList', 'pbCard', 'pbAddBox', 'pbFin'].forEach((id) => { const e = $(id); if (e) { if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert'); } });
+        ['pbList', 'pbAddBox', 'pbFin'].forEach((id) => { const e = $(id); if (e) { if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert'); } });
         drawLock(lock);
     }
     // Toma el pedido (o renueva el latido). Sin señal no cambia nada: el avance sigue en el celular.
@@ -306,30 +305,38 @@
         let units = 0, unitsAll = 0, ready = 0;
         lines.forEach((l) => {
             if (l.orig) unitsAll += l.origQty;
-            units += l.checked ? l.qty : Math.min(l.got || 0, l.qty);
+            if (l.checked) units += l.qty;
             const s = sub(l); if (l.checked && s != null) ready += s;
         });
         $('pbProg').innerHTML = '<div class="pb-sum"><div>Productos <b>' + done + ' de ' + lines.length + '</b></div>' +
             '<div><mark class="pb-units">Unidades <b>' + units + ' de ' + unitsAll + '</b></mark></div>' +
             '<div>Alistado <b>' + money(ready) + '</b> de ' + money(pdfTotal()) + ' (PDF)</div></div>' +
-            '<div class="pb-viewbar"><button type="button" class="btn btn-sm btn-secondary" id="pbView">' + (view === 'card' ? '📋 Ver lista' : '🃏 Un producto a la vez') + '</button>' +
-            (view === 'list' ? '<label><input type="checkbox" id="pbOnly"' + (onlyPending ? ' checked' : '') + '> Ver solo pendientes</label>' : '') + '</div>';
-        $('pbView').addEventListener('click', () => {
-            view = view === 'card' ? 'list' : 'card';
-            try { localStorage.setItem('kinoBodegaView', view); } catch (e) { /* sin guardado */ }
-            falta = false; drawProg(); drawList();
-        });
+            '<div class="pb-viewbar"><label><input type="checkbox" id="pbOnly"' + (onlyPending ? ' checked' : '') + '> Ver solo pendientes</label></div>';
         const only = $('pbOnly');
         if (only) only.addEventListener('change', (e) => { onlyPending = e.target.checked; drawList(); });
     }
     // Orden de trabajo: por marca (sin marca al final) y dentro de cada marca por código alfanumérico (2 antes que 10).
     const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
     const brandOf = (l) => (l.brand || '').trim();
-    const ordered = () => lines.slice().sort((a, b) => {
-        const A = brandOf(a), B = brandOf(b);
-        if (!A !== !B) return A ? -1 : 1;
-        return coll.compare(A, B) || coll.compare(a.code, b.code) || a.id - b.id;
-    });
+    // Un producto agregado con «➕ Agregar producto» (l.after = id del producto de arriba) queda justo debajo de ese producto;
+    // los que se agregan desde el cuadro del final van al final, juntos, en «Agregados».
+    const anchored = (l) => !l.orig && l.after && lines.some((x) => x.id === l.after);
+    const ordered = () => {
+        const base = lines.filter((l) => !anchored(l)).sort((a, b) => {
+            if (!!a.orig !== !!b.orig) return a.orig ? -1 : 1;
+            const A = brandOf(a), B = brandOf(b);
+            if (!A !== !B) return A ? -1 : 1;
+            return coll.compare(A, B) || coll.compare(a.code, b.code) || a.id - b.id;
+        });
+        const out = [];
+        const place = (l) => { out.push(l); lines.filter((x) => anchored(x) && x.after === l.id).sort((a, b) => a.id - b.id).forEach(place); };
+        base.forEach(place);
+        return out;
+    };
+    const groupOf = (l) => {
+        for (let n = 0; anchored(l) && n < 50; n++) l = lines.find((x) => x.id === l.after);
+        return !l.orig ? 'Agregados' : brandOf(l) || 'Sin marca';
+    };
     function itemHtml(l) {
         const st = status(l), s = sub(l);
         const ph = l.photo === undefined ? '<div class="pb-ph none">Buscando…</div>' : l.photo
@@ -348,68 +355,23 @@
             '<span class="pb-price" title="Precio unitario (no se puede cambiar)">' + (l.price == null ? 'Sin precio' : money(l.price) + ' c/u') + '</span>' +
             '<span class="pb-sub">' + (s == null ? 'Sin precio' : money(s)) + '</span></div>' +
             '<div class="pb-ctl"><textarea class="pb-note" rows="1" maxlength="1000" placeholder="Nota (opcional)" data-act="note" data-id="' + l.id + '">' + esc(l.note) + '</textarea>' +
-            '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button></div>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-act="addbelow" data-id="' + l.id + '">➕ Agregar producto</button></div>' +
+            '<div class="pb-sw" id="ab' + l.id + '" hidden></div>' +
             '<div class="pb-sw" id="sw' + l.id + '" hidden></div></div>';
     }
     function grow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
     function drawList() {
-        $('pbList').hidden = view !== 'list'; $('pbCard').hidden = view !== 'card';
-        $('pbAddBox').hidden = view !== 'list';
-        $('pbInfo').hidden = view === 'card'; $('pbTitle').hidden = view === 'card';
-        // En «un producto a la vez» la barra de Finalizar solo aparece cuando todo está chequeado (no tapa los botones)
-        $('pbFin').hidden = view === 'card' && !isDone && !lines.every((l) => l.checked);
-        if (view === 'card') { drawCard(); drawTotal(); drawFin(); return; }
         const shown = ordered().filter((l) => !onlyPending || !l.checked);
         let last = null;
         $('pbList').innerHTML = shown.map((l) => {
-            const b = brandOf(l) || 'Sin marca';
+            const b = groupOf(l);
             const h = b !== last ? '<h3 class="pb-brand">' + esc(b) + '</h3>' : '';
             last = b; return h + itemHtml(l);
         }).join('') || '<div class="pb-card">✅ Todo chequeado.</div>';
         $('pbList').querySelectorAll('.pb-sw').forEach((e) => { e.hidden = true; });
         $('pbList').querySelectorAll('.pb-note').forEach((ta) => { if (ta.value.includes('\n') || ta.value.length > 40) grow(ta); });
         drawTotal(); drawFin();
-    }
-    // ---- Un producto a la vez ----
-    // Tocar la foto cuenta de 1 en 1 («got»); al llegar a la cantidad se marca alistado (verde). «Falta» abre
-    // No hay / Agregar o quitar (− +) / Cambiar por otro. «got» solo ayuda a contar: lo que vale es qty y checked.
-    const got = (l) => (l.checked ? l.qty : Math.min(l.got || 0, l.qty));
-    function drawCard() {
-        const ord = ordered();
-        let i = ord.findIndex((l) => l.id === curId);
-        if (i < 0) { i = Math.max(0, ord.findIndex((l) => !l.checked)); curId = ord[i].id; }
-        const l = ord[i], st = status(l), s = sub(l), n = ord.length, g = got(l);
-        const ph = l.photo === undefined ? '<div class="pb-big none">Buscando…</div>' : l.photo
-            ? '<div class="pb-big" data-act="tap" data-id="' + l.id + '" role="button" aria-label="Tocar para sumar 1"><img src="/enviar-catalogo/foto/' + encodeURIComponent(l.photo.id) + '" alt=""></div>'
-            : '<div class="pb-big none" data-act="tap" data-id="' + l.id + '">Foto no disponible<br>(toca para sumar 1)</div>';
-        const all = lines.every((x) => x.checked);
-        const fv = l.fval == null ? g : l.fval;
-        $('pbCard').innerHTML = (who.trim() ? '' : '<input class="pb-in pb-whocard" id="pbWhoCard" maxlength="80" autocomplete="name" placeholder="Tu nombre (así ven quién alista)" aria-label="Tu nombre">') +
-            '<div class="pb-cardtop"><span class="pb-chip">' + esc(brandOf(l) || 'Sin marca') + '</span><span>' + (i + 1) + ' de ' + n + '</span></div>' +
-            '<div class="pb-help" style="margin-bottom:0.4rem">Pedido ' + esc(order.number || '') + (order.client ? ' · ' + esc(order.client) : '') + '</div>' +
-            '<div class="pb-cardbox' + (l.checked ? ' done' : '') + (l.qty === 0 ? ' gone' : '') + '">' + ph +
-            '<div class="pb-bigcode">' + esc(l.code) + (st.t === 'Completo' ? '' : '<span class="pb-tag ' + st.c + '">' + st.t + '</span>') + '</div>' +
-            '<div class="pb-name">' + esc(l.name || 'Sin nombre') + '</div>' +
-            (l.base && l.code !== l.base.code ? '<div class="pb-help">Antes: ' + esc(l.base.code) + '</div>' : '') +
-            '<div class="pb-count"><b>' + g + '</b> de ' + l.qty + (l.qty !== l.origQty ? ' <small>(pedido ' + (l.orig ? l.origQty : 0) + ')</small>' : '') + '</div>' +
-            '<div class="pb-help" style="text-align:center">' + (l.price == null ? 'Sin precio' : money(l.price) + ' c/u · ' + money(s || 0)) + '</div>' +
-            (falta ? '<div class="pb-falta"><div class="pb-ftit">Agregar o quitar (de 1 en 1)</div>' +
-                '<div class="pb-fqty"><button type="button" class="pb-bt y" data-act="fminus" data-id="' + l.id + '" aria-label="Quitar 1">−</button><b>' + fv + '</b><button type="button" class="pb-bt g" data-act="fplus" data-id="' + l.id + '" aria-label="Agregar 1">+</button></div>' +
-                '<button type="button" class="pb-bt b" data-act="fok" data-id="' + l.id + '">Guardar ' + fv + ' y seguir</button>' +
-                '<button type="button" class="pb-bt r" data-act="fnone" data-id="' + l.id + '">No hay (0)</button>' +
-                '<button type="button" class="pb-bt k" data-act="swap" data-id="' + l.id + '">🔄 Cambiar por otro</button>' +
-                '<div class="pb-sw" id="sw' + l.id + '" hidden></div></div>'
-              : '<div class="pb-actrow"><button type="button" class="pb-bt g" data-act="ok" data-id="' + l.id + '">' + (l.checked ? '✓ Listo (quitar)' : '✓ Listo') + '</button>' +
-                '<button type="button" class="pb-bt r" data-act="falta" data-id="' + l.id + '">Falta</button></div>') +
-            '</div>' +
-            '<div class="pb-navrow"><button type="button" class="btn btn-secondary" data-act="prev">◀ Anterior</button>' +
-            '<button type="button" class="btn btn-secondary" data-act="next">Siguiente ▶</button></div>' +
-            (all ? '<p class="pb-help" style="text-align:center">✅ Todo alistado. Escribe quién chequea abajo y toca «Finalizar pedido».</p>' : '');
-    }
-    function goNext(from) {
-        const ord = ordered(), i = ord.findIndex((l) => l.id === from);
-        const nxt = ord.slice(i + 1).concat(ord.slice(0, i + 1)).find((l) => !l.checked);
-        curId = (nxt || ord[Math.min(i + 1, ord.length - 1)]).id; falta = false;
     }
     function drawTotal() {
         const t = totals(), d = t.fin - t.orig;
@@ -478,6 +440,8 @@
         else if (act === 'undo') { Object.assign(l, { code: l.base.code, name: l.base.name, price: l.base.price, photo: l.base.photo }); refresh(); }
         else if (act === 'swap') openSwap(l);
         else if (act === 'swapok') swapTo(l);
+        else if (act === 'addbelow') openAddBelow(l);
+        else if (act === 'addok') addLine(($('abc' + l.id).value || '').trim(), l.id, $('abs' + l.id));
     });
     function openSwap(l) {
             const box = $('sw' + l.id); box.hidden = !box.hidden;
@@ -502,37 +466,6 @@
         else if (act === 'note') { l.note = b.value.trim(); save(); return; }
         refresh();
     });
-    // Un producto a la vez (mismas líneas que la lista; ver drawCard)
-    $('pbCard').addEventListener('change', (e) => {
-        if (e.target.id !== 'pbWhoCard') return;
-        who = e.target.value; $('pbWho').value = who; delete $('pbMsg').dataset.keep; save(); takeLock(); drawList();
-    });
-    $('pbCard').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-act]'); if (!b) return;
-        const act = b.dataset.act, l = b.dataset.id ? byId(b.dataset.id) : null;
-        const buzz = () => { try { if (navigator.vibrate) navigator.vibrate(25); } catch (er) { /* sin vibración */ } };
-        if (act === 'prev' || act === 'next') {
-            const ord = ordered(), i = ord.findIndex((x) => x.id === curId);
-            curId = ord[(i + (act === 'next' ? 1 : -1) + ord.length) % ord.length].id; falta = false; drawList(); return;
-        }
-        if (!l) return;
-        if (act === 'tap') {
-            if (l.checked || l.qty === 0) { buzz(); return; }
-            l.got = Math.min((l.got || 0) + 1, l.qty); buzz();
-            if (l.got >= l.qty) { l.checked = true; }
-            refresh();
-        } else if (act === 'ok') {
-            if (l.checked) { l.checked = false; l.got = 0; } else { l.checked = true; l.got = l.qty; buzz(); goNext(l.id); }
-            refresh();
-        } else if (act === 'falta') { falta = true; l.fval = null; drawList(); }
-        else if (act === 'fplus') { l.fval = (l.fval == null ? got(l) : l.fval) + 1; drawList(); }
-        else if (act === 'fminus') { l.fval = Math.max(0, (l.fval == null ? got(l) : l.fval) - 1); drawList(); }
-        else if (act === 'fok' || act === 'fnone') {
-            const v = act === 'fnone' ? 0 : (l.fval == null ? got(l) : l.fval);
-            l.qty = v; l.got = v; l.checked = true; delete l.fval; buzz(); goNext(l.id); refresh();
-        } else if (act === 'swap') openSwap(l);
-        else if (act === 'swapok') swapTo(l);
-    });
     async function swapTo(l) {
         const code = ($('swc' + l.id).value || '').trim(), st = $('sws' + l.id);
         if (!code) return;
@@ -540,24 +473,41 @@
         try {
             const p = pick(await lookup([code]), code);
             if (!p) { st.textContent = '⚠️ No está en el visor (o no tiene foto).'; return; }
-            Object.assign(l, { code: p.sku || code, brand: p.brand || '', fval: null, name: p.name || '', price: p.price == null ? null : Number(p.price), photo: { id: String(p.id), sku: String(p.sku || code) }, checked: false, got: 0 });
-            falta = false; refresh();
+            Object.assign(l, { code: p.sku || code, brand: p.brand || '', name: p.name || '', price: p.price == null ? null : Number(p.price), photo: { id: String(p.id), sku: String(p.sku || code) }, checked: false });
+            refresh();
         } catch (e) { st.textContent = '⚠️ No se pudo buscar (' + (e && e.message ? e.message : e) + ').'; }
     }
-    gallery($('pbAddCode'), $('pbAddPick'), (code) => { $('pbAddCode').value = code; $('pbAddBtn').click(); });
-    $('pbAddBtn').addEventListener('click', async () => {
-        const code = $('pbAddCode').value.trim(), st = $('pbAddMsg');
-        if (!code) return;
+    // Agrega un producto (por código) al pedido: después de «after» (id de línea) o, sin él, al final en «Agregados»
+    async function addLine(code, after, st) {
+        if (!code) return false;
         st.textContent = 'Buscando…';
         try {
             const p = pick(await lookup([code]), code);
-            if (!p) { st.textContent = '⚠️ No está en el visor (o no tiene foto).'; return; }
-            lines.push(mk({ code: p.sku || code, brand: p.brand || '', name: p.name || '', price: p.price == null ? null : Number(p.price), orig: false, origQty: 0, qty: 1,
-                photo: { id: String(p.id), sku: String(p.sku || code) } }));
-            $('pbAddCode').value = ''; st.textContent = '✅ Agregado al final de la lista.';
+            if (!p) { st.textContent = '⚠️ No está en el visor (o no tiene foto).'; return false; }
+            const nl = mk({ code: p.sku || code, brand: p.brand || '', name: p.name || '', price: p.price == null ? null : Number(p.price), orig: false, origQty: 0, qty: 1,
+                photo: { id: String(p.id), sku: String(p.sku || code) } });
+            if (after) nl.after = after;
+            lines.push(nl);
+            st.textContent = after ? '✅ Agregado debajo de este producto.' : '✅ Agregado al final de la lista.';
             refresh();
-        } catch (e) { st.textContent = '⚠️ No se pudo buscar (' + (e && e.message ? e.message : e) + ').'; }
+            return true;
+        } catch (e) { st.textContent = '⚠️ No se pudo buscar (' + (e && e.message ? e.message : e) + ').'; return false; }
+    }
+    gallery($('pbAddCode'), $('pbAddPick'), (code) => { $('pbAddCode').value = code; $('pbAddBtn').click(); });
+    $('pbAddBtn').addEventListener('click', async () => {
+        if (await addLine($('pbAddCode').value.trim(), 0, $('pbAddMsg'))) { $('pbAddCode').value = ''; $('pbAddPick').innerHTML = ''; }
     });
+    // «➕ Agregar producto» debajo de cada producto: mismo buscador con fotos, el nuevo queda justo debajo
+    function openAddBelow(l) {
+        const box = $('ab' + l.id); box.hidden = !box.hidden;
+        if (box.hidden) return;
+        box.innerHTML = '<input class="pb-in" id="abc' + l.id + '" placeholder="Busca por código, nombre o carpeta" autocapitalize="characters" autocomplete="off" aria-label="Buscar el producto a agregar">' +
+            '<button type="button" class="btn btn-sm btn-primary" data-act="addok" data-id="' + l.id + '">Agregar</button><span class="pb-help" id="abs' + l.id + '">Escribe y toca la foto del producto.</span>' +
+            '<div class="pb-pick" id="abp' + l.id + '"></div>';
+        const inp = $('abc' + l.id);
+        gallery(inp, $('abp' + l.id), (code) => { inp.value = code; addLine(code, l.id, $('abs' + l.id)); });
+        inp.focus();
+    }
     $('pbWho').value = who;
     $('pbWho').addEventListener('input', () => { who = $('pbWho').value; delete $('pbMsg').dataset.keep; save(); drawFin(); });
 

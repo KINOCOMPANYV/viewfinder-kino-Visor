@@ -97,29 +97,8 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         .pb-sum { line-height:1.45; font-size:0.9rem; }
         .pb-units { background:#ffe08a; color:#222; border-radius:6px; padding:0 0.4rem; }
         .pb-units b { font-size:1rem; }
-        .pb-viewbar { display:flex; flex-direction:column; gap:0.3rem; align-items:flex-end; flex-shrink:0; } .pb-viewbar label { font-size:0.75rem; }
+        .pb-viewbar { flex-shrink:0; } .pb-viewbar label { font-size:0.75rem; display:flex; gap:0.3rem; align-items:center; }
         .pb-brand { font-size:0.95rem; margin:1rem 0 0.4rem; padding:0.2rem 0.6rem; border-radius:8px; background:var(--color-surface-3,#2c2c2e); display:inline-block; }
-        .pb-whocard { width:100%; margin-bottom:0.6rem; box-sizing:border-box; }
-        .pb-cardtop { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; font-size:0.9rem; }
-        .pb-chip { background:#171d27; color:#fff; border-radius:8px; padding:0.2rem 0.6rem; font-weight:700; }
-        .pb-cardbox { border:1px solid rgb(var(--rgb-fg,255 255 255) / 0.1); border-radius:16px; padding:0.8rem; background:var(--color-surface,#1c1c1e); }
-        .pb-cardbox.done { border-color:#3fb950; background:#3fb95014; }
-        .pb-cardbox.gone { opacity:.65; }
-        .pb-big { width:100%; height:24vh; min-height:130px; border-radius:12px; background:#fff; display:flex; align-items:center; justify-content:center; overflow:hidden; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; }
-        .pb-big img { max-width:100%; max-height:100%; object-fit:contain; pointer-events:none; }
-        .pb-big.none { background:var(--color-surface-2,#242426); color:var(--color-text-muted,#a0a0b0); text-align:center; }
-        .pb-bigcode { font-size:1.5rem; font-weight:800; margin-top:0.4rem; word-break:break-all; }
-        .pb-count { text-align:center; font-size:1.1rem; margin:0.1rem 0; color:var(--color-text-muted,#a0a0b0); }
-        .pb-count b { font-size:2rem; color:var(--color-text,#f5f5f7); }
-        .pb-actrow { display:flex; gap:0.6rem; margin-top:0.6rem; }
-        .pb-actrow .pb-bt { flex:1; } .pb-actrow .pb-bt.g { flex:2; }
-        .pb-bt { border:0; border-radius:12px; font-size:1.2rem; font-weight:800; color:#fff; padding:1rem 0.5rem; min-height:56px; cursor:pointer; width:100%; }
-        .pb-bt.g { background:#2e9e5b; } .pb-bt.r { background:#b91f31; } .pb-bt.y { background:#e0a100; color:#222; } .pb-bt.b { background:#2f6fd6; } .pb-bt.k { background:#171d27; border:1px solid #444; }
-        .pb-falta { display:flex; flex-direction:column; gap:0.6rem; margin-top:0.6rem; }
-        .pb-ftit { text-align:center; font-weight:700; }
-        .pb-fqty { display:flex; gap:0.6rem; align-items:center; } .pb-fqty b { flex:1; text-align:center; font-size:2.2rem; } .pb-fqty .pb-bt { flex:1; font-size:2rem; }
-        .pb-navrow { display:flex; gap:0.6rem; margin-top:0.8rem; } .pb-navrow .btn { flex:1; min-height:48px; }
-        #pbCard[hidden], #pbList[hidden], #pbAddBox[hidden], #pbInfo[hidden], #pbTitle[hidden] { display:none !important; }
         @media (max-width:640px) { body:has(.mnav) .pb-fin { bottom:calc(68px + env(safe-area-inset-bottom, 0px)); padding-bottom:0.6rem; } }
         main.pb-main { padding-bottom:11rem !important; }
     </style>
@@ -138,7 +117,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 
     <main class="container pb-main" style="padding-top:2rem; max-width:900px;">
         <?= breadcrumbs([['Extractor', '/extractor'], ['Pedidos bodega', '/pedidos-alistar'], ['Pedido de bodega', null]]) ?>
-        <h1 id="pbTitle" style="font-size:1.5rem; margin-bottom:1rem;">📦 Pedido de bodega</h1>
+        <h1 style="font-size:1.5rem; margin-bottom:1rem;">📦 Pedido de bodega</h1>
 
         <div class="pb-card" id="pbEmpty" hidden>
             <p>No hay un pedido para alistar.</p>
@@ -149,15 +128,15 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
             <div class="pb-state" id="pbState" hidden></div>
             <div class="pb-state gray" id="pbLock" hidden></div>
             <div class="pb-state amber" id="pbNet" hidden></div>
-            <section class="pb-card" id="pbInfo">
+            <section class="pb-card">
                 <h2>Datos del pedido</h2>
                 <div class="pb-order" id="pbOrder"></div>
             </section>
             <div class="pb-prog" id="pbProg"></div>
-            <div id="pbList" hidden></div>
-            <div id="pbCard"></div>
+            <div id="pbList"></div>
             <section class="pb-card" id="pbAddBox">
-                <h2>➕ Agregar un producto</h2>
+                <h2>➕ Agregar más productos</h2>
+                <p class="pb-help" style="margin:0 0 0.5rem">Si el cliente pidió algo más o quieres sumar un producto, búscalo aquí. Queda al final de la lista, en «Agregados».</p>
                 <div class="pb-sw">
                     <input class="pb-in" id="pbAddCode" placeholder="Código, nombre o carpeta" autocomplete="off" autocapitalize="characters" aria-label="Buscar producto por código, nombre o carpeta">
                     <button type="button" class="btn btn-secondary" id="pbAddBtn">Agregar</button>
