@@ -312,6 +312,7 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
 - Tipo de documento: `kinoPedido.docType` = `remision` (formato tabla) o `pedido` (recibo). `/lista-pedido` cambia título,
   colores (`TYPES` en `order_list.js`), nombre del archivo y casillas guardadas (`kinoOlFields` / `kinoOlFieldsRemision`);
   selector «Tipo» para corregirlo. `tableOrderData()` también lee NIT, dirección, ciudad, teléfono y vendedor (`headValue()`).
+- `/lista-pedido`: las líneas se ordenan por código (natural) por defecto (`applySort()`, casilla `#olSort`, `localStorage kinoOlSort`); «Precio c/u» y «Total» por defecto en ambos tipos (bandera `<pref>Precios` migra preferencias viejas una vez) y se muestran en la lista en pantalla.
 - `/lista-pedido` muestra «Lista Bodega» (recibo) o «Remisión». Botón «👁 Previo» (`#olMake`): arma el PDF con jsPDF y lo pinta
   con pdf.js (`assets/vendor/pdfjs`) en un panel (`#olPv`) con Descargar / Enviar / Cerrar. La Remisión agrega al final el
   recuadro «TOTAL REMISIÓN» con `order.totalText`. Cada celda de foto lleva `doc.link` a `drive.google.com/file/d/{id}/view`.
