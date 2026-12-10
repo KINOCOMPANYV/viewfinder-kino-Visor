@@ -59,7 +59,16 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
         .ol-opts label { cursor:pointer; }
         .ol-cols { flex-basis:100%; display:flex; flex-wrap:wrap; gap:0.3rem 1rem; padding:0.6rem 0.7rem; border:1px solid var(--color-surface-3,#2c2c2e); border-radius:8px; }
         .ol-cols b { color:#e8e8ee; font-weight:600; }
-        .ol-cols .ol-pct input { width:4.2rem; margin:0 0.2rem; padding:0.15rem 0.35rem; background:var(--color-surface-2,#242426); color:inherit; border:1px solid var(--color-surface-3,#2c2c2e); border-radius:6px; }
+        .ol-disc { display:flex; flex-wrap:wrap; align-items:center; gap:0.6rem 1rem; margin-top:0.9rem; padding:0.8rem 0.9rem; border:1px dashed var(--color-surface-3,#3a3a3e); border-radius:10px; }
+        .ol-disc.on { border-style:solid; border-color:rgba(196,164,107,0.6); background:rgba(196,164,107,0.06); }
+        .ol-disc-on { cursor:pointer; } .ol-disc-on input { accent-color:#c4a46b; vertical-align:middle; }
+        .ol-disc-in { display:inline-flex; gap:0.35rem; }
+        .ol-disc-in select, .ol-disc-in input { padding:0.3rem 0.45rem; background:var(--color-surface-2,#242426); color:inherit; border:1px solid var(--color-surface-3,#3a3a3e); border-radius:6px; font:inherit; }
+        .ol-disc-in input { width:8rem; }
+        .ol-disc-sum { flex-basis:100%; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:0.3rem 1.4rem; font-size:0.95rem; }
+        .ol-disc-sum .ol-help { margin:0; }
+        .ol-disc-sum .neg b { color:#ff6b6b; }
+        .ol-disc-sum .tot b { font-size:1.15rem; color:#c4a46b; }
         .ol-warn { background:rgba(255,159,67,0.08); border:1px solid rgba(255,159,67,0.5); border-radius:10px; padding:0.7rem 0.9rem; margin-bottom:1rem; font-size:0.9rem; }
         .ol-warn ul { margin:0.3rem 0 0; padding-left:1.1rem; }
         .ol-list { list-style:none; margin:0; padding:0; }
@@ -117,6 +126,7 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
             <section class="ol-card">
                 <h2>Productos <small class="ol-help">(las cantidades son las del PDF y no se pueden cambiar)</small></h2>
                 <ol class="ol-list" id="olList"></ol>
+                <div class="ol-disc" id="olDisc" hidden></div>
             </section>
         </div>
     </main>

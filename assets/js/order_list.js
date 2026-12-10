@@ -58,16 +58,25 @@
             l.unit = q > 0 ? (q === 1 ? l.price : money(p / q)) : '';
         } else if (!l.total && q > 0) l.total = q === 1 ? l.price : money(p * q);
     });
-    // Descuento (columnas «Precio -X%» y «Total -X%» con su total): el % viene del Extractor y se cambia aquí mismo.
-    // Se calcula sobre el precio c/u y el total de cada línea; el precio original no se toca.
+    // Descuento (2026-12-10): casilla «🏷️ Aplicar descuento» en % o en valor fijo ($). Se ve el subtotal, el valor del
+    // descuento y el total con descuento (pantalla y PDF). En % también puede sacar las columnas «Precio -X%» y «Total -X%».
+    // El % viene del Extractor («Con descuento») y se cambia aquí mismo; el precio original de cada línea no se toca.
     let pct = Math.min(100, Math.max(0, Math.round(+data.discountPct || 0)));
     if (!(pct > 0) && data.discountPct == null) pct = 40;
+    let discMode = data.discountMode === 'val' ? 'val' : 'pct';
+    let discVal = Math.max(0, Math.round(+data.discountVal || 0));
+    let discApplied = data.discountOn != null ? !!data.discountOn : !!data.discountCols;
     const dmoney = money;
     const lineNum = (l) => { const t = parsePrice(l.total); if (t != null) return t; const u = parsePrice(l.unit); return u != null && l.qty > 0 ? u * l.qty : null; };
     const discOf = (t) => { const n = parsePrice(t); return n == null ? '' : dmoney(n * (1 - pct / 100)); };
     const discLine = (l) => { const n = lineNum(l); return n == null ? '' : dmoney(n * (1 - pct / 100)); };
-    const discTotal = () => { const ok = lines.map(lineNum).filter((n) => n != null); return ok.length ? dmoney(ok.reduce((a, b) => a + b, 0) * (1 - pct / 100)) : null; };
-    const discOn = () => pct > 0 && (show.cDisc || show.cDiscTotal);
+    // Subtotal = suma de los totales de las líneas (si ninguna trae precio, el Valor total del PDF)
+    const subtotal = () => { const ok = lines.map(lineNum).filter((n) => n != null); return ok.length ? ok.reduce((a, b) => a + b, 0) : parsePrice(order.totalText); };
+    const discAmt = () => { const s = subtotal(); if (!discApplied || s == null) return 0; return Math.min(s, Math.round(discMode === 'pct' ? s * pct / 100 : discVal)); };
+    const discOn = () => discAmt() > 0;
+    const discPctCols = () => discOn() && discMode === 'pct' && pct > 0; // columnas por línea solo con %
+    const discName = () => discMode === 'pct' ? 'Descuento ' + pct + '%' : 'Descuento';
+    const discTotal = () => (discOn() ? money(subtotal() - discAmt()) : null);
     // Plantilla de la Remisión (Admin → 🚚 Remisión); color «#rrggbb» → [r, g, b]
     const REM = window.KINO_REMISION || {};
     function rgb(hex, def) { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); return m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : def; }
@@ -99,11 +108,11 @@
         pedido: { name: 'Lista Bodega', title: 'Lista Bodega', file: 'Lista_Bodega_', icon: '🧾', pref: 'kinoOlFields',
             numLabel: 'N.º de pedido', c1: [28, 28, 30], c2: [201, 168, 76],
             def: { number: true, client: true, date: true, items: true, units: true, total: true, nit: false, address: false, city: false, phone: false, seller: false,
-                review: true, useCount: true, names: true, cN: true, cPhoto: true, cCode: true, cDesc: false, cQty: true, cUnit: true, cTotal: true, cDisc: false, cDiscTotal: false, totalDisc: true } },
+                review: true, useCount: true, names: true, cN: true, cPhoto: true, cCode: true, cDesc: false, cQty: true, cUnit: true, cTotal: true, cDisc: false, cDiscTotal: false, discAmt: true, totalDisc: true } },
         remision: { name: 'Cotización', title: (REM.title || 'Cotización'), file: 'Cotizacion_', icon: '🚚', pref: 'kinoOlFieldsRemision',
             numLabel: 'N.º de cotización', c1: rgb(REM.headerColor, [14, 14, 14]), c2: rgb(REM.accentColor, [211, 35, 45]),
             def: { number: true, client: true, date: true, items: true, units: true, total: true, nit: true, address: true, city: true, phone: false, seller: false,
-                review: true, useCount: true, names: true, cN: true, cPhoto: true, cCode: true, cDesc: false, cQty: true, cUnit: true, cTotal: true, cDisc: false, cDiscTotal: false, totalDisc: true } },
+                review: true, useCount: true, names: true, cN: true, cPhoto: true, cCode: true, cDesc: false, cQty: true, cUnit: true, cTotal: true, cDisc: false, cDiscTotal: false, discAmt: true, totalDisc: true } },
     };
     let type = TYPES[data.docType] ? data.docType : 'pedido';
     const T = () => TYPES[type];
@@ -119,9 +128,10 @@
         { key: 'items', label: 'Total de ítems', v: order.itemsPdf, count: counted.items },
         { key: 'units', label: 'Unidades', v: order.noQty ? null : order.unitsPdf, count: counted.units },
         { key: 'total', label: 'Valor total', v: order.totalText },
-        { key: 'totalDisc', label: 'Valor con descuento', v: null, disc: true }, // se calcula con el % (solo si hay columnas de descuento)
+        { key: 'discAmt', label: 'Descuento', v: null, disc: true }, // valor del descuento (solo si se aplica)
+        { key: 'totalDisc', label: 'Valor con descuento', v: null, disc: true }, // total menos el descuento
     ].filter((f) => !f.opt || has(f.v)); // NIT, dirección… solo si el PDF los trae (la factura en tabla sí)
-    const labelOf = (f) => f.disc ? 'Valor con ' + pct + '% desc.' : f.key === 'number' ? T().numLabel : f.key === 'date' && type === 'pedido' ? 'Fecha del pedido' : f.label;
+    const labelOf = (f) => f.key === 'discAmt' ? discName() : f.disc ? 'Total con descuento' : f.key === 'number' ? T().numLabel : f.key === 'date' && type === 'pedido' ? 'Fecha del pedido' : f.label;
     // Qué sale en el PDF: lo elige el usuario y se recuerda en este dispositivo, aparte para cada tipo
     let show = {}, discFromEx = !!data.discountCols;
     const loadPrefs = () => {
@@ -145,7 +155,7 @@
     if (discFromEx) { discFromEx = false; delete data.discountCols; try { sessionStorage.setItem('kinoPedido', JSON.stringify(data)); } catch (e) { /* sin almacenamiento */ } }
     const savePrefs = () => { try { localStorage.setItem(T().pref, JSON.stringify(show)); } catch (e) { /* sin almacenamiento */ } };
     // Valor que se usa: el del PDF; si falta y hay conteo (y se eligió usarlo), el conteo con «(contado)»
-    const valueOf = (f) => f.disc ? discTotal() : has(f.v) ? String(f.v) : (show.useCount && f.count != null ? f.count + ' (contado)' : null);
+    const valueOf = (f) => f.key === 'discAmt' ? (discOn() ? '-' + money(discAmt()) : null) : f.disc ? discTotal() : has(f.v) ? String(f.v) : (show.useCount && f.count != null ? f.count + ' (contado)' : null);
     // Columnas de la tabla; Producto, Precio y Total solo si el PDF los trae (la cotización en tabla sí; el recibo, precio)
     const allCols = [
         { key: 'cN', label: 'N.º', min: 8 },
@@ -158,11 +168,11 @@
         { key: 'cDisc', label: 'Precio -%', min: 24, disc: true, avail: lines.some((l) => parsePrice(l.unit) != null) },
         { key: 'cDiscTotal', label: 'Total -%', min: 26, disc: true, avail: lines.some((l) => lineNum(l) != null) },
     ].filter((c) => c.avail !== false);
-    const hasDisc = allCols.some((c) => c.disc);
+    const canDisc = subtotal() != null; // sin ningún precio no hay sobre qué descontar
     const colLabel = (c) => c.disc ? c.label.replace('%', pct + '%') : c.label;
-    const pickedCols = () => allCols.filter((c) => show[c.key] && (!c.disc || pct > 0));
-    // El renglón «Valor con X% desc.» solo existe si hay alguna columna de descuento elegida
-    const fieldOn = (f) => f.disc ? discOn() && hasDisc : true;
+    const pickedCols = () => allCols.filter((c) => show[c.key] && (!c.disc || discPctCols()));
+    // Los renglones «Descuento» y «Total con descuento» solo existen si se aplica un descuento
+    const fieldOn = (f) => f.disc ? discOn() : true;
     const canCount = allFields.some((f) => !has(f.v) && f.count != null);
     let fields = [], problems = [];
     function refresh() {
@@ -215,8 +225,8 @@
         $('olOpts').innerHTML = '<label><input type="checkbox" id="olSort"' + (sortByCode ? ' checked' : '') + '> Ordenar por código (A→Z, 1→9)</label>' +
             '<label><input type="checkbox" data-k="review"' + (show.review ? ' checked' : '') + '> Recuadro «Revisar» con avisos</label>' +
             '<label><input type="checkbox" data-k="names"' + (show.names !== false ? ' checked' : '') + '> Nombre del producto encima del código</label>' +
-            '<div class="ol-cols"><b>Columnas de la tabla:</b> ' + allCols.filter((c) => !c.disc || pct > 0).map((c) => '<label><input type="checkbox" data-k="' + c.key + '"' + (show[c.key] ? ' checked' : '') + '> ' + esc(colLabel(c)) + '</label>').join('') +
-            (hasDisc ? '<label class="ol-pct">🏷️ Descuento <input type="number" id="olPct" min="0" max="100" step="1" inputmode="numeric" value="' + pct + '"> %</label>' : '') + '</div>' +
+            '<div class="ol-cols"><b>Columnas de la tabla:</b> ' + allCols.filter((c) => !c.disc || discPctCols()).map((c) => '<label><input type="checkbox" data-k="' + c.key + '"' + (show[c.key] ? ' checked' : '') + '> ' + esc(colLabel(c)) + '</label>').join('') +
+            '</div>' +
             (canCount ? '<label><input type="checkbox" data-k="useCount"' + (show.useCount ? ' checked' : '') + '> Si el PDF no trae ítems o unidades, usar lo contado en sus líneas</label>' : '');
         drawWarn();
     }
@@ -233,21 +243,51 @@
         loadPrefs(); refresh(); drawType(); drawOrder();
         resetPdf('Cambiaste el tipo: vuelve a generar el PDF.');
     });
-    // Cambiar el % del descuento: etiquetas, columnas y total al instante; se guarda con el pedido
-    $('olBody').addEventListener('input', (e) => {
-        if (!e.target || e.target.id !== 'olPct') return;
-        const n = Math.round(+e.target.value);
-        pct = isNaN(n) ? 0 : Math.min(100, Math.max(0, n));
-        data.discountPct = pct;
+    // Descuento: casilla, % o valor; todo se recalcula al instante y se guarda con el pedido
+    function drawDisc() {
+        const box = $('olDisc');
+        if (!box) return;
+        box.hidden = !canDisc;
+        if (!canDisc) return;
+        if (!box.dataset.ready) {
+            box.dataset.ready = '1';
+            box.innerHTML = '<label class="ol-disc-on"><input type="checkbox" id="olDiscOn"> 🏷️ <b>Aplicar descuento</b></label>' +
+                '<span class="ol-disc-in"><select id="olDiscMode" aria-label="Tipo de descuento"><option value="pct">%</option><option value="val">$ valor</option></select>' +
+                '<input type="text" id="olDiscNum" inputmode="numeric" autocomplete="off" aria-label="Descuento"></span>' +
+                '<div class="ol-disc-sum" id="olDiscSum"></div>';
+            $('olDiscMode').value = discMode;
+            $('olDiscNum').value = discMode === 'pct' ? String(pct) : (discVal ? money(discVal) : '');
+        }
+        $('olDiscOn').checked = discApplied;
+        box.classList.toggle('on', discApplied);
+        $('olDiscNum').placeholder = discMode === 'pct' ? 'Ej.: 10' : 'Ej.: $50.000';
+        const s = subtotal(), d = discAmt();
+        $('olDiscSum').innerHTML = !discApplied ? '<small class="ol-help">Márcalo para poner un descuento en % o en pesos.</small>'
+            : '<span>Subtotal <b>' + esc(money(s)) + '</b></span><span class="neg">' + esc(discName()) + ' <b>-' + esc(money(d)) + '</b></span>' +
+              '<span class="tot">Total con descuento <b>' + esc(money(s - d)) + '</b></span>';
+    }
+    const saveDisc = () => {
+        Object.assign(data, { discountOn: discApplied, discountMode: discMode, discountPct: pct, discountVal: discVal });
         try { sessionStorage.setItem('kinoPedido', JSON.stringify(data)); } catch (x) { /* sin almacenamiento */ }
-        refresh();
-        document.querySelectorAll('#olOpts .ol-cols label').forEach((lb) => { const i = lb.querySelector('[data-k]'); const c = i && allCols.find((x) => x.key === i.dataset.k); if (c && c.disc) lb.lastChild.textContent = ' ' + colLabel(c); });
-        const tf = allFields.find((f) => f.disc);
-        const row = document.querySelector('#olOrder [data-k="totalDisc"]');
-        if (row) { const lab = row.closest('.ol-field'); lab.innerHTML = '<span><input type="checkbox" data-k="totalDisc"' + (show.totalDisc ? ' checked' : '') + '> ' + esc(labelOf(tf)) + '</span>' + esc(valueOf(tf) || '—'); }
-        drawList();
+        refresh(); drawOrder(); drawDisc(); drawList();
         resetPdf('Cambiaste el descuento: vuelve a generar el PDF.');
+    };
+    $('olBody').addEventListener('input', (e) => {
+        if (!e.target || e.target.id !== 'olDiscNum') return;
+        if (discMode === 'pct') { const n = Math.round(parseFloat(String(e.target.value).replace(',', '.'))); pct = isNaN(n) ? 0 : Math.min(100, Math.max(0, n)); }
+        else discVal = Math.round(parsePrice(e.target.value) || 0);
+        if (!discApplied && (discMode === 'pct' ? pct : discVal) > 0) discApplied = true; // escribir un valor ya lo aplica
+        saveDisc();
     });
+    $('olBody').addEventListener('change', (e) => {
+        const t = e.target;
+        if (!t || !t.closest || !t.closest('#olDisc')) return;
+        if (t.id === 'olDiscOn') discApplied = t.checked;
+        else if (t.id === 'olDiscMode') { discMode = t.value === 'val' ? 'val' : 'pct'; $('olDiscNum').value = discMode === 'pct' ? String(pct) : (discVal ? money(discVal) : ''); }
+        else if (t.id === 'olDiscNum') t.value = discMode === 'pct' ? String(pct) : (discVal ? money(discVal) : ''); // al salir: «$50.000»
+        saveDisc();
+    });
+    drawDisc();
     $('olBody').addEventListener('change', (e) => {
         if (e.target && e.target.id === 'olSort') {
             sortByCode = e.target.checked;
@@ -255,7 +295,7 @@
             applySort(); drawList(); resetPdf('Cambiaste el orden: vuelve a generar el PDF.');
             return;
         }
-        if (e.target && (e.target.name === 'olType' || e.target.id === 'olPct')) return;
+        if (e.target && (e.target.name === 'olType' || (e.target.closest && e.target.closest('#olDisc')))) return;
         const k = e.target && e.target.dataset ? e.target.dataset.k : null;
         if (!k) return;
         if (!e.target.checked && /^c[A-Z]/.test(k) && pickedCols().length <= 1) { e.target.checked = true; msg('Deja al menos una columna.'); return; }
@@ -300,8 +340,8 @@
                 '</span><span class="q">' + (l.qty == null ? 'sin cantidad' : '× ' + esc(l.qty)) +
                 (show.cUnit && l.unit ? '<small class="pu">' + esc(l.unit) + ' c/u</small>' : '') +
                 (show.cTotal && l.total ? '<small class="pu"><b>' + esc(l.total) + '</b> total</small>' : '') +
-                (pct > 0 && show.cDisc && discOf(l.unit) ? '<small class="pu">' + esc(discOf(l.unit)) + ' c/u -' + pct + '%</small>' : '') +
-                (pct > 0 && show.cDiscTotal && discLine(l) ? '<small class="pu">' + esc(discLine(l)) + ' total -' + pct + '%</small>' : '') + '</span></li>';
+                (discPctCols() && show.cDisc && discOf(l.unit) ? '<small class="pu">' + esc(discOf(l.unit)) + ' c/u -' + pct + '%</small>' : '') +
+                (discPctCols() && show.cDiscTotal && discLine(l) ? '<small class="pu">' + esc(discLine(l)) + ' total -' + pct + '%</small>' : '') + '</span></li>';
         }).join('');
     }
     drawList();
@@ -570,30 +610,28 @@
                 y += ROW + NH;
             }
 
-            // Remisión: el valor total también al final, debajo de la tabla (tal cual viene en el PDF)
-            if (type === 'remision' && show.total && has(order.totalText)) { // apagar «Valor total» lo quita también de aquí
+            // Al final, debajo de la tabla. Con descuento: recuadro SUBTOTAL / DESCUENTO / TOTAL CON DESCUENTO
+            // (Lista Bodega y Cotización). Sin descuento, la Cotización lleva el valor total tal cual viene en el PDF.
+            const sumBox = (rows) => { // rows: [[etiqueta, valor, grande?]]
+                const RH = 7.5, bh = rows.length * RH + 4.5;
                 let ty = Math.max(y, col === 1 ? leftEnd : 0) + 4;
-                if (ty + 12 > H - FOOT) { newPage(); ty = y; }
+                if (ty + bh > H - FOOT) { newPage(); ty = y; }
                 const bw = 95, bx = W - M - bw;
-                doc.setFillColor(...C1); doc.roundedRect(bx, ty, bw, 12, 1.5, 1.5, 'F');
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C2);
-                doc.text('TOTAL COTIZACIÓN', bx + 4, ty + 7.6);
-                doc.setFontSize(13); doc.setTextColor(255, 255, 255);
-                doc.text(clean(order.totalText), bx + bw - 4, ty + 8, { align: 'right' });
-                y = ty + 12; if (col === 1) leftEnd = 0;
-            }
-            // Con columnas de descuento: recuadro «TOTAL CON X% DESC.» al final (Lista Bodega y Cotización)
-            const dTot = discOn() && show.totalDisc ? discTotal() : null;
-            if (dTot) {
-                let ty = Math.max(y, col === 1 ? leftEnd : 0) + 3;
-                if (ty + 12 > H - FOOT) { newPage(); ty = y; }
-                const bw = 95, bx = W - M - bw;
-                doc.setFillColor(...C1); doc.roundedRect(bx, ty, bw, 12, 1.5, 1.5, 'F');
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C2);
-                doc.text('TOTAL CON ' + pct + '% DESC.', bx + 4, ty + 7.6);
-                doc.setFontSize(13); doc.setTextColor(255, 255, 255);
-                doc.text(clean(dTot), bx + bw - 4, ty + 8, { align: 'right' });
-                y = ty + 12; if (col === 1) leftEnd = 0;
+                doc.setFillColor(...C1); doc.roundedRect(bx, ty, bw, bh, 1.5, 1.5, 'F');
+                rows.forEach(([k, v, big], i) => {
+                    const ry = ty + 7.6 + i * RH;
+                    if (i) { doc.setDrawColor(90, 90, 90); doc.setLineWidth(0.2); doc.line(bx + 4, ry - 5.2, bx + bw - 4, ry - 5.2); }
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...(big ? C2 : [200, 200, 200]));
+                    doc.text(k, bx + 4, ry);
+                    doc.setFontSize(big ? 13 : 10.5); doc.setTextColor(255, 255, 255);
+                    doc.text(clean(v), bx + bw - 4, ry + (big ? 0.4 : 0), { align: 'right' });
+                });
+                y = ty + bh; if (col === 1) leftEnd = 0;
+            };
+            if (discOn() && show.totalDisc) {
+                sumBox([['SUBTOTAL', money(subtotal())], [discName().toUpperCase(), '-' + money(discAmt())], [rem ? 'TOTAL COTIZACIÓN' : 'TOTAL CON DESCUENTO', discTotal(), true]]);
+            } else if (type === 'remision' && show.total && has(order.totalText)) { // apagar «Valor total» lo quita también de aquí
+                sumBox([['TOTAL COTIZACIÓN', order.totalText, true]]);
             }
 
             // Cotización: notas generales, completas, al final (siguen en otra página si no caben)
