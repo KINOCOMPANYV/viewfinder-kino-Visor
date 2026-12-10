@@ -99,7 +99,7 @@
         pedido: { name: 'Lista Bodega', title: 'Lista Bodega', file: 'Lista_Bodega_', icon: '🧾', pref: 'kinoOlFields',
             numLabel: 'N.º de pedido', c1: [28, 28, 30], c2: [201, 168, 76],
             def: { number: true, client: true, date: true, items: true, units: true, total: true, nit: false, address: false, city: false, phone: false, seller: false,
-                review: true, useCount: true, names: true, cN: true, cPhoto: true, cCode: true, cDesc: false, cQty: true, cUnit: true, cTotal: false, cDisc: false, cDiscTotal: false, totalDisc: true } },
+                review: true, useCount: true, names: true, cN: true, cPhoto: true, cCode: true, cDesc: false, cQty: true, cUnit: true, cTotal: true, cDisc: false, cDiscTotal: false, totalDisc: true } },
         remision: { name: 'Cotización', title: (REM.title || 'Cotización'), file: 'Cotizacion_', icon: '🚚', pref: 'kinoOlFieldsRemision',
             numLabel: 'N.º de cotización', c1: rgb(REM.headerColor, [14, 14, 14]), c2: rgb(REM.accentColor, [211, 35, 45]),
             def: { number: true, client: true, date: true, items: true, units: true, total: true, nit: true, address: true, city: true, phone: false, seller: false,
@@ -127,9 +127,21 @@
     const loadPrefs = () => {
         show = Object.assign({}, T().def);
         try { Object.assign(show, JSON.parse(localStorage.getItem(T().pref) || '{}')); } catch (e) { /* sin preferencias */ }
+        // 2026-12-10: lista de precios real → «Precio c/u» y «Total» salen por defecto (una sola vez, aunque hubiera preferencias viejas)
+        const pk = T().pref + 'Precios';
+        try { if (!localStorage.getItem(pk)) { show.cUnit = true; show.cTotal = true; localStorage.setItem(pk, '1'); localStorage.setItem(T().pref, JSON.stringify(show)); } } catch (e) { /* sin almacenamiento */ }
         if (discFromEx) { show.cDisc = true; show.cDiscTotal = true; } // marcado en el Extractor (solo al abrir)
     };
     loadPrefs();
+    // Orden de la lista: por defecto alfanumérico por código (A2 antes que A10); se puede volver al orden del PDF
+    let sortByCode = true;
+    try { sortByCode = localStorage.getItem('kinoOlSort') !== '0'; } catch (e) { /* sin almacenamiento */ }
+    lines.forEach((l, i) => { l.i0 = i; });
+    const applySort = () => {
+        lines.sort((a, b) => (sortByCode ? String(a.code).localeCompare(String(b.code), 'es', { numeric: true, sensitivity: 'base' }) : 0) || a.i0 - b.i0);
+        lines.forEach((l, i) => { l.n = i + 1; });
+    };
+    applySort();
     if (discFromEx) { discFromEx = false; delete data.discountCols; try { sessionStorage.setItem('kinoPedido', JSON.stringify(data)); } catch (e) { /* sin almacenamiento */ } }
     const savePrefs = () => { try { localStorage.setItem(T().pref, JSON.stringify(show)); } catch (e) { /* sin almacenamiento */ } };
     // Valor que se usa: el del PDF; si falta y hay conteo (y se eligió usarlo), el conteo con «(contado)»
@@ -200,7 +212,8 @@
             return '<label class="ol-field' + (show[f.key] ? '' : ' off') + '"><span><input type="checkbox" data-k="' + f.key + '"' + (show[f.key] ? ' checked' : '') + '> ' + esc(labelOf(f)) + '</span>' +
                 (has(v) ? esc(v) : (f.key === 'number' ? '—' : '<b class="ol-miss">⚠ ' + MISSING + '</b>')) + '</label>';
         }).join('');
-        $('olOpts').innerHTML = '<label><input type="checkbox" data-k="review"' + (show.review ? ' checked' : '') + '> Recuadro «Revisar» con avisos</label>' +
+        $('olOpts').innerHTML = '<label><input type="checkbox" id="olSort"' + (sortByCode ? ' checked' : '') + '> Ordenar por código (A→Z, 1→9)</label>' +
+            '<label><input type="checkbox" data-k="review"' + (show.review ? ' checked' : '') + '> Recuadro «Revisar» con avisos</label>' +
             '<label><input type="checkbox" data-k="names"' + (show.names !== false ? ' checked' : '') + '> Nombre del producto encima del código</label>' +
             '<div class="ol-cols"><b>Columnas de la tabla:</b> ' + allCols.filter((c) => !c.disc || pct > 0).map((c) => '<label><input type="checkbox" data-k="' + c.key + '"' + (show[c.key] ? ' checked' : '') + '> ' + esc(colLabel(c)) + '</label>').join('') +
             (hasDisc ? '<label class="ol-pct">🏷️ Descuento <input type="number" id="olPct" min="0" max="100" step="1" inputmode="numeric" value="' + pct + '"> %</label>' : '') + '</div>' +
@@ -236,13 +249,19 @@
         resetPdf('Cambiaste el descuento: vuelve a generar el PDF.');
     });
     $('olBody').addEventListener('change', (e) => {
+        if (e.target && e.target.id === 'olSort') {
+            sortByCode = e.target.checked;
+            try { localStorage.setItem('kinoOlSort', sortByCode ? '1' : '0'); } catch (x) { /* sin almacenamiento */ }
+            applySort(); drawList(); resetPdf('Cambiaste el orden: vuelve a generar el PDF.');
+            return;
+        }
         if (e.target && (e.target.name === 'olType' || e.target.id === 'olPct')) return;
         const k = e.target && e.target.dataset ? e.target.dataset.k : null;
         if (!k) return;
         if (!e.target.checked && /^c[A-Z]/.test(k) && pickedCols().length <= 1) { e.target.checked = true; msg('Deja al menos una columna.'); return; }
         show[k] = e.target.checked;
         savePrefs(); refresh(); drawOrder();
-        if (k === 'names' || k === 'cUnit' || k === 'cDisc' || k === 'cDiscTotal') drawList();
+        if (k === 'names' || k === 'cUnit' || k === 'cTotal' || k === 'cDisc' || k === 'cDiscTotal') drawList();
         resetPdf('Cambiaste lo que sale en el PDF: vuelve a generarlo.');
     });
     // Escribir el cliente: se aplica al salir de la casilla (o con Enter) y se puede volver a corregir
@@ -280,6 +299,7 @@
                 (l.photo && l.photo.sku !== l.code ? '<small>en el visor: ' + esc(l.photo.sku) + '</small>' : '') +
                 '</span><span class="q">' + (l.qty == null ? 'sin cantidad' : '× ' + esc(l.qty)) +
                 (show.cUnit && l.unit ? '<small class="pu">' + esc(l.unit) + ' c/u</small>' : '') +
+                (show.cTotal && l.total ? '<small class="pu"><b>' + esc(l.total) + '</b> total</small>' : '') +
                 (pct > 0 && show.cDisc && discOf(l.unit) ? '<small class="pu">' + esc(discOf(l.unit)) + ' c/u -' + pct + '%</small>' : '') +
                 (pct > 0 && show.cDiscTotal && discLine(l) ? '<small class="pu">' + esc(discLine(l)) + ' total -' + pct + '%</small>' : '') + '</span></li>';
         }).join('');
