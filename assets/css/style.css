@@ -3525,6 +3525,13 @@ h1 { font-weight: 700; }
     .header .hdr-pedidos .ico { width: 1.25rem; height: 1.25rem; margin: 0; }
 }
 
+/* Celular: «Extractor» sigue en el encabezado del inicio, solo con su icono (antes se escondía y no había otro acceso) */
+@media (max-width: 640px) {
+    .header .hdr-extractor.btn-sm { font-size: 0 !important; padding: 0 !important; width: 40px; height: 40px; min-height: 40px; justify-content: center; gap: 0; }
+    .header .hdr-extractor .ico { width: 1.25rem; height: 1.25rem; margin: 0; }
+    .header .hdr-extractor span { display: none; }
+}
+
 /* ========================================================================
    Contraste y resaltados (2026-11-25, 2.ª pasada)
    Regla: ningún texto sobre un fondo de su mismo tono; lo importante se ve
