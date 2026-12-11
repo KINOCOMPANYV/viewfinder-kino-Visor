@@ -32,8 +32,8 @@
                 '<div class="mo-kpic"><button type="button" class="mo-pic" data-add="1" aria-label="Agregar ' + esc(p.sku) + '"><img src="' + esc(p.cover) + '" alt="" loading="lazy"></button>' +
                 (out ? '<i class="mo-dot" title="Sin stock"></i>' : '') +
                 (q ? '<span class="mo-badge-q">' + q + '</span><span class="mo-kstep"><button type="button" data-d="-1" aria-label="Menos">' + (q === 1 ? '🗑' : '−') + '</button><b>' + q + '</b><button type="button" data-d="1" aria-label="Más">+</button></span>' : '') + '</div>' +
-                '<div class="mo-kbar"><b>' + esc(p.sku) + (p.name ? ' ' + esc(p.name) : '') + '</b><span>' + (p.price ? money(p.price) : 'Sin precio') + '</span></div>' +
-                '<div class="mo-krow"><span class="mo-krow-n"><b>' + esc(p.sku) + '</b>' + (p.name ? '<small>' + esc(p.name) + '</small>' : '') + '</span><span class="mo-st ' + (out ? 'out' : 'in') + '">' + (p.stock != null ? p.stock : '') + '</span><span class="mo-krow-p">' + (p.price ? money(p.price) : '') + '</span><button type="button" class="mo-addbtn" data-add="1">+ Producto</button></div></div>';
+                '<div class="mo-kbar"><b>' + (p.destacado ? '<i class="mo-star" title="Destacado">★</i> ' : '') + esc(p.sku) + (p.name ? ' ' + esc(p.name) : '') + '</b><span>' + (p.price ? money(p.price) : 'Sin precio') + '</span></div>' +
+                '<div class="mo-krow"><span class="mo-krow-n"><b>' + (p.destacado ? '<i class="mo-star" title="Destacado">★</i> ' : '') + esc(p.sku) + '</b>' + (p.name ? '<small>' + esc(p.name) + '</small>' : '') + '</span><span class="mo-st ' + (out ? 'out' : 'in') + '">' + (p.stock != null ? p.stock : '') + '</span><span class="mo-krow-p">' + (p.price ? money(p.price) : '') + '</span><button type="button" class="mo-addbtn" data-add="1">+ Producto</button></div></div>';
         }
         return '<div class="mo-tile' + (q ? ' in' : '') + '" data-sku="' + esc(p.sku) + '">' +
             '<button type="button" class="mo-pic" data-add="1" aria-label="Agregar ' + esc(p.sku) + '"><img src="' + esc(p.cover) + '" alt="" loading="lazy">' +
@@ -47,7 +47,7 @@
     function drawItems(items, append) {
         items.forEach((p) => { meta[p.sku] = p; });
         if (!append) lastCat = null;
-        const group = !st.q && !st.marca && st.orden !== 'nuevos-desc'; // con búsqueda o una sola categoría no hacen falta encabezados
+        const group = !window.MO_STAFF && !st.q && !st.marca && st.orden !== 'nuevos-desc'; // con búsqueda o una sola categoría no hacen falta encabezados
         const html = items.map((p) => {
             let h = '';
             if (group && p.category !== lastCat) { lastCat = p.category; h = '<h3 class="mo-cat">' + esc(p.category || 'Sin categoría') + '</h3>'; }
@@ -86,7 +86,7 @@
         if (st.stock) params.set('stock', 'con');
         if (st.precio) { const [a, b] = st.precio.split('-'); if (a) params.set('pmin', a); if (b) params.set('pmax', b); }
         if (st.orden) { const [k, d] = st.orden.split('-'); if (k === 'nuevos') params.set('onuevos', 1); else params.set(k === 'precio' ? 'oprecio' : 'ocodigo', d); }
-        params.set('cats', 1);
+        params.set('cats', 1); if (window.MO_STAFF) params.set('plano', 1);
         if (!st.facets) params.set('facets', 1);
         $('moHint').textContent = append ? '' : 'Cargando…';
         let j;
@@ -104,13 +104,13 @@
         const on = !!(st.marca || st.genero || st.stock || st.precio);
         $('moClear').hidden = !on;
         if (!append) {
-            const showCats = !st.marca && !st.q && !on;
+            const showCats = !window.MO_STAFF && !st.marca && !st.q && !on;
             $('moFolders').innerHTML = showCats ? st.cats.map((f) => '<button type="button" class="mo-folder" data-cat="' + esc(f.name) + '">' +
                 (f.cover ? '<img src="' + esc(f.cover) + '" alt="" loading="lazy">' : '<span class="mo-noimg"></span>') + '<span>' + esc(f.name) + '</span></button>').join('') : '';
         }
         drawItems(j.items, append);
         $('moMore').hidden = st.page >= j.pages;
-        const catsShown = !st.marca && !st.q && !on;
+        const catsShown = !window.MO_STAFF && !st.marca && !st.q && !on;
         $('moHint').textContent = catsShown ? 'Elige una categoría o busca por código.'
             : (!j.items.length ? (st.q ? 'Sin resultados para «' + st.q + '».' : 'No hay productos aquí.') + (activeChips().length ? ' Quita un filtro de arriba (✕) para ver más.' : '') : (j.total ? j.total + ' producto' + (j.total === 1 ? '' : 's') : ''));
     }

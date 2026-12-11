@@ -141,3 +141,4 @@
 .mo-discbox[hidden],#moDiscRow[hidden]{display:none}
 .mo-lista .mo-badge-q{top:auto;bottom:-.3rem;right:-.3rem;left:auto;transform:none;min-width:1.5rem;height:1.5rem;font-size:.8rem}
 .mo-discbox .mo-lbl{margin-bottom:.5rem}
+.mo-star{font-style:normal;color:#f6a522}

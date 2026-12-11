@@ -25,7 +25,7 @@ $mapRow = function (array $r): array {
     return [
         'sku' => $r['sku'], 'name' => $name === $r['sku'] ? '' : $name, 'cover' => $cv['url'], 'video' => $cv['video'],
         'price' => (float) $r['price_suggested'] > 0 ? (int) round((float) $r['price_suggested']) : 0,
-        'stock' => $r['stock'] === null ? null : (int) $r['stock'], 'category' => trim((string) ($r['category'] ?? '')),
+        'stock' => $r['stock'] === null ? null : (int) $r['stock'], 'category' => trim((string) ($r['category'] ?? '')), 'destacado' => !empty($r['destacado']),
     ];
 };
 // ?skus=A,B → datos de esos códigos (para dibujar el carrito)
@@ -103,7 +103,11 @@ if ($wantProducts) {
         $seen = '(SELECT MAX(d.first_seen_at) FROM drive_index d WHERE d.matched_sku = p.sku AND d.is_folder = 0)';
         $order = "$seen IS NULL, $seen DESC, p.sku ASC";
     }
-    if ($q === '' && !$nuevos) $order = categoryOrderSql($db) . ', ' . $order; // agrupado por categoría (promocionales primero); el precio/código ordena dentro de cada una
+    // Vender (?plano=1): una sola cuadrícula de productos, sin carpetas ni grupos; POEDAGAR primero (con stock), luego POEDAGAR agotado, luego el resto
+    $plano = !empty($_GET['plano']) && !$nuevos && $q === '' && !$flt['marca'] && $flt['oprecio'] === '' && $flt['ocodigo'] === '';
+    $pd = "(UPPER(TRIM(p.category)) = 'POEDAGAR' OR UPPER(TRIM(p.brand)) = 'POEDAGAR')";
+    if ($plano) $order = "($pd AND COALESCE(" . stockSql('p') . ", 1) > 0) DESC, $pd DESC, p.sku ASC";
+    elseif ($q === '' && !$nuevos) $order = categoryOrderSql($db) . ', ' . $order; // agrupado por categoría (promocionales primero); el precio/código ordena dentro de cada una
     if ($q !== '') {
         $clean = preg_replace('/\.\w{2,4}$/i', '', $q);
         $forms = skuExactForms($clean) ?: [''];
@@ -126,7 +130,7 @@ if ($wantProducts) {
     $cnt->execute($params);
     $out['total'] = (int) $cnt->fetchColumn();
     $out['pages'] = max(1, (int) ceil($out['total'] / $per));
-    $st = $db->prepare('SELECT p.sku, p.name, p.category, p.cover_image_url, p.price_suggested, ' . stockSql('p') . " AS stock $base ORDER BY $order LIMIT $per OFFSET " . (($page - 1) * $per));
+    $st = $db->prepare('SELECT p.sku, p.name, p.category, p.cover_image_url, p.price_suggested, ' . stockSql('p') . " AS stock, $pd AS destacado $base ORDER BY $order LIMIT $per OFFSET " . (($page - 1) * $per));
     $st->execute(array_merge($params, $orderArgs));
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $out['items'][] = $mapRow($r);
