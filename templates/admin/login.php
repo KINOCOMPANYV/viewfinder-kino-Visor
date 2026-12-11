@@ -12,6 +12,7 @@
         }
     </style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
+    <script>/* al cerrar sesión se borra la copia de pedidos guardada para abrir sin señal */ if ('caches' in window) caches.delete('kino-pedidos-v1').catch(function () {});</script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
 </head>
 

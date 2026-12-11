@@ -16,6 +16,7 @@ $v2 = ($v2 ?? []) + ['nav' => '', 'sub' => '', 'title' => 'Admin', 'subtitle' =>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
     <link rel="stylesheet" href="/assets/css/v2.css?v=<?= @filemtime(BASE_DIR . '/assets/css/v2.css') ?>">
+    <link rel="stylesheet" href="/assets/css/v2_movil.css?v=<?= @filemtime(BASE_DIR . '/assets/css/v2_movil.css') ?>">
     <?php foreach (($v2['styles'] ?? []) as $sheet): ?><link rel="stylesheet" href="<?= e(assetVersion($sheet)) ?>"><?php endforeach; ?>
 </head>
 <body class="v2">

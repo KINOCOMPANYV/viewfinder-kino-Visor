@@ -98,7 +98,7 @@ if ($orderId > 0) {
                 }
                 $pr = promoCategories($db); $rest = array_values(array_diff(array_unique(array_filter($cats, 'strlen')), $pr)); sort($rest, SORT_NATURAL | SORT_FLAG_CASE);
                 $catOrder = array_values(array_merge(array_values(array_intersect($pr, $cats)), $rest));
-                $whData = ['id' => (int) $wh['id'], 'status' => $wh['status'], 'pct' => (float) $order['discount_pct'], 'client' => (string) $order['customer_name'], 'number' => (string) $order['number'], 'who' => $wh['checked_by'] ?: ($me['name'] ?? $me['username'] ?? ''), 'lines' => $lines, 'covers' => $covers, 'cats' => $cats, 'catOrder' => $catOrder];
+                $whData = ['id' => (int) $wh['id'], 'status' => $wh['status'], 'pct' => (float) $order['discount_pct'], 'client' => (string) $order['customer_name'], 'number' => (string) $order['number'], 'who' => $wh['checked_by'] ?: ($me['name'] ?? $me['username'] ?? ''), 'lines' => $lines, 'covers' => $covers, 'cats' => $cats, 'catOrder' => $catOrder, 'md5' => md5((string) $wh['lines_json']), 'ts' => time()]; // md5: huella del avance guardado (sin señal: el celular detecta si otro lo cambió)
             }
         }
         $s = $db->prepare('SELECT * FROM order_history WHERE order_id = ? ORDER BY id DESC');
