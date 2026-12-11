@@ -103,7 +103,6 @@ async function showUnified(j) {
 
 $('mfSearch').addEventListener('click', () => run('voraz'));
 $('mfUnified').addEventListener('click', () => run('unificado'));
-<<<<<<< HEAD
 
 // Viene de un pedido (botón «Traer manifiestos»): rellena los códigos y busca solo.
 try {
@@ -113,8 +112,8 @@ try {
         sessionStorage.removeItem('kinoManifiestosCodes'); sessionStorage.removeItem('kinoManifiestosFrom');
         $('mfCodes').value = pre;
         $('mfStatus').textContent = from ? 'Códigos del pedido ' + from + '.' : '';
-        run('voraz');
+        const mode = sessionStorage.getItem('kinoManifiestosMode') === 'unificado' ? 'unificado' : 'voraz';
+        sessionStorage.removeItem('kinoManifiestosMode');
+        run(mode);
     }
 } catch (e) { /* sin sessionStorage: se pega a mano */ }
-=======
->>>>>>> 5f47625d3f2817232f98b5d1869e2ddf809a3e47
