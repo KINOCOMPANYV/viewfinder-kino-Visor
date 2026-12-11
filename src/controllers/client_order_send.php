@@ -111,6 +111,13 @@ try {
                 max(0, min(99999999, (int) ($in['fee'] ?? 0))), $pay === 'efectivo' ? max(0, min(999999999, (int) ($in['cash'] ?? 0))) : 0, !empty($in['noteOnReceipt']) ? 1 : 0, $coreId]);
         } catch (\PDOException $e) { /* migración 053 pendiente */ }
     }
+    if ($staffUser && ($dpct = round(max(0.0, min(100.0, (float) ($in['discount'] ?? 0))), 2)) > 0) { // Vender: descuento al crear; mismas reglas que en el detalle (vendedor ≤10 %)
+        $dmax = Orders::maxDiscount((string) $staffUser['role']);
+        if ($dmax === 0.0 || ($dmax !== null && $dpct > $dmax)) throw new \RuntimeException('Tu perfil no puede dar ese descuento.');
+        $db->prepare('UPDATE orders SET discount_pct = ? WHERE id = ?')->execute([$dpct, $coreId]);
+        $db->prepare('INSERT INTO order_history (order_id, stage_from, stage_to, note, user_id, user_name) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$coreId, 'recibido', 'recibido', 'Descuento ' . rtrim(rtrim(number_format($dpct, 2, '.', ''), '0'), '.') . '%', $staffUser['id'] ?? null, $staffUser['username'] ?? 'admin']);
+    }
     $number = (string) $db->query('SELECT number FROM orders WHERE id = ' . (int) $coreId)->fetchColumn();
     if ($isShop && ($cid = Orders::customer($db, $name, $phone))) { // ficha del cliente con su ciudad y dirección
         $db->prepare('UPDATE customers SET city = ?, address = ? WHERE id = ?')->execute([$city, $address, $cid]);
