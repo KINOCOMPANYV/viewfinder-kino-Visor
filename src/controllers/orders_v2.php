@@ -8,7 +8,7 @@ $db = getDB();
 $role = currentRole();
 $me = sessionUser();
 [$visSql, $visArgs] = Orders::visibility($role, $me);
-$flash = $_SESSION['orders_flash'] ?? null;
+$flash = $_SESSION['orders_flash'] ?? (isset($_GET['guardado']) ? ['ok', 'Pedido guardado. Sigue en «Recibido»; los cambios quedan en el historial.'] : null);
 unset($_SESSION['orders_flash']);
 $tableOk = true;
 
@@ -58,6 +58,7 @@ if ($orderId > 0) {
     $history = [];
     if ($order) {
         if ($order['client_order_id']) {
+            try { $s = $db->prepare('SELECT pay_method FROM client_orders WHERE id = ?'); $s->execute([$order['client_order_id']]); $order['pay_method'] = (string) $s->fetchColumn(); } catch (\Throwable $e) { /* migración 043 pendiente */ }
             $s = $db->prepare('SELECT i.sku, i.name, i.qty, i.unit_price, p.cover_image_url, p.category FROM client_order_items i LEFT JOIN products p ON CONVERT(p.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(i.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci WHERE i.order_id = ? ORDER BY ' . categoryOrderSql($db, 'p.category') . ', i.id');
             $s->execute([$order['client_order_id']]);
             $items = $s->fetchAll(PDO::FETCH_ASSOC);

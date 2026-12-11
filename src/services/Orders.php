@@ -35,6 +35,15 @@ class Orders
         'facturar' => ['facturacion'],        // marcar / quitar «Facturado»
         'descuento' => ['vendedor', 'facturacion'],
     ];
+    /** Formas de pago (como en KYTE «Ir al pago»). Se guardan en client_orders.pay_method. */
+    public const PAY = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'contra_entrega' => 'Contra entrega', 'credito' => 'Crédito', 'otro' => 'Otro'];
+    /** Editar un pedido (productos, cliente, observación, pago): quien lo confirma (Vendedor, Facturación, Admin), solo en «Recibido». */
+    public static function canEdit(string $role, array $o): bool
+    {
+        return $o['stage'] === 'recibido' && !empty($o['client_order_id']) && self::canMove($role, 'por_alistar');
+    }
+    public static function payLabel(string $p): string { return self::PAY[$p] ?? ''; }
+
     public const MAX_SELLER_DISCOUNT = 10.0; // regla 4: más de esto solo Admin
 
     public static function can(string $role, string $action): bool
@@ -79,7 +88,7 @@ class Orders
     /** Siguiente paso que le toca a este rol: ['move'=>etapa,'label'=>…] (botón directo), ['go'=>'#alistar','label'=>…] (abre el pedido) o null. */
     public static function nextAction(string $role, string $stage): ?array
     {
-        if ($stage === 'recibido' && self::canMove($role, 'por_alistar')) return ['move' => 'por_alistar', 'label' => 'Pasar a alistar'];
+        if ($stage === 'recibido' && self::canMove($role, 'por_alistar')) return ['move' => 'por_alistar', 'label' => 'Confirmar pedido'];
         if (in_array($stage, ['por_alistar', 'en_alistamiento'], true) && self::can($role, 'alistar')) return ['go' => '#alistar', 'label' => $stage === 'por_alistar' ? 'Empezar a alistar' : 'Seguir alistando'];
         if ($stage === 'listo_facturar' && self::canMove($role, 'facturado')) return ['go' => '', 'label' => 'Facturar'];
         return null;

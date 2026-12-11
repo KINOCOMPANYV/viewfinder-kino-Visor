@@ -193,15 +193,20 @@
         const err = $('moErr'); err.hidden = true;
         const btn = $('moSend'); btn.disabled = true; btn.textContent = 'Enviando…';
         try {
-            const body = editing
+            const ED = window.MO_EDIT; // personal editando un pedido «Recibido» (como «Editar» de KYTE)
+            const pay = $('moPay') ? $('moPay').value : '';
+            const body = ED
+                ? { csrf: window.MO_CSRF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, items: kinoCart.read() }
+                : editing
                 ? { csrf: window.MO_CSRF, id: editing.id, token: editing.token, note: $('moNote').value, items: kinoCart.read() }
-                : { csrf: window.MO_CSRF, staff: !!window.MO_STAFF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, website: $('moWeb').value, items: kinoCart.read() };
-            const r = await fetch(editing ? '/hacer-pedido/mio' : '/hacer-pedido/enviar', {
+                : { csrf: window.MO_CSRF, staff: !!window.MO_STAFF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, website: $('moWeb').value, items: kinoCart.read() };
+            const r = await fetch(ED ? '/pedidos/' + ED.id + '/editar' : editing ? '/hacer-pedido/mio' : '/hacer-pedido/enviar', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body)
             });
             const j = await r.json();
             if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo enviar el pedido.');
             kinoCart.write([]);
+            if (ED) { location.href = '/pedidos/' + ED.id + '?guardado=1'; return; }
             if (!editing && j.token && j.id) { lastSent = { id: j.id, token: j.token, number: j.number || '' }; remember(lastSent); }
             else if (editing) lastSent = editing;
             editing = null;
@@ -210,7 +215,7 @@
             sheet(false); $('moWork').hidden = true; $('moBar').hidden = true; $('moDone').hidden = false;
         } catch (e) {
             err.textContent = e.message; err.hidden = false;
-            btn.disabled = false; btn.textContent = editing ? 'Guardar cambios' : 'Enviar pedido';
+            btn.disabled = false; btn.textContent = window.MO_EDIT ? 'Guardar pedido' : editing ? 'Guardar cambios' : 'Enviar pedido';
         }
     });
 
@@ -305,6 +310,17 @@
     if (!window.MO_STAFF) ['moName', 'moPhone'].forEach((id) => $(id).addEventListener('change', () => {
         try { localStorage.setItem(CK, JSON.stringify({ name: $('moName').value, phone: $('moPhone').value })); } catch (e) {}
     }));
+    if (window.MO_EDIT) { // abre con el carrito, cliente, observación y pago del pedido
+        const E = window.MO_EDIT;
+        kinoCart.write(E.items.map((i) => ({ sku: i.sku, qty: +i.qty })));
+        $('moName').value = E.name; $('moPhone').value = E.phone; $('moNote').value = E.note || '';
+        if ($('moPay')) $('moPay').value = E.pay || '';
+        let dirty = false;
+        window.addEventListener('kinoCart', () => { dirty = true; });
+        ['moName', 'moPhone', 'moNote', 'moPay'].forEach((id) => $(id) && $(id).addEventListener('input', () => { dirty = true; }));
+        $('moSend').addEventListener('click', () => { dirty = false; }, true);
+        window.addEventListener('beforeunload', (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+    }
     window.addEventListener('kinoCart', drawCart);
     load(false);
     drawCart();

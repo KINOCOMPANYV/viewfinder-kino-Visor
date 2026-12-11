@@ -17,6 +17,7 @@ $isShop = !empty($in['tienda']); // pedido del catálogo de venta público (/tie
 $city = mb_substr(trim((string) ($in['city'] ?? '')), 0, 80, 'UTF-8');
 $address = mb_substr(trim((string) ($in['address'] ?? '')), 0, 255, 'UTF-8');
 $pay = in_array($in['pay'] ?? '', ['contra_entrega', 'transferencia'], true) ? $in['pay'] : '';
+if (!$isShop && isStaff() && !empty($in['staff'])) { require_once __DIR__ . '/../services/Orders.php'; $pay = isset(Orders::PAY[$in['pay'] ?? '']) ? $in['pay'] : ''; } // Vender: forma de pago como en KYTE
 if ($isShop && ($city === '' || $address === '' || $pay === '')) {
     jsonResponse(['error' => 'Completa ciudad, dirección y forma de pago.'], 422);
 }

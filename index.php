@@ -525,6 +525,12 @@ if ($uri === '/vender' || $uri === '/pedidos/nuevo') { // «Vender» (v2 módulo
     include __DIR__ . '/templates/client/make_order.php';
     exit;
 }
+if (preg_match('#^/pedidos/(\d+)/editar$#', $uri, $matches)) { // editar pedido como en KYTE (solo «Recibido»)
+    requireStaff();
+    $orderId = (int) $matches[1];
+    include __DIR__ . '/src/controllers/orders_edit.php';
+    exit;
+}
 if (preg_match('#^/pedidos(?:/(\d+))?$#', $uri, $matches)) {
     requireStaff();
     $orderId = (int) ($matches[1] ?? 0);
