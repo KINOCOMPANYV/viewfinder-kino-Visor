@@ -150,6 +150,17 @@ try {
     $st = $db->prepare('SELECT o.* FROM orders o WHERE ' . implode(' AND ', $where) . ' ORDER BY o.id DESC LIMIT 200');
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    // Fotos del pedido (hasta 3 por fila): la foto es lo primero que se mira
+    $thumbs = [];
+    $coIds = array_values(array_filter(array_map(fn($r) => (int) ($r['client_order_id'] ?? 0), $rows)));
+    if ($coIds) {
+        $in = implode(',', array_fill(0, count($coIds), '?'));
+        $ts = $db->prepare("SELECT i.order_id, p.cover_image_url FROM client_order_items i JOIN products p ON CONVERT(p.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(i.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci WHERE i.order_id IN ($in) AND p.cover_image_url > '' ORDER BY i.id");
+        $ts->execute($coIds);
+        foreach ($ts->fetchAll(PDO::FETCH_ASSOC) as $tr) {
+            if (count($thumbs[$tr['order_id']] ?? []) < 3) $thumbs[$tr['order_id']][] = parseStoredCover($tr['cover_image_url'], 200)['url'];
+        }
+    }
     $st = $db->prepare("SELECT o.stage, COUNT(*) FROM orders o WHERE $visSql GROUP BY o.stage");
     $st->execute($visArgs);
     $counts = $st->fetchAll(PDO::FETCH_KEY_PAIR);

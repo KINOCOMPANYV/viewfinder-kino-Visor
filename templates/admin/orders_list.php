@@ -23,11 +23,12 @@
         <?php if ($per !== '' || $payF !== '' || $selF): ?><a class="v2-chip" href="/pedidos<?= $stage !== '' ? '?etapa=' . urlencode($stage) : '' ?>">✕ Quitar filtros</a><?php endif; ?>
     </form>
     <table class="v2-table">
-        <thead><tr><th>Número</th><th>Cliente</th><th class="v2-hide-m">Origen</th><th>Etapa</th><th>Siguiente paso</th><th class="v2-hide-m">Ítems</th><th>Total</th><th class="v2-hide-m">Fecha</th></tr></thead>
+        <thead><tr><th>Número</th><th>Fotos</th><th>Cliente</th><th class="v2-hide-m">Origen</th><th>Etapa</th><th>Siguiente paso</th><th class="v2-hide-m">Ítems</th><th>Total</th><th class="v2-hide-m">Fecha</th></tr></thead>
         <tbody>
         <?php foreach ($rows as $o): ?>
             <tr onclick="location.href='/pedidos/<?= (int) $o['id'] ?>'" style="cursor:pointer">
                 <td><a href="/pedidos/<?= (int) $o['id'] ?>"><b><?= e($o['number']) ?></b></a></td>
+                <td><div class="ko-thumbs"><?php foreach (($thumbs[$o['client_order_id']] ?? []) as $tu): ?><img loading="lazy" src="<?= e($tu) ?>" alt=""><?php endforeach; ?></div></td>
                 <td><?= e($o['customer_name'] ?: '—') ?><br><small class="v2-code"><?= e($o['customer_phone']) ?></small></td>
                 <td class="v2-hide-m"><?= e(['cliente' => 'Cliente', 'extractor' => 'Lista Bodega', 'vendedor' => 'Vendedor'][$o['origin']] ?? $o['origin']) ?></td>
                 <?php [$ageTxt, $ageLvl] = Orders::age($o['stage_at'] ?? $o['created_at']); $open = !in_array($o['stage'], ['facturado', 'cancelado', 'eliminado'], true); $na = $open ? Orders::nextAction($role, $o['stage']) : null; ?>
@@ -41,7 +42,7 @@
                 <td class="v2-hide-m"><?= e(substr($o['created_at'], 0, 16)) ?></td>
             </tr>
         <?php endforeach; ?>
-        <?php if (!$rows): ?><tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--color-text-muted)">No hay pedidos<?= $stage !== '' || $q !== '' || $mine || $per !== '' || $payF !== '' || $selF ? ' con ese filtro. <a href="/pedidos">Limpiar filtros</a>' : ' todavía' ?></td></tr><?php endif; ?>
+        <?php if (!$rows): ?><tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--color-text-muted)">No hay pedidos<?= $stage !== '' || $q !== '' || $mine || $per !== '' || $payF !== '' || $selF ? ' con ese filtro. <a href="/pedidos">Limpiar filtros</a>' : ' todavía' ?></td></tr><?php endif; ?>
         </tbody>
     </table>
 </div>

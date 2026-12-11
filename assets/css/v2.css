@@ -214,3 +214,24 @@ body.v2-legacy .v2-side { position: fixed; left: 0; top: 0; }
 details.ko-hist summary { cursor: pointer; font-weight: 700; }
 .v2-card .v2-table td { padding-top: .85rem; padding-bottom: .85rem; }
 .v2-card .v2-table th { color: var(--color-text-muted); font-weight: 600; font-size: .82rem; }
+/* La foto es primordial: grandes y claras en todo el proceso de pedidos */
+.ko-items .v2-thumb, .ko-card .v2-prod .v2-thumb { width: 112px; height: 112px; border-radius: 10px; }
+.ko-items .v2-prod { gap: 1rem; }
+.ko-thumbs { display: flex; gap: .35rem; }
+.ko-thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--color-border); background: #fff; }
+#alistar .v2-thumb { width: 96px; height: 96px; border-radius: 10px; cursor: zoom-in; }
+@media (max-width: 860px) { .ko-items .v2-thumb, .ko-card .v2-prod .v2-thumb { width: 88px; height: 88px; } #alistar .v2-thumb { width: 80px; height: 80px; } .ko-thumbs img { width: 48px; height: 48px; } }
+.ko-items .v2-thumb, .ko-card .v2-prod .v2-thumb { width: 92px; height: 92px; }
+.ko-items .v2-table th, .ko-items .v2-table td { padding-left: .6rem; padding-right: .6rem; }
+.ko-items .v2-table td:first-child, .ko-items .v2-table th:first-child { padding-left: 1.1rem; }
+.ko-items .v2-table td:nth-child(3) { white-space: nowrap; }
+.ko-thumbs { flex-wrap: nowrap; min-width: 140px; }
+.ko-thumbs img { flex: none; width: 60px; height: 60px; }
+.v2-table td:first-child b { white-space: nowrap; }
+@media (max-width: 860px) {
+  .ko-items .v2-thumb { width: 72px; height: 72px; }
+  .ko-items .v2-name { white-space: normal; overflow: visible; text-overflow: clip; font-size: .85rem; }
+  .ko-items .v2-prod { gap: .6rem; }
+  .ko-items .v2-table th, .ko-items .v2-table td { padding-left: .35rem; padding-right: .35rem; font-size: .85rem; }
+  .ko-items .v2-table td:first-child, .ko-items .v2-table th:first-child { padding-left: .8rem; }
+}
