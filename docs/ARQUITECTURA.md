@@ -343,3 +343,5 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
 ## Manifiestos (v2, KINO TRACE)
 - `GET /manifiestos` (templates/admin/manifiestos.php + assets/js/manifiestos.js); `POST /manifiestos/buscar` {action: voraz|unificado, codigos} y `GET /manifiestos/pdf?u=` (proxy del PDF firmado) → `src/controllers/manifiestos_api.php`.
 - API externa: `src/services/KinoTrace.php`; env `KINO_API_KEY` (kt_…), `KINO_TRACE_URL` (opcional). Límites KINO TRACE: 60/min, `unificado` 10/min, 500 códigos. Enlaces PDF vencen en 1–2 h.
+
+- **Editar pedido (v2)**: `GET/POST /pedidos/{id}/editar` → `src/controllers/orders_edit.php` (GET abre `templates/client/make_order.php` con `$moEdit`/`window.MO_EDIT`; POST JSON reemplaza líneas, cliente, nota y `pay_method`, historial con el detalle). `Orders::canEdit()`, `Orders::PAY`.

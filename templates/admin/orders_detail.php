@@ -12,6 +12,8 @@
                 if ($tk !== '' && $order['customer_phone'] !== ''): $cp = preg_replace('/\D+/', '', $order['customer_phone']); if (strlen($cp) === 10) $cp = '57' . $cp; ?>
                 <a class="v2-act" target="_blank" rel="noopener" href="https://wa.me/<?= e($cp) ?>?text=<?= rawurlencode('Hola ' . $order['customer_name'] . ', recibimos tu pedido ' . $order['number'] . ' en Kino Company. Aquí están tus productos con fotos: ' . publicBaseUrl() . '/pedido/' . $tk) ?>">📲 Enviar resumen con fotos por WhatsApp</a>
             <?php endif; } ?>
+            <?php if (($order['pay_method'] ?? '') !== ''): ?><span>💳 <?= e(Orders::payLabel($order['pay_method'])) ?></span><?php endif; ?>
+            <?php if ($canEdit = Orders::canEdit($role, $order)): ?><a class="v2-act v2-noprint" href="/pedidos/<?= (int) $order['id'] ?>/editar" title="Como en KYTE: productos, cliente, observación y forma de pago. Solo en «Recibido».">✏️ Editar pedido</a><?php endif; ?>
             <small class="v2-code">Origen: <?= e($order['origin']) ?> · <?= e(substr($order['created_at'], 0, 16)) ?></small>
         </div>
         <?php if ($order['note'] !== ''): ?><p style="margin:.7rem 0 0">📝 <?= e($order['note']) ?></p><?php endif; ?>
@@ -23,7 +25,7 @@
             <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="move">
             <input name="note" placeholder="Nota (obligatoria para cancelar)" style="flex:1 1 240px;padding:.55rem .7rem;border-radius:8px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit">
             <?php foreach ($next as $to): if (!Orders::canMove($role, $to)) continue; if ($to === 'listo_facturar') continue; /* lo pasa solo la bodega al finalizar el alistamiento */ ?>
-                <button class="v2-btn" name="to" value="<?= e($to) ?>" <?= $to === 'cancelado' ? 'style="background:var(--color-danger);color:#fff" onclick="return this.form.note.value.trim()!==\'\'||(alert(\'Escribe el motivo\'),false)"' : '' ?>><?= $to === 'cancelado' ? 'Cancelar pedido' : 'Pasar a «' . e(Orders::label($to)) . '»' ?></button>
+                <button class="v2-btn" name="to" value="<?= e($to) ?>" <?= $to === 'cancelado' ? 'style="background:var(--color-danger);color:#fff" onclick="return this.form.note.value.trim()!==\'\'||(alert(\'Escribe el motivo\'),false)"' : '' ?>><?= $to === 'cancelado' ? 'Cancelar pedido' : ($to === 'por_alistar' ? '✓ Confirmar pedido' : 'Pasar a «' . e(Orders::label($to)) . '»') ?></button>
             <?php endforeach; ?>
         </form>
         <?php endif; ?>
@@ -95,7 +97,7 @@
     <p class="v2-card" style="padding:.8rem 1rem">Al pasar a «Por preparar» se arma aquí la lista para la bodega.</p>
     <?php endif; ?>
     <?php if ($items): ?>
-    <div class="v2-card" style="margin-bottom:1rem"><table class="v2-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio c/u</th></tr></thead><tbody>
+    <div class="v2-card" style="margin-bottom:1rem"><table class="v2-table"><thead><tr><th>Producto<?php if (!empty($canEdit)): ?> · <a class="v2-noprint" href="/pedidos/<?= (int) $order['id'] ?>/editar">Editar</a><?php endif; ?></th><th>Cant.</th><th>Precio c/u</th></tr></thead><tbody>
         <?php $lc = null; foreach ($items as $it): $ic = trim((string) ($it['category'] ?? '')); if ($ic !== $lc): $lc = $ic; ?><tr class="v2-cathead"><td colspan="3"><?= e($ic !== '' ? $ic : 'Sin categoría') ?></td></tr><?php endif; ?><tr>
             <td><div class="v2-prod"><?php if (!empty($it['cover_image_url'])): $cv = parseStoredCover($it["cover_image_url"], 200); ?><img class="v2-thumb" loading="lazy" src="<?= e($cv["url"]) ?>" alt=""><?php endif; ?>
                 <div><div class="v2-name"><?= e($it['name']) ?></div><a class="v2-code" href="/producto/<?= e(rawurlencode($it['sku'])) ?>"><?= e($it['sku']) ?></a></div></div></td>

@@ -7,11 +7,14 @@
  * Vendedor: dentro del marco v2 (menú lateral «Vender»), buscador en el centro y pedido a la derecha.
  */
 $moStaff = !empty($moStaff);
+if ($moStaff) require_once BASE_DIR . '/src/services/Orders.php';
 $moUid = $moStaff ? (int) ((sessionUser()['id'] ?? 0)) : 0;
-$cartKey = $moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'kinoCarrito'; // un carrito por cuenta: en un computador compartido no se hereda el del anterior
+$moEdit = $moStaff && !empty($moEdit) ? $moEdit : null; // /pedidos/{id}/editar (orders_edit.php)
+$cartKey = $moEdit ? 'kinoCarritoEdit_' . (int) $moEdit['id'] : ($moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'kinoCarrito'); // un carrito por cuenta: en un computador compartido no se hereda el del anterior
 ?>
 <?php if ($moStaff):
-    $v2 = ['nav' => 'vender', 'title' => 'Vender', 'subtitle' => 'Busca con fotos y arma el pedido del cliente'];
+    $v2 = $moEdit ? ['nav' => 'pedidos', 'title' => 'Editar pedido ' . $moEdit['number'], 'subtitle' => 'EN EDICIÓN · cambia productos, cliente, observación o pago y toca «Guardar pedido»']
+        : ['nav' => 'vender', 'title' => 'Vender', 'subtitle' => 'Busca con fotos y arma el pedido del cliente'];
     include __DIR__ . '/../admin/partials/v2_start.php'; ?>
 <link rel="preconnect" href="https://lh3.googleusercontent.com">
 <link rel="stylesheet" href="/assets/css/make_order.css?v=<?= @filemtime(BASE_DIR . '/assets/css/make_order.css') ?>">
@@ -45,6 +48,7 @@ $cartKey = $moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'ki
     </section>
 
     <div class="mo-banner" id="moMine" hidden></div>
+    <?php if ($moEdit): ?><div class="mo-banner">✏️ <b>EN EDICIÓN</b> · Pedido <b><?= e($moEdit['number']) ?></b>. Guardar no cambia la etapa. <a href="/pedidos/<?= (int) $moEdit['id'] ?>" onclick="try{localStorage.removeItem('<?= $cartKey ?>')}catch(e){}">Descartar cambios y volver</a></div><?php endif; ?>
     <div class="mo-grid" id="moWork">
         <div class="mo-browse">
             <?php if (!$moStaff): ?><h1 class="mo-title">🛒 Hacer pedido</h1><?php endif; ?>
@@ -86,17 +90,18 @@ $cartKey = $moStaff ? 'kinoCarritoVendedor' . ($moUid ? '_' . $moUid : '') : 'ki
                     <?php if ($moStaff): ?><div class="mo-banner" id="moRepeat" hidden></div><?php endif; ?>
                     <label class="mo-lbl">WhatsApp / teléfono <input class="mo-input" id="moPhone" maxlength="40" inputmode="tel" autocomplete="tel"></label><?php if ($moStaff): ?>
                     <p class="mo-debt" id="moDebt" role="status" hidden></p><?php endif; ?>
-                    <label class="mo-lbl">Nota (opcional) <textarea class="mo-input" id="moNote" maxlength="500" rows="2"></textarea></label>
+                    <?php if ($moStaff): ?><label class="mo-lbl">Forma de pago <select class="mo-input" id="moPay"><option value="">Sin definir</option><?php foreach (Orders::PAY as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+                    <label class="mo-lbl"><?= $moStaff ? 'Observación' : 'Nota' ?> (opcional) <textarea class="mo-input" id="moNote" maxlength="500" rows="2"></textarea></label>
                     <input type="text" id="moWeb" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
                     <p class="mo-err" id="moErr" role="alert" hidden></p>
-                    <button class="btn btn-primary mo-send" id="moSend" type="button" disabled>Enviar pedido</button>
+                    <button class="btn btn-primary mo-send" id="moSend" type="button" disabled><?= $moEdit ? 'Guardar pedido' : 'Enviar pedido' ?></button>
                 </div>
             </div>
         </aside>
     </div>
     <button type="button" class="mo-bar" id="moBar" hidden><span id="moBarN">0</span> ref. · <b id="moBarT"></b> <span class="mo-bar-go">Ver pedido ›</span></button>
 </<?= $moStaff ? 'div' : 'main' ?>>
-<script>window.MO_CSRF = '<?= csrfToken() ?>'; window.MO_STAFF = <?= $moStaff ? 'true' : 'false' ?>;</script>
+<script>window.MO_CSRF = '<?= csrfToken() ?>'; window.MO_STAFF = <?= $moStaff ? 'true' : 'false' ?>; window.MO_EDIT = <?= $moEdit ? json_encode($moEdit, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) : 'null' ?>;</script>
 <script src="/assets/js/cart_badge.js?v=<?= APP_VERSION ?>" defer></script>
 <script src="/assets/js/make_order.js?v=<?= @filemtime(BASE_DIR . '/assets/js/make_order.js') ?>" defer></script>
 <?php if ($moStaff): include __DIR__ . '/../admin/partials/v2_end.php'; else: ?>
