@@ -44,7 +44,7 @@
         });
         const k = 1 - pct / 100, diff = (orig - now) * k;
         const head = document.getElementById('ordTotal');
-        if (head) head.textContent = 'Total ' + (now > 0 ? money(now * k) : '—');
+        if (head) head.textContent = 'Total ' + (now > 0 ? money(now * k + (window.ORD_FEE || 0)) : '—');
         const chg = [];
         if (short) chg.push(short + ' unidad' + (short === 1 ? '' : 'es') + ' faltante' + (short === 1 ? '' : 's'));
         if (more) chg.push(more + ' de más');

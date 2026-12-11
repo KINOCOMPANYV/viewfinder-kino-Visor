@@ -33,7 +33,7 @@ $cur = $cur->fetchAll(PDO::FETCH_ASSOC);
 if (!$isPost) {
     $moStaff = true;
     $moEdit = ['id' => (int) $order['id'], 'number' => (string) $order['number'], 'name' => (string) $order['customer_name'], 'phone' => (string) $order['customer_phone'],
-        'note' => (string) ($co['note'] ?? $order['note']), 'pay' => (string) ($co['pay_method'] ?? ''),
+        'note' => (string) ($co['note'] ?? $order['note']), 'pay' => (string) ($co['pay_method'] ?? ''), 'fee' => (int) $order['delivery_fee'], 'cash' => (int) $order['cash_received'], 'noteOnReceipt' => (bool) $order['note_on_receipt'],
         'items' => array_map(fn($r) => ['sku' => (string) $r['sku'], 'qty' => (int) $r['qty']], $cur)];
     include __DIR__ . '/../../templates/client/make_order.php';
     exit;
@@ -54,6 +54,9 @@ $name = mb_substr(trim((string) ($in['name'] ?? $order['customer_name'])), 0, 12
 $phone = mb_substr(trim((string) ($in['phone'] ?? $order['customer_phone'])), 0, 40, 'UTF-8');
 $note = mb_substr(trim((string) ($in['note'] ?? '')), 0, 500, 'UTF-8');
 $pay = isset(Orders::PAY[$in['pay'] ?? '']) ? (string) $in['pay'] : (string) ($co['pay_method'] ?? '');
+$fee = max(0, min(99999999, (int) ($in['fee'] ?? $order['delivery_fee'])));
+$cash = $pay === 'efectivo' ? max(0, min(999999999, (int) ($in['cash'] ?? 0))) : 0;
+$onRec = !empty($in['noteOnReceipt']) ? 1 : 0;
 if ($name === '' || Orders::phoneKey($phone) === null) jsonResponse(['error' => 'Escribe el nombre y un WhatsApp válido del cliente.'], 422);
 
 // Vendedor: no puede pasar el pedido a un cliente de la cartera de otro vendedor (misma regla que al crear).
@@ -95,6 +98,9 @@ foreach ($old as $sku => $r) if (!isset($want[$sku])) $chg[] = '− ' . $sku;
 if ($name !== $order['customer_name'] || $phone !== $order['customer_phone']) $chg[] = 'Cliente: ' . $name . ' ' . $phone;
 if ($note !== (string) ($co['note'] ?? '')) $chg[] = 'Observación cambiada';
 if ($pay !== (string) ($co['pay_method'] ?? '')) $chg[] = 'Pago: ' . (Orders::payLabel($pay) ?: '—');
+if ($fee !== (int) $order['delivery_fee']) $chg[] = 'Entrega: ' . ($fee ? priceText($fee) : 'sin costo');
+if ($cash !== (int) $order['cash_received']) $chg[] = 'Valor recibido: ' . ($cash ? priceText($cash) : '—');
+if ($onRec !== (int) $order['note_on_receipt']) $chg[] = $onRec ? 'Observación en el recibo' : 'Observación fuera del recibo';
 if (!$chg) jsonResponse(['ok' => true, 'number' => $order['number'], 'id' => (int) $order['id'], 'same' => true]);
 
 try {
@@ -110,8 +116,8 @@ try {
     }
     $custId = Orders::customer($db, $name, $phone);
     // solo si sigue «Recibido» (si alguien lo confirmó mientras tanto, no se pisa)
-    $u = $db->prepare("UPDATE orders SET total = ?, items_count = ?, note = ?, customer_name = ?, customer_phone = ?, customer_id = ? WHERE id = ? AND stage = 'recibido'");
-    $u->execute([$total, count($lines), $note, $name, $phone, $custId, $order['id']]);
+    $u = $db->prepare("UPDATE orders SET total = ?, items_count = ?, note = ?, customer_name = ?, customer_phone = ?, customer_id = ?, delivery_fee = ?, cash_received = ?, note_on_receipt = ? WHERE id = ? AND stage = 'recibido'");
+    $u->execute([$total, count($lines), $note, $name, $phone, $custId, $fee, $cash, $onRec, $order['id']]);
     $stNow = $db->prepare('SELECT stage FROM orders WHERE id = ?');
     $stNow->execute([$order['id']]);
     if ($stNow->fetchColumn() !== 'recibido') {

@@ -90,8 +90,11 @@ $cartKey = $moEdit ? 'kinoCarritoEdit_' . (int) $moEdit['id'] : ($moStaff ? 'kin
                     <?php if ($moStaff): ?><div class="mo-banner" id="moRepeat" hidden></div><?php endif; ?>
                     <label class="mo-lbl">WhatsApp / teléfono <input class="mo-input" id="moPhone" maxlength="40" inputmode="tel" autocomplete="tel"></label><?php if ($moStaff): ?>
                     <p class="mo-debt" id="moDebt" role="status" hidden></p><?php endif; ?>
-                    <?php if ($moStaff): ?><label class="mo-lbl">Forma de pago <select class="mo-input" id="moPay"><option value="">Sin definir</option><?php foreach (Orders::PAY as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+                    <?php if ($moStaff): ?><label class="mo-lbl">Forma de pago <select class="mo-input" id="moPay"><option value="">Sin definir</option><?php foreach (Orders::PAY as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></label>
+                    <label class="mo-lbl" id="moCashRow" hidden>Valor recibido (efectivo) <input class="mo-input" id="moCash" inputmode="numeric" placeholder="$"></label>
+                    <label class="mo-lbl">Entrega (opcional) <input class="mo-input" id="moFee" inputmode="numeric" placeholder="Costo de envío $"></label><?php endif; ?>
                     <label class="mo-lbl"><?= $moStaff ? 'Observación' : 'Nota' ?> (opcional) <textarea class="mo-input" id="moNote" maxlength="500" rows="2"></textarea></label>
+                    <?php if ($moStaff): ?><label class="mo-lbl" style="flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" id="moNoteRec"> Mostrar la observación en el recibo</label><?php endif; ?>
                     <input type="text" id="moWeb" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
                     <p class="mo-err" id="moErr" role="alert" hidden></p>
                     <button class="btn btn-primary mo-send" id="moSend" type="button" disabled><?= $moEdit ? 'Guardar pedido' : 'Enviar pedido' ?></button>

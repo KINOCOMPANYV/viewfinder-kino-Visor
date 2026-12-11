@@ -8,7 +8,7 @@ class Orders
     /** Total final de un pedido (con su descuento). Es el único importe que se muestra en listas, ficha del cliente y detalle. */
     public static function finalTotal(array $o): float
     {
-        return round((float) ($o['total'] ?? 0) * (1 - (float) ($o['discount_pct'] ?? 0) / 100), 2);
+        return round((float) ($o['total'] ?? 0) * (1 - (float) ($o['discount_pct'] ?? 0) / 100) + (float) ($o['delivery_fee'] ?? 0), 2); // la entrega se suma después del descuento
     }
 
     public const STAGES = [

@@ -12,13 +12,17 @@
                 if ($tk !== '' && $order['customer_phone'] !== ''): $cp = preg_replace('/\D+/', '', $order['customer_phone']); if (strlen($cp) === 10) $cp = '57' . $cp; ?>
                 <a class="v2-act" target="_blank" rel="noopener" href="https://wa.me/<?= e($cp) ?>?text=<?= rawurlencode('Hola ' . $order['customer_name'] . ', recibimos tu pedido ' . $order['number'] . ' en Kino Company. Aquí están tus productos con fotos: ' . publicBaseUrl() . '/pedido/' . $tk) ?>">📲 Enviar resumen con fotos por WhatsApp</a>
             <?php endif; } ?>
+            <?php if (!empty($order['progress_token'])): ?><button type="button" class="v2-act v2-noprint" data-copy="<?= e(rtrim((string) (env('APP_URL') ?: ''), '/') ?: ('https://' . ($_SERVER['HTTP_HOST'] ?? ''))) ?>/pedido/<?= e($order['progress_token']) ?>" onclick="navigator.clipboard.writeText(this.dataset.copy).then(()=>{this.textContent='✓ Enlace copiado'})" title="Página de progreso del pedido para el cliente (con fotos)">🔗 Copiar enlace del pedido</button><?php endif; ?>
             <?php if (($order['pay_method'] ?? '') !== ''): ?><span>💳 <?= e(Orders::payLabel($order['pay_method'])) ?></span><?php endif; ?>
             <?php if ($canEdit = Orders::canEdit($role, $order)): ?><a class="v2-act v2-noprint" href="/pedidos/<?= (int) $order['id'] ?>/editar" title="Como en KYTE: productos, cliente, observación y forma de pago. Solo en «Recibido».">✏️ Editar pedido</a><?php endif; ?>
             <small class="v2-code">Origen: <?= e($order['origin']) ?> · <?= e(substr($order['created_at'], 0, 16)) ?></small>
         </div>
-        <?php if ($order['note'] !== ''): ?><p style="margin:.7rem 0 0">📝 <?= e($order['note']) ?></p><?php endif; ?>
-        <?php $pct = (float) $order['discount_pct']; $total = (float) $order['total']; ?>
-        <p style="margin:.7rem 0 0"><b id="ordTotal">Total <?= $total > 0 ? e(priceText($total * (1 - $pct / 100))) : '—' ?></b>
+        <?php if ($order['note'] !== ''): ?><p style="margin:.7rem 0 0<?= empty($order['note_on_receipt']) ? '' : '' ?>" class="<?= empty($order['note_on_receipt']) ? 'v2-noreceipt' : '' ?>">📝 <?= e($order['note']) ?><?php if (!empty($order['note_on_receipt'])): ?> <small class="v2-code">(sale en el recibo)</small><?php endif; ?></p><?php endif; ?>
+        <?php $pct = (float) $order['discount_pct']; $total = (float) $order['total']; $fee = (float) ($order['delivery_fee'] ?? 0); $cash = (float) ($order['cash_received'] ?? 0); ?>
+        <script>window.ORD_FEE = <?= (int) $fee ?>;</script>
+        <?php if ($fee > 0): ?><p style="margin:.7rem 0 0">🚚 Entrega: <?= e(priceText($fee)) ?></p><?php endif; ?>
+        <?php if ($cash > 0): ?><p style="margin:.3rem 0 0">💵 Valor recibido: <?= e(priceText($cash)) ?><?php $chg = $cash - Orders::finalTotal($order); if ($chg > 0): ?> · Devuelta: <?= e(priceText($chg)) ?><?php endif; ?></p><?php endif; ?>
+        <p style="margin:.7rem 0 0"><b id="ordTotal">Total <?= $total > 0 ? e(priceText($total * (1 - $pct / 100) + $fee)) : '—' ?></b>
             <?php if ($pct > 0): ?><small class="v2-code"> (con <?= e(rtrim(rtrim(number_format($pct, 2, '.', ''), '0'), '.')) ?>% de descuento; sin descuento <?= e(priceText($total)) ?>)</small><?php endif; ?></p>
         <?php if ($next): ?>
         <form method="post" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.9rem;align-items:center">
@@ -29,7 +33,7 @@
             <?php endforeach; ?>
         </form>
         <?php endif; ?>
-        <style>@media print{.v2-side,.v2-top,.v2-more,.v2-noprint,#alistar,details.v2-card,form{display:none!important}.v2-main{margin:0!important;padding:0!important}.v2-card{box-shadow:none!important;border:0!important}body{background:#fff!important;color:#000!important}}</style>
+        <style>@media print{.v2-noreceipt{display:none!important}.v2-side,.v2-top,.v2-more,.v2-noprint,#alistar,details.v2-card,form{display:none!important}.v2-main{margin:0!important;padding:0!important}.v2-card{box-shadow:none!important;border:0!important}body{background:#fff!important;color:#000!important}}</style>
         <?php // Compartir (listo para facturar / facturado): pasa cliente y líneas (cantidad alistada, precio del pedido) a Remisión y a Enviar fotos con lista
         $shareLines = [];
         if (in_array($order['stage'], ['listo_facturar', 'facturado'], true)) {
