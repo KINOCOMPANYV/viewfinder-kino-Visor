@@ -45,8 +45,9 @@
             <b>Compartir:</b>
             <button type="button" class="v2-act" data-share="pdf" title="Abre la Remisión/Cotización con este cliente y estos productos">📄 Cotización / Remisión PDF</button>
             <button type="button" class="v2-act" data-share="fotos" title="Abre Enviar fotos con lista con los códigos del pedido (ahí también está el catálogo PDF)">📤 Fotos para compartir</button>
+            <button type="button" class="v2-act" data-share="manifiestos" title="Busca en KINO TRACE los manifiestos que cubren los códigos de este pedido">📑 Traer manifiestos</button>
         </div>
-        <script>(function(){var b=document.getElementById('shareBox');if(!b)return;var d=JSON.parse(b.dataset.doc);b.addEventListener('click',function(ev){var t=ev.target.closest('[data-share]');if(!t)return;try{if(t.dataset.share==='pdf'){sessionStorage.setItem('kinoPedido',JSON.stringify(d));location.href='/lista-pedido';}else{sessionStorage.setItem('kinoCsText',d.items.map(function(i){return i.code;}).join('\n'));location.href='/enviar-catalogo';}}catch(e){alert('No se pudo pasar el pedido en este dispositivo.');}});})();</script>
+        <script>(function(){var b=document.getElementById('shareBox');if(!b)return;var d=JSON.parse(b.dataset.doc);b.addEventListener('click',function(ev){var t=ev.target.closest('[data-share]');if(!t)return;try{if(t.dataset.share==='manifiestos'){sessionStorage.setItem('kinoManifiestosCodes',d.items.map(function(i){return i.code;}).join('\n'));sessionStorage.setItem('kinoManifiestosFrom',d.order.number||'');location.href='/manifiestos';}else if(t.dataset.share==='pdf'){sessionStorage.setItem('kinoPedido',JSON.stringify(d));location.href='/lista-pedido';}else{sessionStorage.setItem('kinoCsText',d.items.map(function(i){return i.code;}).join('\n'));location.href='/enviar-catalogo';}}catch(e){alert('No se pudo pasar el pedido en este dispositivo.');}});})();</script>
         <?php endif; ?>
         <?php $maxDisc = Orders::maxDiscount($role); if ($next && $maxDisc !== 0.0): ?>
         <form method="post" style="display:flex;gap:.5rem;margin-top:.6rem;align-items:center">
