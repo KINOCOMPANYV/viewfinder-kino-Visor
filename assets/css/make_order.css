@@ -89,3 +89,4 @@
 .mo-fchips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.4rem 0}
 .mo-fchips .mo-chip{min-height:36px}
 @media (pointer:coarse){.mo-fchips .mo-chip{min-height:44px}}
+.mo-v2 .mo-line img, .mo-v2 .mo-line .mo-noimg { width: 84px; height: 84px; }
