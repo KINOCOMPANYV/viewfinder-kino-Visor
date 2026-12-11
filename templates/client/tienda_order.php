@@ -46,7 +46,7 @@ $wa = 'https://wa.me/' . shopNotifyPhone() . '?text=' . rawurlencode('Hola Kino 
     </ul>
     <div class="tn-otot"><span>Total</span><b>$<?= number_format((float) $o['total'], 0, ',', '.') ?></b></div>
     <?php if ($o['address'] !== ''): ?><div class="tn-ocard"><b>Entrega</b><br><?= e($o['address']) ?>, <?= e($o['city']) ?><?= $o['note'] !== '' ? '<br><small>' . e($o['note']) . '</small>' : '' ?></div><?php endif; ?>
-    <div class="tn-ocard"><b>Pago</b><br><?= $o['pay_method'] === 'transferencia' ? 'Transferencia' : 'Contra entrega' ?>
+    <div class="tn-ocard"><b>Pago</b><br><?= ['transferencia' => 'Transferencia', 'efectivo' => 'Efectivo', 'credito' => 'Crédito', 'otro' => 'Otro'][$o['pay_method']] ?? 'Contra entrega' ?>
         <?php if ($o['pay_method'] === 'transferencia'): ?><br><?= shopBankInfo() !== '' ? nl2br(e(shopBankInfo())) . '<br>Envía el comprobante por WhatsApp.' : 'Te enviamos los datos de pago por WhatsApp.' ?><?php endif; ?></div>
     <a class="tn-btn tn-btn-wa" href="<?= e($wa) ?>" target="_blank" rel="noopener">Escribir a Kino por WhatsApp</a>
     <a class="tn-btn tn-btn-ghost" href="/tienda">Seguir comprando</a>

@@ -195,11 +195,13 @@
         try {
             const ED = window.MO_EDIT; // personal editando un pedido «Recibido» (como «Editar» de KYTE)
             const pay = $('moPay') ? $('moPay').value : '';
+            const num = (id) => ($(id) ? parseInt(($(id).value || '').replace(/\D+/g, ''), 10) || 0 : 0);
+            const extra = window.MO_STAFF ? { fee: num('moFee'), cash: pay === 'efectivo' ? num('moCash') : 0, noteOnReceipt: $('moNoteRec') ? $('moNoteRec').checked : false } : {};
             const body = ED
-                ? { csrf: window.MO_CSRF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, items: kinoCart.read() }
+                ? { csrf: window.MO_CSRF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, ...extra, items: kinoCart.read() }
                 : editing
                 ? { csrf: window.MO_CSRF, id: editing.id, token: editing.token, note: $('moNote').value, items: kinoCart.read() }
-                : { csrf: window.MO_CSRF, staff: !!window.MO_STAFF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, website: $('moWeb').value, items: kinoCart.read() };
+                : { csrf: window.MO_CSRF, staff: !!window.MO_STAFF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, ...extra, website: $('moWeb').value, items: kinoCart.read() };
             const r = await fetch(ED ? '/pedidos/' + ED.id + '/editar' : editing ? '/hacer-pedido/mio' : '/hacer-pedido/enviar', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body)
             });
@@ -315,12 +317,16 @@
         kinoCart.write(E.items.map((i) => ({ sku: i.sku, qty: +i.qty })));
         $('moName').value = E.name; $('moPhone').value = E.phone; $('moNote').value = E.note || '';
         if ($('moPay')) $('moPay').value = E.pay || '';
+        if ($('moFee') && E.fee) $('moFee').value = E.fee;
+        if ($('moCash') && E.cash) $('moCash').value = E.cash;
+        if ($('moNoteRec')) $('moNoteRec').checked = !!E.noteOnReceipt;
         let dirty = false;
         window.addEventListener('kinoCart', () => { dirty = true; });
-        ['moName', 'moPhone', 'moNote', 'moPay'].forEach((id) => $(id) && $(id).addEventListener('input', () => { dirty = true; }));
+        ['moName', 'moPhone', 'moNote', 'moPay', 'moFee', 'moCash', 'moNoteRec'].forEach((id) => $(id) && $(id).addEventListener('input', () => { dirty = true; }));
         $('moSend').addEventListener('click', () => { dirty = false; }, true);
         window.addEventListener('beforeunload', (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
     }
+    if ($('moPay')) { const sc = () => { $('moCashRow').hidden = $('moPay').value !== 'efectivo'; }; $('moPay').addEventListener('change', sc); sc(); }
     window.addEventListener('kinoCart', drawCart);
     load(false);
     drawCart();

@@ -105,6 +105,12 @@ try {
             'seller_user_id' => $staffUser['role'] === 'vendedor' ? (int) $staffUser['id'] : null]);
     }
     $coreId = Orders::create($db, $f);
+    if ($staffUser) { // Vender: entrega, valor recibido y observación en el recibo (migración 053)
+        try {
+            $db->prepare('UPDATE orders SET delivery_fee = ?, cash_received = ?, note_on_receipt = ? WHERE id = ?')->execute([
+                max(0, min(99999999, (int) ($in['fee'] ?? 0))), $pay === 'efectivo' ? max(0, min(999999999, (int) ($in['cash'] ?? 0))) : 0, !empty($in['noteOnReceipt']) ? 1 : 0, $coreId]);
+        } catch (\PDOException $e) { /* migración 053 pendiente */ }
+    }
     $number = (string) $db->query('SELECT number FROM orders WHERE id = ' . (int) $coreId)->fetchColumn();
     if ($isShop && ($cid = Orders::customer($db, $name, $phone))) { // ficha del cliente con su ciudad y dirección
         $db->prepare('UPDATE customers SET city = ?, address = ? WHERE id = ?')->execute([$city, $address, $cid]);

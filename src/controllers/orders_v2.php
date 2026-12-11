@@ -58,7 +58,7 @@ if ($orderId > 0) {
     $history = [];
     if ($order) {
         if ($order['client_order_id']) {
-            try { $s = $db->prepare('SELECT pay_method FROM client_orders WHERE id = ?'); $s->execute([$order['client_order_id']]); $order['pay_method'] = (string) $s->fetchColumn(); } catch (\Throwable $e) { /* migración 043 pendiente */ }
+            try { $s = $db->prepare('SELECT pay_method, edit_token FROM client_orders WHERE id = ?'); $s->execute([$order['client_order_id']]); $pm = $s->fetch(PDO::FETCH_ASSOC) ?: []; $order['pay_method'] = (string) ($pm['pay_method'] ?? ''); $order['progress_token'] = (string) ($pm['edit_token'] ?? ''); } catch (\Throwable $e) { /* migración 043 pendiente */ }
             $s = $db->prepare('SELECT i.sku, i.name, i.qty, i.unit_price, p.cover_image_url, p.category FROM client_order_items i LEFT JOIN products p ON CONVERT(p.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(i.sku USING utf8mb4) COLLATE utf8mb4_unicode_ci WHERE i.order_id = ? ORDER BY ' . categoryOrderSql($db, 'p.category') . ', i.id');
             $s->execute([$order['client_order_id']]);
             $items = $s->fetchAll(PDO::FETCH_ASSOC);
@@ -122,6 +122,19 @@ if ($mine) { // «Me toca a mí»: se filtra en la consulta (antes del LIMIT) pa
     $mineSt = array_values(array_filter(array_keys(Orders::STAGES), fn($k) => !in_array($k, ['facturado', 'cancelado', 'eliminado'], true) && Orders::nextAction($role, $k)));
     $where[] = $mineSt ? 'o.stage IN (' . implode(',', array_map(fn($k) => "'" . $k . "'", $mineSt)) . ')' : '1=0';
 }
+// Filtros como en KYTE: período, forma de pago, vendedor (el vendedor ya ve solo lo suyo)
+$per = (string) ($_GET['periodo'] ?? '');
+$perSql = ['hoy' => 'DATE(o.created_at) = CURDATE()', 'ayer' => 'DATE(o.created_at) = CURDATE() - INTERVAL 1 DAY',
+    'semana' => 'YEARWEEK(o.created_at, 1) = YEARWEEK(CURDATE(), 1)', 'semana_pasada' => 'YEARWEEK(o.created_at, 1) = YEARWEEK(CURDATE() - INTERVAL 7 DAY, 1)',
+    '30' => 'o.created_at >= NOW() - INTERVAL 30 DAY', 'mes' => "DATE_FORMAT(o.created_at, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')",
+    'mes_pasado' => "DATE_FORMAT(o.created_at, '%Y-%m') = DATE_FORMAT(CURDATE() - INTERVAL 1 MONTH, '%Y-%m')", 'anio' => 'YEAR(o.created_at) = YEAR(CURDATE())'];
+if (isset($perSql[$per])) $where[] = $perSql[$per]; else $per = '';
+$payF = (string) ($_GET['pago'] ?? '');
+if (isset(Orders::PAY[$payF])) { $where[] = 'o.client_order_id IN (SELECT id FROM client_orders WHERE pay_method = ?)'; $args[] = $payF; } else $payF = '';
+$selF = (int) ($_GET['vendedor'] ?? 0);
+if ($selF > 0 && $role !== 'vendedor') { $where[] = 'o.seller_user_id = ?'; $args[] = $selF; } else $selF = 0;
+$sellers = [];
+if ($role !== 'vendedor') { try { $sellers = $db->query("SELECT id, COALESCE(NULLIF(name, ''), username) AS n FROM users WHERE role = 'vendedor' AND is_active = 1 ORDER BY n")->fetchAll(PDO::FETCH_KEY_PAIR); } catch (\Throwable $e) {} }
 if ($q !== '') {
     $where[] = '(o.number LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ?)';
     $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';

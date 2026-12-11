@@ -13,6 +13,15 @@
         <a class="v2-btn" href="/vender">+ Nuevo pedido</a>
         <a class="v2-act" href="/pedidos-alistar">Checklist de bodega</a>
     </form>
+    <form class="v2-bar" method="get" action="/pedidos" style="gap:.5rem;flex-wrap:wrap">
+        <?php foreach (['q' => $q, 'etapa' => $stage, 'mio' => $mine ? '1' : ''] as $hk => $hv): if ($hv !== ''): ?><input type="hidden" name="<?= $hk ?>" value="<?= e($hv) ?>"><?php endif; endforeach; ?>
+        <?php $selSt = 'padding:.45rem .6rem;border-radius:8px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit'; ?>
+        <select name="periodo" style="<?= $selSt ?>" aria-label="Período"><option value="">Cualquier fecha</option><?php foreach (['hoy' => 'Hoy', 'ayer' => 'Ayer', 'semana' => 'Esta semana', 'semana_pasada' => 'Semana pasada', '30' => 'Últimos 30 días', 'mes' => 'Este mes', 'mes_pasado' => 'Mes pasado', 'anio' => 'Este año'] as $k => $l): ?><option value="<?= $k ?>"<?= $per === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
+        <select name="pago" style="<?= $selSt ?>" aria-label="Forma de pago"><option value="">Cualquier pago</option><?php foreach (Orders::PAY as $k => $l): ?><option value="<?= $k ?>"<?= $payF === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+        <?php if ($sellers): ?><select name="vendedor" style="<?= $selSt ?>" aria-label="Vendedor"><option value="">Todos los vendedores</option><?php foreach ($sellers as $sid => $sn): ?><option value="<?= (int) $sid ?>"<?= $selF === (int) $sid ? ' selected' : '' ?>><?= e($sn) ?></option><?php endforeach; ?></select><?php endif; ?>
+        <button class="v2-chip" type="submit">Filtrar</button>
+        <?php if ($per !== '' || $payF !== '' || $selF): ?><a class="v2-chip" href="/pedidos<?= $stage !== '' ? '?etapa=' . urlencode($stage) : '' ?>">✕ Quitar filtros</a><?php endif; ?>
+    </form>
     <table class="v2-table">
         <thead><tr><th>Número</th><th>Cliente</th><th class="v2-hide-m">Origen</th><th>Etapa</th><th>Siguiente paso</th><th class="v2-hide-m">Ítems</th><th>Total</th><th class="v2-hide-m">Fecha</th></tr></thead>
         <tbody>
@@ -32,7 +41,7 @@
                 <td class="v2-hide-m"><?= e(substr($o['created_at'], 0, 16)) ?></td>
             </tr>
         <?php endforeach; ?>
-        <?php if (!$rows): ?><tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--color-text-muted)">No hay pedidos<?= $stage !== '' || $q !== '' || $mine ? ' con ese filtro. <a href="/pedidos">Limpiar filtros</a>' : ' todavía' ?></td></tr><?php endif; ?>
+        <?php if (!$rows): ?><tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--color-text-muted)">No hay pedidos<?= $stage !== '' || $q !== '' || $mine || $per !== '' || $payF !== '' || $selF ? ' con ese filtro. <a href="/pedidos">Limpiar filtros</a>' : ' todavía' ?></td></tr><?php endif; ?>
         </tbody>
     </table>
 </div>
