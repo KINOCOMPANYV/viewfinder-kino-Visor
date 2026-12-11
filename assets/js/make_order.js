@@ -86,7 +86,7 @@
         if (st.stock) params.set('stock', 'con');
         if (st.precio) { const [a, b] = st.precio.split('-'); if (a) params.set('pmin', a); if (b) params.set('pmax', b); }
         if (st.orden) { const [k, d] = st.orden.split('-'); if (k === 'nuevos') params.set('onuevos', 1); else params.set(k === 'precio' ? 'oprecio' : 'ocodigo', d); }
-        params.set('cats', 1); if (window.MO_STAFF) params.set('plano', 1);
+        params.set('cats', 1); if (window.MO_STAFF) { params.set('plano', 1); params.set('todos', 1); }
         if (!st.facets) params.set('facets', 1);
         $('moHint').textContent = append ? '' : 'Cargando…';
         let j;
