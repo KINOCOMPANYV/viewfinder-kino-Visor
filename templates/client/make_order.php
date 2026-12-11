@@ -52,7 +52,7 @@ $cartKey = $moEdit ? 'kinoCarritoEdit_' . (int) $moEdit['id'] : ($moStaff ? 'kin
     <div class="mo-grid" id="moWork">
         <div class="mo-browse">
             <?php if (!$moStaff): ?><h1 class="mo-title">🛒 Hacer pedido</h1><?php endif; ?>
-            <div class="mo-searchbar"><input type="search" id="moQ" class="mo-input" placeholder="Buscar por código o nombre (ej. M8363-3)" autocomplete="off"></div>
+            <div class="mo-searchbar"><input type="search" id="moQ" class="mo-input" placeholder="<?= $moStaff ? 'Nombre o código' : 'Buscar por código o nombre (ej. M8363-3)' ?>" autocomplete="off"><?php if ($moStaff): ?><button type="button" class="mo-viewbtn" id="moView" aria-label="Cambiar vista">☰</button><?php endif; ?></div>
             <div class="mo-filters" id="moFilters" aria-label="Filtros">
                 <select id="moMarca" class="mo-sel" aria-label="Categoría"><option value="">Todas las categorías</option></select>
                 <span class="mo-chipset" id="moGenero">
@@ -84,6 +84,17 @@ $cartKey = $moEdit ? 'kinoCarritoEdit_' . (int) $moEdit['id'] : ($moStaff ? 'kin
             <div class="mo-sheet-body">
                 <p class="mo-help" id="moEmpty">Toca una foto para agregarla al pedido.</p>
                 <ul class="mo-cart" id="moCart"></ul>
+                <?php if ($moStaff): $moMax = Orders::maxDiscount(currentRole()); ?>
+                <div class="mo-sums" id="moSums"><div><span id="moUnits"></span><span>Subtotal: <b id="moSub"></b></span></div>
+                    <div id="moDiscRow" hidden><span>Descuento</span><span id="moDiscV"></span></div>
+                    <?php if (!$moEdit): ?><button type="button" class="mo-link" id="moDiscBtn">Dar descuento</button>
+                    <div class="mo-discbox" id="moDiscBox" hidden>
+                        <label class="mo-lbl">Descuento fijo $ <input class="mo-input" id="moDiscFix" inputmode="decimal" placeholder="0"></label>
+                        <label class="mo-lbl">Descuento por porcentaje % <input class="mo-input" id="moDiscPct" inputmode="decimal" placeholder="0"></label>
+                        <p class="mo-err" id="moDiscMsg" hidden></p>
+                        <div class="mo-discact"><button type="button" class="btn btn-secondary" id="moDiscCancel">Cancelar</button><button type="button" class="btn btn-primary" id="moDiscOk">Aplicar descuento</button></div>
+                    </div><?php endif; ?></div>
+                <?php endif; ?>
                 <div class="mo-total" id="moTotal" hidden>Total: <b id="moTotalV"></b></div>
                 <div id="moForm">
                     <label class="mo-lbl"><?= $moStaff ? 'Nombre del cliente' : 'Nombre' ?> <input class="mo-input" id="moName" maxlength="120" autocomplete="<?= $moStaff ? 'off' : 'name' ?>"<?= $moStaff ? ' list="moCust"' : '' ?>><?php if ($moStaff): ?><datalist id="moCust"></datalist><?php endif; ?></label>
@@ -104,7 +115,7 @@ $cartKey = $moEdit ? 'kinoCarritoEdit_' . (int) $moEdit['id'] : ($moStaff ? 'kin
     </div>
     <button type="button" class="mo-bar" id="moBar" hidden><span id="moBarN">0</span> ref. · <b id="moBarT"></b> <span class="mo-bar-go">Ver pedido ›</span></button>
 </<?= $moStaff ? 'div' : 'main' ?>>
-<script>window.MO_CSRF = '<?= csrfToken() ?>'; window.MO_STAFF = <?= $moStaff ? 'true' : 'false' ?>; window.MO_EDIT = <?= $moEdit ? json_encode($moEdit, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) : 'null' ?>;</script>
+<script>window.MO_CSRF = '<?= csrfToken() ?>'; window.MO_STAFF = <?= $moStaff ? 'true' : 'false' ?>; window.MO_MAXDISC = <?= $moStaff ? json_encode($moMax ?? 0.0) : '0' ?>; window.MO_EDIT = <?= $moEdit ? json_encode($moEdit, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) : 'null' ?>;</script>
 <script src="/assets/js/cart_badge.js?v=<?= APP_VERSION ?>" defer></script>
 <script src="/assets/js/make_order.js?v=<?= @filemtime(BASE_DIR . '/assets/js/make_order.js') ?>" defer></script>
 <?php if ($moStaff): include __DIR__ . '/../admin/partials/v2_end.php'; else: ?>

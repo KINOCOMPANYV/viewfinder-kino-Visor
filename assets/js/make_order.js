@@ -5,7 +5,8 @@
     const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
     const meta = {};            // sku → {name, cover, price, stock}
     const st = { folder: '', q: '', page: 1, pages: 1, todo: false, seq: 0, marca: '', genero: '', stock: false, precio: '', orden: '', facets: false, cats: [] };
-    let timer = 0;
+    let timer = 0, discPct = 0, subtotal = 0;
+    const finalTotal = (t) => Math.round(t * (1 - discPct / 100));
 
     const qtyOf = (sku) => { const it = kinoCart.read().find((i) => i.sku === sku); return it ? it.qty : 0; };
     const setQty = (sku, q) => {
@@ -26,6 +27,14 @@
     function tile(p) {
         const q = qtyOf(p.sku);
         const out = p.stock != null && p.stock <= 0;
+        if (window.MO_STAFF) { // Vender: foto grande, un clic suma 1, barra con nombre y precio debajo (como KYTE)
+            return '<div class="mo-tile mo-k' + (q ? ' in' : '') + '" data-sku="' + esc(p.sku) + '">' +
+                '<div class="mo-kpic"><button type="button" class="mo-pic" data-add="1" aria-label="Agregar ' + esc(p.sku) + '"><img src="' + esc(p.cover) + '" alt="" loading="lazy"></button>' +
+                (out ? '<i class="mo-dot" title="Sin stock"></i>' : '') +
+                (q ? '<span class="mo-badge-q">' + q + '</span><span class="mo-kstep"><button type="button" data-d="-1" aria-label="Menos">' + (q === 1 ? '🗑' : '−') + '</button><b>' + q + '</b><button type="button" data-d="1" aria-label="Más">+</button></span>' : '') + '</div>' +
+                '<div class="mo-kbar"><b>' + esc(p.sku) + (p.name ? ' ' + esc(p.name) : '') + '</b><span>' + (p.price ? money(p.price) : 'Sin precio') + '</span></div>' +
+                '<div class="mo-krow"><span class="mo-krow-n"><b>' + esc(p.sku) + '</b>' + (p.name ? '<small>' + esc(p.name) + '</small>' : '') + '</span><span class="mo-st ' + (out ? 'out' : 'in') + '">' + (p.stock != null ? p.stock : '') + '</span><span class="mo-krow-p">' + (p.price ? money(p.price) : '') + '</span><button type="button" class="mo-addbtn" data-add="1">+ Producto</button></div></div>';
+        }
         return '<div class="mo-tile' + (q ? ' in' : '') + '" data-sku="' + esc(p.sku) + '">' +
             '<button type="button" class="mo-pic" data-add="1" aria-label="Agregar ' + esc(p.sku) + '"><img src="' + esc(p.cover) + '" alt="" loading="lazy">' +
             (q ? '<span class="mo-badge-q">' + q + '</span>' : '') + '</button>' +
@@ -164,21 +173,34 @@
             const p = m.price || 0; total += p * i.qty; units += i.qty;
             return '<li class="mo-line" data-sku="' + esc(i.sku) + '">' +
                 (m.cover ? '<img src="' + esc(m.cover) + '" alt="" loading="lazy">' : '<span class="mo-noimg"></span>') +
-                '<div class="mo-info"><b>' + esc(i.sku) + '</b><small>' + esc(m.name || '') + '</small><small>' + (p ? money(p) + ' c/u' : 'Sin precio en tabla') + '</small></div>' +
-                '<div class="mo-qty"><button type="button" data-d="-1" aria-label="Menos">−</button><span>' + i.qty + '</span><button type="button" data-d="1" aria-label="Más">+</button></div>' +
+                '<div class="mo-info"><b>' + esc(i.sku) + '</b><small>' + esc(m.name || '') + '</small><small>' + (p ? money(p) + ' c/u' : 'Sin precio en tabla') + '</small>' +
+                (m.stock != null && i.qty > m.stock ? '<small class="mo-lowstock">Stock insuficiente (hay ' + Math.max(0, m.stock) + ')</small>' : '') + '</div>' +
+                (window.MO_STAFF
+                    ? '<input class="mo-qin" type="text" inputmode="numeric" value="' + i.qty + '" aria-label="Cantidad de ' + esc(i.sku) + '"><span class="mo-lt">' + money(p * i.qty) + '</span>'
+                    : '<div class="mo-qty"><button type="button" data-d="-1" aria-label="Menos">−</button><span>' + i.qty + '</span><button type="button" data-d="1" aria-label="Más">+</button></div>') +
                 '<button type="button" class="mo-del" data-del="1" aria-label="Quitar">✕</button></li>';
         }).join('');
         $('moEmpty').hidden = items.length > 0;
         $('moTotal').hidden = items.length === 0;
         $('moSend').disabled = items.length === 0;
         $('moCount').textContent = items.length ? '(' + items.length + ' ref.)' : '';
-        $('moTotalV').textContent = money(total);
-        $('moHeadTotal').textContent = items.length ? money(total) : '';
+        subtotal = total;
+        const fin = finalTotal(total);
+        $('moTotalV').textContent = money(fin);
+        if ($('moSub')) { $('moSub').textContent = money(total); $('moUnits').textContent = units + ' item' + (units === 1 ? '' : 's'); $('moDiscRow').hidden = !(discPct > 0); $('moDiscV').textContent = '−' + money(total - fin) + ' (' + discPct + '%)'; }
+        $('moHeadTotal').textContent = items.length ? money(fin) : '';
         $('moBar').hidden = items.length === 0;
-        $('moBarN').textContent = items.length; $('moBarT').textContent = money(total);
+        $('moBarN').textContent = items.length; $('moBarT').textContent = money(fin);
         // refresca los contadores de las tarjetas visibles
         document.querySelectorAll('.mo-tile').forEach((tl) => { const p = meta[tl.dataset.sku]; if (p) tl.outerHTML = tile(p); });
     }
+    $('moCart').addEventListener('change', (ev) => { // cantidad escrita a mano: Enter o salir del campo la aplica; vacío o 0 quita la línea
+        const inp = ev.target.closest('.mo-qin'); if (!inp) return;
+        const sku = inp.closest('.mo-line').dataset.sku, n = parseInt(String(inp.value).replace(/\D+/g, ''), 10) || 0;
+        const items = kinoCart.read(), it = items.find((i) => i.sku === sku);
+        if (it) { it.qty = Math.min(999, n); kinoCart.write(items.filter((i) => i.qty > 0)); }
+    });
+    $('moCart').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.classList.contains('mo-qin')) ev.target.blur(); });
     $('moCart').addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;
         const sku = b.closest('.mo-line').dataset.sku;
@@ -187,6 +209,28 @@
     const sheet = (on) => document.body.classList.toggle('mo-sheet-open', on);
     $('moBar').addEventListener('click', () => sheet(true));
     $('moClose').addEventListener('click', () => sheet(false));
+
+    // ── Descuento (Vender): fijo o %, el vendedor hasta MO_MAXDISC %, el servidor vuelve a validar ──
+    if ($('moDiscBtn')) {
+        const box = $('moDiscBox'), msg = $('moDiscMsg');
+        $('moDiscBtn').addEventListener('click', () => { box.hidden = !box.hidden; });
+        $('moDiscCancel').addEventListener('click', () => { box.hidden = true; msg.hidden = true; });
+        $('moDiscOk').addEventListener('click', () => {
+            const fix = parseFloat(String($('moDiscFix').value).replace(/[^\d.]/g, '')) || 0, pc = parseFloat(String($('moDiscPct').value).replace(',', '.')) || 0;
+            let p = pc > 0 ? pc : (subtotal > 0 ? fix * 100 / subtotal : 0);
+            p = Math.round(Math.min(100, Math.max(0, p)) * 100) / 100;
+            const max = window.MO_MAXDISC;
+            if (max === 0) { msg.textContent = 'Tu perfil no puede dar descuentos.'; msg.hidden = false; return; }
+            if (max !== null && p > max) { msg.textContent = 'Tu perfil da hasta ' + max + '%; más lo autoriza un Administrador.'; msg.hidden = false; return; }
+            discPct = p; msg.hidden = true; box.hidden = true; $('moDiscBtn').textContent = p > 0 ? 'Cambiar descuento' : 'Dar descuento'; drawCart();
+        });
+    }
+    if ($('moView')) { // cuadrícula / lista (se recuerda)
+        const apply = (l) => { $('moItems').classList.toggle('mo-lista', l); $('moView').textContent = l ? '▦' : '☰'; $('moView').title = l ? 'Ver productos en cuadrícula' : 'Ver productos en lista'; };
+        let lista = false; try { lista = localStorage.getItem('kinoVenderVista') === 'lista'; } catch (e) {}
+        apply(lista);
+        $('moView').addEventListener('click', () => { lista = !lista; apply(lista); try { localStorage.setItem('kinoVenderVista', lista ? 'lista' : 'grid'); } catch (e) {} });
+    }
 
     // ── Envío ──
     $('moSend').addEventListener('click', async () => {
@@ -201,7 +245,7 @@
                 ? { csrf: window.MO_CSRF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, ...extra, items: kinoCart.read() }
                 : editing
                 ? { csrf: window.MO_CSRF, id: editing.id, token: editing.token, note: $('moNote').value, items: kinoCart.read() }
-                : { csrf: window.MO_CSRF, staff: !!window.MO_STAFF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, ...extra, website: $('moWeb').value, items: kinoCart.read() };
+                : { csrf: window.MO_CSRF, staff: !!window.MO_STAFF, name: $('moName').value, phone: $('moPhone').value, note: $('moNote').value, pay, ...extra, discount: discPct, website: $('moWeb').value, items: kinoCart.read() };
             const r = await fetch(ED ? '/pedidos/' + ED.id + '/editar' : editing ? '/hacer-pedido/mio' : '/hacer-pedido/enviar', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body)
             });
