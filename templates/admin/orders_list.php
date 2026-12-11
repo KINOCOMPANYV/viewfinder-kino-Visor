@@ -22,7 +22,7 @@
         <button class="v2-chip" type="submit">Filtrar</button>
         <?php if ($per !== '' || $payF !== '' || $selF): ?><a class="v2-chip" href="/pedidos<?= $stage !== '' ? '?etapa=' . urlencode($stage) : '' ?>">✕ Quitar filtros</a><?php endif; ?>
     </form>
-    <table class="v2-table">
+    <table class="v2-table v2-list-m">
         <thead><tr><th>Número</th><th>Fotos</th><th>Cliente</th><th class="v2-hide-m">Origen</th><th>Etapa</th><th>Siguiente paso</th><th class="v2-hide-m">Ítems</th><th>Total</th><th class="v2-hide-m">Fecha</th></tr></thead>
         <tbody>
         <?php foreach ($rows as $o): ?>

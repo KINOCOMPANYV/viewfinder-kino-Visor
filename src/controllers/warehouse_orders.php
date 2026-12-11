@@ -309,7 +309,9 @@ if ($woAction === 'save') {
             ->execute(['Cambio de un producto alistado, autorizado por ' . $unlockBy, $me['id'] ?? null, $me['username'] ?? 'admin', $woId]);
     }
     Orders::syncWarehouse($db, $woId);
-    jsonResponse(['ok' => true, 'status' => $status]);
+    $m5 = $db->prepare('SELECT lines_json FROM warehouse_orders WHERE id = ?');
+    $m5->execute([$woId]);
+    jsonResponse(['ok' => true, 'status' => $status, 'md5' => md5((string) $m5->fetchColumn())]);
 }
 
 jsonResponse(['error' => 'Acción desconocida.'], 400);

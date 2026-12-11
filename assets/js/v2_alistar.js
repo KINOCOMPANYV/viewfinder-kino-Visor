@@ -12,21 +12,59 @@
         return fetch('/pedidos-alistar/api/' + d.id, {
             method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
             body: JSON.stringify({ lines, who: who.trim(), checked: lines.filter((l) => l.checked).length, done: !!done, unlock: unlock || undefined }),
-        }).then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'error ' + r.status); return j; }));
+        }).then(async (r) => {
+            const j = await r.json().catch(() => ({}));
+            if (r.status >= 500) throw Object.assign(new Error('el servidor no respondió'), { net: true });
+            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+            if (j.md5) baseMd5 = j.md5;
+            snap();
+            return j;
+        }, (e) => { throw Object.assign(new Error('sin señal'), { net: true }); });
+    }
+    // ---- Sin señal: el avance se guarda en este celular y se sube solo cuando vuelve la señal ----
+    // PEND = avance por subir (base = huella del avance del servidor sobre el que se trabajó; si otro lo cambió, gana el servidor).
+    // SNAP = última copia confirmada por el servidor (por si la página se abre sin señal desde la copia del celular).
+    const PEND = 'kinoV2Pend:' + d.id, SNAP = 'kinoV2Snap:' + d.id, t0 = Date.now();
+    let baseMd5 = d.md5 || '', offline = false, rev = 0, lostNote = '';
+    const srvNow = () => (+d.ts || 0) + (Date.now() - t0) / 1000;
+    const store = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); return true; } catch (e) { return false; } };
+    const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+    const setPending = (on) => store(PEND, on ? { base: baseMd5, who, lines, covers, ts: srvNow() } : null);
+    function snap() { store(SNAP, { md5: baseMd5, who, lines, covers, ts: srvNow() }); }
+    const net = document.createElement('div');
+    net.hidden = true; net.setAttribute('role', 'status');
+    net.style.cssText = 'margin:.5rem 0;padding:.65rem .8rem;border-radius:10px;border:1px solid #e0a10088;border-left:4px solid #e0a100;background:#e0a10018;line-height:1.4';
+    msg.parentNode.insertBefore(net, msg);
+    function drawNet(back) {
+        if (ro) { net.hidden = true; return; }
+        if (offline) { net.hidden = false; net.innerHTML = '📴 <b>Sin señal.</b> Sigue alistando: tu avance se guarda en este celular y se sube solo cuando vuelva la señal. Para finalizar sí hace falta señal.'; }
+        else if (back) { net.hidden = false; net.innerHTML = '✅ Volvió la señal: tu avance ya se subió.'; setTimeout(() => { if (!offline && !lostNote) net.hidden = true; }, 4000); }
+        else if (lostNote) { net.hidden = false; net.textContent = lostNote; }
+        else net.hidden = true;
     }
     // Estado de guardado real: «Guardado» solo después de que el servidor confirma; si falla, botón para reintentar.
     let dirty = false, seq = 0;
     const hhmm = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
     function autosave() {
-        const mine = ++seq; msg.textContent = 'Guardando…';
-        return save(false).then(() => { if (mine === seq) { dirty = false; msg.textContent = 'Guardado a las ' + hhmm() + '.'; } })
+        const mine = ++seq, myRev = rev; msg.textContent = 'Guardando…'; clearTimeout(timer); timer = null;
+        return save(false).then(() => {
+            if (myRev === rev) setPending(false);
+            const was = offline; offline = false; drawNet(was);
+            if (mine === seq) { dirty = false; msg.textContent = 'Guardado a las ' + hhmm(); }
+        })
             .catch((e) => {
+                if (e.net) { offline = true; drawNet(); msg.textContent = 'Guardado en este celular a las ' + hhmm() + ' (falta subirlo).'; return; }
                 msg.textContent = 'No se pudo guardar: ' + e.message + ' ';
                 const b = document.createElement('button'); b.type = 'button'; b.className = 'v2-act'; b.textContent = 'Reintentar'; b.onclick = autosave; msg.appendChild(b);
             });
     }
-    const later = () => { dirty = true; clearTimeout(timer); msg.textContent = 'Cambios sin guardar…'; timer = setTimeout(autosave, 800); };
-    window.addEventListener('beforeunload', (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+    let kept = false; // el avance quedó guardado en este celular
+    const later = () => { dirty = true; rev++; kept = setPending(true); clearTimeout(timer); msg.textContent = 'Cambios sin guardar…'; timer = setTimeout(autosave, 800); };
+    window.addEventListener('beforeunload', (ev) => { if (dirty && !kept) { ev.preventDefault(); ev.returnValue = ''; } });
+    // Reintento: al volver la señal y cada 15 s mientras haya avance por subir
+    window.addEventListener('online', () => { if (dirty && !ro) autosave(); });
+    window.addEventListener('offline', () => { offline = true; drawNet(); });
+    setInterval(() => { if (dirty && !ro && !timer) autosave(); }, 15000);
     const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
     const pct = +d.pct || 0;
     // Total en vivo: lo pedido (precio original × cantidad pedida) vs lo alistado (precio × cantidad actual), con descuento.
@@ -110,18 +148,18 @@
         let lc = null;
         list.innerHTML = displayLines().map((l) => {
             const c = catOf(l); const hd = c !== lc ? (lc = c, '<div class="v2-cathead-d">' + esc(c || 'Sin categoría') + '</div>') : '';
-            const img = covers[l.code] ? '<img class="v2-thumb al-zoom" loading="lazy" src="' + esc(covers[l.code]) + '" alt="Ver foto grande" title="Ver foto grande" data-code="' + esc(l.code) + '" data-name="' + esc(l.name) + '">' : '';
+            const img = covers[l.code] ? '<img class="v2-thumb al-zoom" loading="lazy" src="' + esc(covers[l.code]) + '" alt="Ver foto grande" title="Ver foto grande" data-code="' + esc(l.code) + '" data-name="' + esc(l.name) + '">' : '<div class="v2-thumb al-noimg">📦</div>';
             const lock = ro || l.checked; // alistado = bloqueado; solo Administración/Facturación lo abren con contraseña
             const off = lock ? ' disabled' : '';
-            return hd + '<div class="v2-prod" style="padding:.55rem 0;border-top:1px solid var(--color-border);gap:.7rem;align-items:center;' + (l.qty === 0 ? 'opacity:.5' : '') + '">' + img +
-                '<div style="flex:1;min-width:0"><div class="v2-name">' + esc(l.name) + '</div><span class="v2-code">' + esc(l.code) + ' · pedido ' + l.origQty + '</span>' +
-                '<input data-i="' + l.id + '" data-f="note" value="' + esc(l.note) + '" placeholder="Nota (faltante, cambio…)"' + off + ' style="display:block;width:100%;margin-top:.3rem;padding:.35rem .5rem;border-radius:6px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit">' +
-                (l.base && l.code !== l.base.code ? '<div class="v2-code" style="margin-top:.25rem">🔄 Cambiado · antes ' + esc(l.base.code) + (lock ? '' : ' <button class="v2-chip" data-a="undo" data-i="' + l.id + '">Deshacer</button>') + '</div>' : '') +
-                (lock ? '' : '<button class="v2-chip" data-a="sw" data-i="' + l.id + '" style="margin-top:.3rem">🔄 Cambiar producto</button>') + '</div>' +
-                '<div style="display:flex;align-items:center;gap:.3rem"><button class="v2-chip" data-a="m" data-i="' + l.id + '"' + off + '>−</button><b>' + l.qty + '</b><button class="v2-chip" data-a="p" data-i="' + l.id + '"' + off + '>+</button></div>' +
-                (ro ? '<span class="v2-code">' + (l.checked ? '🔒 Alistado' : '') + '</span>' : l.checked
-                    ? '<button class="v2-chip" data-a="u" data-i="' + l.id + '" title="Solo Administración o Facturación">🔒 Alistado · Desbloquear</button>'
-                    : '<label style="white-space:nowrap"><input type="checkbox" data-a="c" data-i="' + l.id + '"> Alistado</label>') + '</div>';
+            return hd + '<div class="al-row' + (l.qty === 0 ? ' al-zero' : '') + (l.checked ? ' al-done' : '') + '">' + img +
+                '<div class="al-info"><div class="v2-name">' + esc(l.name) + '</div><span class="v2-code">' + esc(l.code) + ' · pedido <b>' + l.origQty + '</b></span>' +
+                (l.base && l.code !== l.base.code ? '<div class="v2-code" style="margin-top:.25rem">🔄 Cambiado · antes ' + esc(l.base.code) + (lock ? '' : ' <button class="v2-chip" data-a="undo" data-i="' + l.id + '">Deshacer</button>') + '</div>' : '') + '</div>' +
+                '<div class="al-ctl"><div class="al-qty"><button class="v2-chip" data-a="m" data-i="' + l.id + '"' + off + ' aria-label="Quitar uno">−</button><b>' + l.qty + '</b><button class="v2-chip" data-a="p" data-i="' + l.id + '"' + off + ' aria-label="Agregar uno">+</button></div>' +
+                (ro ? (l.checked ? '<span class="al-chk">🔒 Alistado</span>' : '') : l.checked
+                    ? '<button class="al-chk" data-a="u" data-i="' + l.id + '" title="Desbloquear: solo Administración o Facturación">🔒 Alistado</button>'
+                    : '<label class="al-chk"><input type="checkbox" data-a="c" data-i="' + l.id + '"> Alistado</label>') + '</div>' +
+                '<div class="al-extra"><input data-i="' + l.id + '" data-f="note" value="' + esc(l.note) + '" placeholder="Nota (faltante, cambio…)"' + off + '>' +
+                (lock ? '' : '<button class="v2-chip" data-a="sw" data-i="' + l.id + '" title="Cambiar por otro producto">🔄 Cambiar</button>') + '</div></div>';
         }).join('');
         const sl = swapId && lines.find((x) => x.id === swapId);
         if (sl && !ro && !sl.checked) {
@@ -129,6 +167,13 @@
             if (row) { row.parentElement.insertAdjacentHTML('beforeend', swapBox(sl)); bindSwap(sl); }
         }
         const p = pending();
+        let prog = document.getElementById('alProg');
+        if (!ro) {
+            if (!prog) { prog = document.createElement('div'); prog.id = 'alProg'; prog.className = 'al-prog'; foot.parentNode.insertBefore(prog, foot); }
+            const u = lines.reduce((a, l) => a + (+l.qty || 0), 0), ok = lines.length - p;
+            prog.innerHTML = '<span><b>' + ok + ' de ' + lines.length + '</b> listos · ' + u + ' unidad' + (u === 1 ? '' : 'es') + '</span><i style="--p:' + (lines.length ? Math.round(ok * 100 / lines.length) : 0) + '%"></i>' +
+                (p ? '' : '<a href="#alFoot" class="v2-btn">Finalizar ↓</a>');
+        }
         if (ro) { foot.innerHTML = (d.status === 'listo' ? '🟢 Alistamiento finalizado' + (d.who ? ' · chequeó ' + esc(d.who) : '') : '') + totals(); return; }
         foot.innerHTML = '<span>' + (lines.length - p) + ' de ' + lines.length + ' listos</span>' +
             '<input id="alWho" value="' + esc(who) + '" placeholder="Chequeado por" style="padding:.45rem .6rem;border-radius:8px;border:1px solid var(--color-border-hover);background:var(--color-bg);color:inherit">' +
@@ -136,7 +181,9 @@
         document.getElementById('alWho').oninput = (e) => { who = e.target.value; later(); };
         document.getElementById('alDone').onclick = () => {
             if (pending() || !who.trim()) { msg.textContent = 'Marca todo y escribe quién chequeó.'; return; }
-            save(true).then(() => { dirty = false; location.reload(); }).catch((e) => { msg.textContent = '⚠️ ' + e.message; });
+            if (offline || !navigator.onLine) { msg.textContent = '📴 Sin señal: para finalizar hace falta señal. Tu avance está guardado en este celular.'; return; }
+            save(true).then(() => { dirty = false; setPending(false); location.reload(); })
+                .catch((e) => { if (e.net) { offline = true; drawNet(); msg.textContent = '📴 No se pudo finalizar (sin señal). Tu avance sigue guardado en este celular; inténtalo de nuevo.'; } else msg.textContent = '⚠️ ' + e.message; });
         };
     }
     function zoom(code, src, name) {
@@ -178,5 +225,35 @@
         if (t.dataset.a === 'c') l.checked = t.checked; else if (t.dataset.f === 'note') l.note = t.value;
         draw(); later();
     });
+    // Al abrir: recuperar avance que no alcanzó a subir (o la última copia, si la página salió de la copia del celular)
+    if (!ro && d.status !== 'listo') {
+        const sn = read(SNAP), pend = read(PEND);
+        const stale = sn && sn.ts > (+d.ts || 0) && sn.md5 !== baseMd5; // la página es más vieja que lo último que se guardó
+        const use = (x) => { lines.splice(0, lines.length, ...x.lines); Object.assign(covers, x.covers || {}); if (x.who) who = x.who; };
+        if (stale) { use(sn); baseMd5 = sn.md5; }
+        if (pend && Array.isArray(pend.lines) && pend.lines.length) {
+            if ((pend.base || '') === baseMd5) { use(pend); dirty = true; kept = true; timer = setTimeout(autosave, 500); }
+            else { // otro celular avanzó el pedido mientras tanto: gana el servidor y esta copia queda aparte
+                store('kinoV2Lost:' + d.id, pend); store(PEND, null);
+                lostNote = '⚠️ Otra persona avanzó este pedido mientras no tenías señal. Se muestra lo que tiene el sistema; tu avance anterior quedó guardado aparte en este celular.';
+            }
+        }
+        if (!navigator.onLine) offline = true;
+        drawNet();
+    } else store(PEND, null);
     draw();
+    // Copia en el celular de la página, los archivos y las fotos de este pedido, para poder abrirlo sin señal
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw-pedidos.js', { scope: '/pedidos/' }).catch(() => {});
+    if (!ro && 'caches' in window && navigator.onLine) setTimeout(async () => {
+        try {
+            const c = await caches.open('kino-pedidos-v1');
+            const page = location.origin + location.pathname;
+            const r = await fetch(page, { credentials: 'same-origin' }); if (r.ok && !r.redirected) await c.put(page, r);
+            const urls = Array.from(document.querySelectorAll('link[rel=stylesheet][href], script[src]')).map((e) => e.href || e.src).filter((u) => u.startsWith(location.origin + '/assets/'));
+            for (const u of new Set(urls)) { try { if (!(await c.match(u))) { const x = await fetch(u); if (x.ok) await c.put(u, x); } } catch (e) { /* ese archivo no */ } }
+            for (const u of new Set(Object.values(covers))) {
+                try { if (!(await c.match(u))) { const x = await fetch(u, { mode: 'no-cors' }); if (x.ok || x.type === 'opaque') await c.put(u, x); } } catch (e) { /* esa foto no */ }
+            }
+        } catch (e) { /* sin copia local */ }
+    }, 1500);
 })();

@@ -1,0 +1,60 @@
+/* V2 en celular (2026-12-11): solo apariencia, sin cambiar la lógica.
+   1) Alistamiento: cada producto como tarjeta con foto grande, − / + y «Alistado» fáciles de tocar, barra de avance fija abajo.
+   2) Lista de pedidos: en celular cada pedido es una tarjeta (antes la tabla se cortaba y no se veía el total).
+   3) Etapas sin pedidos no ocupan espacio en celular. */
+
+/* ---- 1) Alistamiento (/pedidos/{id}) ---- */
+#alistar .al-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; grid-template-areas: "img info ctl" "img extra extra";
+    gap: .4rem .9rem; padding: .75rem 0; border-top: 1px solid var(--color-border); align-items: center; }
+#alistar .al-row > .v2-thumb { grid-area: img; width: 96px; height: 96px; align-self: start; border-radius: 10px; }
+#alistar .al-noimg { display: grid; place-items: center; font-size: 1.8rem; color: var(--color-text-muted); cursor: default; }
+#alistar .al-info { grid-area: info; min-width: 0; }
+#alistar .al-info .v2-name { max-width: none; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+#alistar .al-ctl { grid-area: ctl; display: flex; align-items: center; gap: .6rem; }
+#alistar .al-extra { grid-area: extra; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+#alistar .al-extra > input { flex: 1 1 180px; min-width: 0; padding: .45rem .6rem; border-radius: 8px; border: 1px solid var(--color-border-hover); background: var(--color-bg); color: inherit; font-size: .9rem; }
+#alistar .al-qty { display: flex; align-items: center; gap: .3rem; }
+#alistar .al-qty button { min-width: 42px; min-height: 42px; justify-content: center; font-size: 1.2rem; padding: 0; }
+#alistar .al-qty b { min-width: 1.8em; text-align: center; font-size: 1.15rem; }
+#alistar .al-chk { display: inline-flex; align-items: center; gap: .45rem; min-height: 42px; padding: .4rem .85rem; border-radius: 10px; border: 1.5px solid var(--color-border-hover);
+    background: var(--color-surface-2); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+#alistar .al-chk input { width: 22px; height: 22px; margin: 0; accent-color: var(--color-success); }
+#alistar .al-done .al-chk { border-color: var(--color-success); color: var(--color-success); background: rgb(63 185 80 / .1); }
+#alistar .al-done { background: linear-gradient(90deg, rgb(63 185 80 / .07), transparent 60%); }
+#alistar .al-zero > .v2-thumb, #alistar .al-zero .al-info { opacity: .5; }
+#alistar .al-prog { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; margin: .6rem -1rem 0; padding: .6rem 1rem;
+    background: var(--color-surface, #fff); border-top: 1px solid var(--color-border-hover); box-shadow: 0 -6px 16px rgb(0 0 0 / .08); }
+#alistar .al-prog i { flex: 1 1 80px; height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--color-success) var(--p), var(--color-border) var(--p)); }
+#alistar .al-prog .v2-btn { padding: .45rem .8rem; }
+@media (max-width: 860px) {
+    #alistar .al-row { grid-template-columns: 104px minmax(0, 1fr); grid-template-areas: "img info" "ctl ctl" "extra extra"; }
+    #alistar .al-row > .v2-thumb { width: 104px; height: 104px; }
+    #alistar .al-ctl { justify-content: space-between; }
+    #alistar .al-chk { flex: 1; justify-content: center; max-width: 220px; }
+    #alistar .al-qty button { min-width: 46px; min-height: 46px; }
+    #alistar .al-chk { min-height: 46px; }
+}
+
+/* ---- 2) Lista de pedidos (/pedidos) como tarjetas en celular ---- */
+@media (max-width: 700px) {
+    .v2-list-m thead { display: none; }
+    .v2-list-m, .v2-list-m tbody { display: block; }
+    .v2-list-m tbody tr { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "num stage total" "cli cli cli" "fotos fotos next";
+        gap: .35rem .6rem; align-items: center; padding: .8rem 1rem; border-bottom: 1px solid var(--color-border); }
+    .v2-list-m tbody td { display: block; padding: 0 !important; border: 0; }
+    .v2-list-m tbody td:nth-child(1) { grid-area: num; }
+    .v2-list-m tbody td:nth-child(2) { grid-area: fotos; }
+    .v2-list-m tbody td:nth-child(3) { grid-area: cli; font-weight: 600; }
+    .v2-list-m tbody td:nth-child(5) { grid-area: stage; }
+    .v2-list-m tbody td:nth-child(6) { grid-area: next; justify-self: end; }
+    .v2-list-m tbody td:nth-child(8) { grid-area: total; font-weight: 700; font-size: 1rem; white-space: nowrap; }
+    .v2-list-m tbody td[colspan] { grid-column: 1 / -1; }
+    .v2-list-m tbody tr:has(td[colspan]) { display: block; }
+    .v2-list-m tbody td:nth-child(5) br { display: none; }
+    .v2-list-m tbody td:nth-child(5) small { margin-left: .3rem; }
+
+/* ---- 3) Etapas sin pedidos: fuera en celular (la que está elegida siempre se ve) ---- */
+    .v2-bar a.v2-chip[href*="etapa="]:not(:has(b)):not(.on) { display: none; }
+}
+#alistar .al-qty button:disabled { opacity: .4; cursor: not-allowed; }
+#alistar .al-chk { overflow: hidden; text-overflow: ellipsis; }
