@@ -103,6 +103,7 @@ async function showUnified(j) {
 
 $('mfSearch').addEventListener('click', () => run('voraz'));
 $('mfUnified').addEventListener('click', () => run('unificado'));
+<<<<<<< HEAD
 
 // Viene de un pedido (botón «Traer manifiestos»): rellena los códigos y busca solo.
 try {
@@ -115,3 +116,5 @@ try {
         run('voraz');
     }
 } catch (e) { /* sin sessionStorage: se pega a mano */ }
+=======
+>>>>>>> 5f47625d3f2817232f98b5d1869e2ddf809a3e47
