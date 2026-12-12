@@ -37,7 +37,7 @@
             } else { // sin señal: se abre la última copia guardada en este celular
                 try { srv = JSON.parse(localStorage.getItem(SNAP) || 'null'); } catch (e) { srv = null; }
                 if (!srv) throw new Error('sin señal, y este pedido no se había abierto antes en este celular');
-                srv.lock = null; offline = true;
+                offline = true;
             }
             data = srv.order;
         } catch (e) {
@@ -130,8 +130,7 @@
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' }, body,
         }).then(async (r) => {
             const j = await r.json().catch(() => ({}));
-            if (r.status === 423) { takeLock(); throw fatal(j.error || 'Otro celular tiene el pedido.'); }
-            if (r.status === 403 && navigator.onLine) { // la página abierta sin señal trae una sesión vieja: se recarga una vez (el avance por subir se conserva)
+                        if (r.status === 403 && navigator.onLine) { // la página abierta sin señal trae una sesión vieja: se recarga una vez (el avance por subir se conserva)
                 if (!sessionStorage.getItem('kinoReload')) { sessionStorage.setItem('kinoReload', '1'); setTimeout(() => location.reload(), 300); }
                 throw fatal('La sesión caducó; recargando…');
             }
@@ -158,69 +157,16 @@
         }
     }
     // Reintento: al volver la señal y cada 15 s mientras haya avance por subir
-    window.addEventListener('online', () => { if (dirty && !ro) saveServer(false); takeLock(); });
+    window.addEventListener('online', () => { if (dirty) saveServer(false); });
     window.addEventListener('offline', () => { offline = true; wasOffline = true; drawNet(); });
     setInterval(() => { if (dirty && !ro && !srvTimer) saveServer(false); }, 15000);
     window.addEventListener('pagehide', () => {
         if (srvTimer) saveServer(false);
-        // Al salir del pedido se suelta el bloqueo (si no llega, vence solo a los 15 min)
-        if (SID && !ro && !isDone && navigator.sendBeacon) {
-            try { navigator.sendBeacon('/pedidos-alistar/api/' + SID + '/soltar?device=' + DEV + '&csrf=' + encodeURIComponent(window.CS_CSRF || ''), new Blob([JSON.stringify({ device: DEV })], { type: 'text/plain' })); } catch (e) { /* sin aviso */ }
-        }
     });
     window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
-    // ---- Bloqueo del pedido (Etapa 3): quien lo abre lo «toma»; los demás lo ven en solo lectura ----
-    let ro = false, lockTimer = 0;
-    const lockApi = (path, extra) => fetch('/pedidos-alistar/api/' + SID + '/' + path + '?device=' + DEV, {
-        method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
-        body: JSON.stringify(Object.assign({ device: DEV, who: (who || '').trim() }, extra || {})),
-    });
-    function drawLock(lock) {
-        const b = $('pbLock');
-        if (!b) return;
-        if (!SID || isDone) { b.hidden = true; return; }
-        b.hidden = false;
-        if (ro) {
-            const mins = lock && lock.ts ? Math.max(0, Math.round((Date.now() / 1000 - lock.ts) / 60)) : 0;
-            b.className = 'pb-state gray';
-            b.innerHTML = '🔒 Lo está alistando <b>' + esc((lock && lock.by) || 'otro celular') + '</b>' + (lock && lock.ts ? ' (último aviso hace ' + mins + ' min)' : '') +
-                '. Puedes mirarlo, pero no cambiarlo hasta que lo termine o suelte. Si lo abandonó, se libera solo a los 15 min sin señal.' +
-                (dirty ? ' Tu avance sin subir sigue guardado en este celular.' : '') +
-                (window.CS_ADMIN ? ' <button type="button" class="btn btn-sm btn-secondary" id="pbForce">🔓 Soltar pedido (admin)</button>' : '');
-            const f = $('pbForce');
-            if (f) f.addEventListener('click', async () => {
-                f.disabled = true;
-                try { const r = await lockApi('soltar', { force: true }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'error ' + r.status); location.reload(); }
-                catch (e) { f.disabled = false; msg('⚠️ ' + (e && e.message ? e.message : e)); $('pbMsg').dataset.keep = '1'; }
-            });
-        } else {
-            b.className = 'pb-state blue';
-            b.innerHTML = '🔒 Estás alistando este pedido: nadie más puede alistarlo mientras no lo termines o lo sueltes. <button type="button" class="btn btn-sm btn-secondary" id="pbRelease">Soltar pedido</button>';
-            $('pbRelease').addEventListener('click', async () => {
-                $('pbRelease').disabled = true;
-                try { await saveServer(false); await lockApi('soltar'); } catch (e) { /* vence solo */ }
-                location.href = '/pedidos-alistar';
-            });
-        }
-    }
-    function setRo(on, lock) {
-        ro = on;
-        ['pbList', 'pbAddBox', 'pbFin'].forEach((id) => { const e = $(id); if (e) { if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert'); } });
-        drawLock(lock);
-    }
-    // Toma el pedido (o renueva el latido). Sin señal no cambia nada: el avance sigue en el celular.
-    async function takeLock() {
-        if (!SID || isDone) return;
-        try {
-            const r = await lockApi('tomar'), j = await r.json().catch(() => ({}));
-            if (r.status === 423) { if (!ro) { clearTimeout(srvTimer); srvTimer = null; } setRo(true, j.order && j.order.lock); return; }
-            if (!r.ok) return;
-            if (ro) { location.reload(); return; } // el otro lo soltó: se recarga con su avance
-            drawLock(null);
-            if (dirty && !srvTimer) saveServer(false); // hay avance hecho sin señal: se sube ahora
-        } catch (e) { offline = true; wasOffline = true; drawNet(); }
-    }
+    const ro = false; // sin bloqueo: cualquier celular puede alistar el pedido
+    // Al volver la señal se sube el avance pendiente
+    async function takeLock() { if (dirty && !srvTimer && SID && !isDone) saveServer(false); }
     let isDone = !!(srv && srv.status === 'listo');
     function setStatus(st) {
         isDone = st === 'listo';
@@ -716,8 +662,6 @@
     setStatus(isDone ? 'listo' : 'pendiente');
     drawOrder(); drawProg(); drawList();
     if (SID && !isDone) {
-        if (srv && srv.lock && !srv.lock.mine) setRo(true, srv.lock); else takeLock();
-        lockTimer = setInterval(takeLock, 30000);
     }
     if (offline) { wasOffline = true; }
     drawNet();
