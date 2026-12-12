@@ -126,7 +126,6 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 
         <div id="pbBody" hidden>
             <div class="pb-state" id="pbState" hidden></div>
-            <div class="pb-state gray" id="pbLock" hidden></div>
             <div class="pb-state amber" id="pbNet" hidden></div>
             <section class="pb-card">
                 <h2>Datos del pedido</h2>

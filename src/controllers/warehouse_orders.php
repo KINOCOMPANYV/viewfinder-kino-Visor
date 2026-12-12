@@ -4,8 +4,7 @@
  * $woAction: 'list' (GET) | 'create' (POST {order}) | 'get' (GET, $woId) | 'save' (POST {lines, who, checked, total, done}, $woId)
  *   | 'delete' (POST {password}, $woId): borra el pedido si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
  *   | 'invoice' (POST {on}, $woId): marca (on=true) o quita la marca «Facturado» (invoiced_at) de un pedido listo.
- *   | 'lock' (POST {device, who}, $woId): «toma» el pedido (también es el latido cada ~30 s); 423 si lo tiene otro celular con latido de menos de WO_LOCK_TTL.
- *   | 'unlock' (POST {device, force}, $woId): suelta el bloqueo propio; force (solo admin logueado) suelta el de cualquiera. 'save' devuelve 423 si el bloqueo es de otro.
+ *   | 'lock' / 'unlock': sin efecto (el bloqueo se quitó 2026-12-12; rutas dejadas por compatibilidad).
  * El checklist y el PDF siguen en el dispositivo (assets/js/warehouse_order.js); aquí solo se guarda el pedido y su avance.
  */
 $db = getDB();
@@ -42,9 +41,7 @@ $woRow = function (array $r, bool $full = false) use (&$woDevice): array {
         'updated' => (int) $r['updated_ts'],
         'finished' => $r['finished_ts'] === null ? null : (int) $r['finished_ts'],
         'invoiced' => $r['invoiced_ts'] === null ? null : (int) $r['invoiced_ts'],
-        // Bloqueo vigente (solo pedidos por alistar): quién lo tiene, desde cuándo y si es este celular
-        'lock' => $r['status'] !== 'listo' && !empty($r['lock_active'])
-            ? ['by' => $r['locked_by'], 'mine' => $woDevice !== '' && hash_equals((string) $r['locked_device'], $woDevice), 'ts' => (int) $r['locked_ts']] : null,
+        'lock' => null,
     ];
     if ($full) {
         $out['order'] = json_decode($r['order_json'], true);
@@ -139,39 +136,8 @@ if ($woAction === 'invoice') {
     jsonResponse(['ok' => true, 'order' => $woRow($r)]);
 }
 
-if ($woAction === 'lock' || $woAction === 'unlock') {
-    $get = function () use ($db, $cols, $woId) {
-        $st = $db->prepare("SELECT $cols FROM warehouse_orders WHERE id = ?");
-        $st->execute([$woId]);
-        return $st->fetch(PDO::FETCH_ASSOC);
-    };
-    if (!$get()) {
-        jsonResponse(['error' => 'Ese pedido no existe.'], 404);
-    }
-    if ($woAction === 'unlock') {
-        if (!empty($input['force'])) {
-            if (!isAdminLoggedIn()) {
-                jsonResponse(['error' => 'Solo el administrador puede soltar el pedido de otra persona.'], 403);
-            }
-            $db->prepare("UPDATE warehouse_orders SET locked_device = '', locked_by = '', locked_at = NULL WHERE id = ?")->execute([$woId]);
-        } elseif ($woDevice !== '') {
-            $db->prepare("UPDATE warehouse_orders SET locked_device = '', locked_by = '', locked_at = NULL WHERE id = ? AND locked_device = ?")->execute([$woId, $woDevice]);
-        }
-        jsonResponse(['ok' => true, 'order' => $woRow($get())]);
-    }
-    if ($woDevice === '') {
-        jsonResponse(['error' => 'Falta el identificador de este celular. Recarga la página.'], 400);
-    }
-    // Tomar de forma atómica: solo si está libre, vencido o ya es de este celular; un pedido listo no se bloquea
-    $db->prepare("UPDATE warehouse_orders SET locked_device = ?, locked_by = ?, locked_at = NOW()
-        WHERE id = ? AND status <> 'listo' AND (locked_device = '' OR locked_device = ? OR locked_at IS NULL OR locked_at <= NOW() - INTERVAL " . WO_LOCK_TTL . " SECOND)")
-        ->execute([$woDevice, $cut($input['who'] ?? '', 80), $woId, $woDevice]);
-    $r = $get();
-    $o = $woRow($r);
-    if ($o['lock'] && !$o['lock']['mine']) {
-        jsonResponse(['error' => 'Lo está alistando ' . ($o['lock']['by'] ?: 'otro celular') . '.', 'order' => $o], 423);
-    }
-    jsonResponse(['ok' => true, 'order' => $o]);
+if ($woAction === 'lock' || $woAction === 'unlock') { // sin bloqueo (2026-12-12): se deja la ruta por compatibilidad con páginas ya abiertas
+    jsonResponse(['ok' => true]);
 }
 
 if ($woAction === 'save') {
@@ -180,15 +146,11 @@ if ($woAction === 'save') {
         jsonResponse(['error' => 'Datos inválidos.'], 400);
     }
     $done = !empty($input['done']);
-    // Bloqueo: si otro celular tiene el pedido con latido vigente, no se guarda (nadie pisa el avance del otro)
-    $lk = $db->prepare("SELECT status, locked_by, locked_device, (locked_at IS NOT NULL AND locked_device <> '' AND locked_at > NOW() - INTERVAL " . WO_LOCK_TTL . " SECOND) AS lock_active FROM warehouse_orders WHERE id = ?");
+    $lk = $db->prepare('SELECT status FROM warehouse_orders WHERE id = ?');
     $lk->execute([$woId]);
     $lr = $lk->fetch(PDO::FETCH_ASSOC);
     if (!$lr) {
         jsonResponse(['error' => 'Ese pedido no existe.'], 404);
-    }
-    if ($lr['status'] !== 'listo' && $lr['lock_active'] && ($woDevice === '' || !hash_equals((string) $lr['locked_device'], $woDevice))) {
-        jsonResponse(['error' => 'Lo está alistando ' . ($lr['locked_by'] ?: 'otro celular') . '. Tu avance no se guardó en el servidor.', 'locked' => true], 423);
     }
     // Precios bloqueados: el alistador no los cambia. Se conserva el precio ya guardado (o el original si
     // deshace un cambio); un código nuevo toma el precio del visor. Solo se acepta la reparación del #112
@@ -254,11 +216,6 @@ if ($woAction === 'save') {
         finished_at = IF(? = 1 AND status <> 'listo', NOW(), finished_at), status = IF(? = 1, 'listo', status) WHERE id = ?");
     $st->execute([json_encode($lines, JSON_UNESCAPED_UNICODE), $cut($input['who'] ?? '', 80), max(0, (int) ($input['checked'] ?? 0)),
         count($lines), $total, $done ? 1 : 0, $done ? 1 : 0, $woId]);
-    if ($done) { // al finalizar se libera; mientras tanto, guardar también renueva el bloqueo de este celular
-        $db->prepare("UPDATE warehouse_orders SET locked_device = '', locked_by = '', locked_at = NULL WHERE id = ?")->execute([$woId]);
-    } elseif ($woDevice !== '' && $lr['status'] !== 'listo') {
-        $db->prepare('UPDATE warehouse_orders SET locked_device = ?, locked_by = ?, locked_at = NOW() WHERE id = ?')->execute([$woDevice, $cut($input['who'] ?? '', 80), $woId]);
-    }
     $chk = $db->prepare('SELECT status, lines_json FROM warehouse_orders WHERE id = ?');
     $chk->execute([$woId]);
     $row = $chk->fetch(PDO::FETCH_ASSOC);
