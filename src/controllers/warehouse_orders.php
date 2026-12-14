@@ -14,7 +14,7 @@ $woAction = $woAction ?? 'list';
 $woId = (int) ($woId ?? 0);
 const WO_MAX_JSON = 2000000; // ~2 MB por pedido
 
-if (in_array($woAction, ['create', 'save', 'delete', 'invoice'], true)) {
+if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'setloc'], true)) {
     $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrf)) {
         jsonResponse(['error' => 'Token inválido. Recarga la página.'], 403);
@@ -24,6 +24,9 @@ if (in_array($woAction, ['create', 'save', 'delete', 'invoice'], true)) {
 require_once __DIR__ . '/../services/Orders.php';
 if ($woAction === 'save' && !Orders::can(currentRole(), 'alistar')) {
     jsonResponse(['error' => 'Tu perfil no puede alistar. Lo hace Bodega o Administración.'], 403);
+}
+if ($woAction === 'setloc' && !Orders::can(currentRole(), 'alistar')) { // escribe en la Hoja master: solo quien alista
+    jsonResponse(['error' => 'Tu perfil no puede cambiar ubicaciones. Lo hace Bodega o Administración.'], 403);
 }
 if ($woAction === 'invoice' && !Orders::can(currentRole(), 'facturar')) {
     jsonResponse(['error' => 'Tu perfil no puede marcar facturado. Lo hace Facturación o Administración.'], 403);
@@ -49,6 +52,7 @@ $woRow = function (array $r, bool $full = false): array {
     if ($full) {
         $out['order'] = json_decode($r['order_json'], true);
         $out['lines'] = $r['lines_json'] ? json_decode($r['lines_json'], true) : null;
+        $out['md5'] = md5((string) $r['lines_json']); // huella del avance: el celular detecta si otro lo cambió mientras no tenía señal
     }
     return $out;
 };
@@ -61,6 +65,17 @@ $woMineArgs = [];
 if (currentRole() === 'vendedor') {
     $woMine = 'deleted_at IS NULL AND id IN (SELECT warehouse_order_id FROM orders WHERE seller_user_id = ? AND warehouse_order_id IS NOT NULL)';
     $woMineArgs = [(int) (sessionUser()['id'] ?? 0)];
+}
+
+if ($woAction === 'getloc') { // GET ?codes=A,B → {codes: {A: 'Estante 3', B: ''}} (ubicación en bodega, máx. 100 códigos)
+    $codes = array_slice(array_values(array_unique(array_filter(array_map('trim', explode(',', (string) ($_GET['codes'] ?? '')))))), 0, 100);
+    $out = [];
+    if ($codes) {
+        $st = $db->prepare('SELECT sku, location FROM products WHERE sku IN (' . implode(',', array_fill(0, count($codes), '?')) . ')');
+        $st->execute($codes);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[$r['sku']] = (string) $r['location'];
+    }
+    jsonResponse(['codes' => $out]);
 }
 
 if ($woAction === 'list') {
@@ -90,6 +105,29 @@ if (!is_array($input)) {
     jsonResponse(['error' => 'Datos inválidos.'], 400);
 }
 $cut = fn($v, int $n) => mb_substr(trim((string) ($v ?? '')), 0, $n);
+
+if ($woAction === 'setloc') { // POST {code, ubicacion}: escribe en la Hoja master y luego en el visor (si la hoja falla, no se guarda nada)
+    $code = trim((string) ($input['code'] ?? ''));
+    $loc = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($input['ubicacion'] ?? '')));
+    if ($code === '' || mb_strlen($loc) > 100) {
+        jsonResponse(['error' => 'Código o ubicación inválidos (máximo 100 caracteres).'], 400);
+    }
+    $st = $db->prepare('SELECT in_sheet, location FROM products WHERE sku = ? LIMIT 1');
+    $st->execute([$code]);
+    $p = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$p) jsonResponse(['error' => 'Ese código no existe en el visor.'], 404);
+    if ((int) $p['in_sheet'] !== 1) jsonResponse(['error' => 'Ese producto no está en la Hoja master (es «Solo Drive»): no se puede guardar su ubicación.'], 409);
+    if ((string) $p['location'] !== $loc) {
+        require_once __DIR__ . '/../services/SheetWriter.php';
+        try {
+            SheetWriter::writeColumns($db, ['UBICACION' => [$code => $loc]]);
+        } catch (\Throwable $e) {
+            jsonResponse(['error' => 'No se pudo escribir en la Hoja master: ' . $e->getMessage()], 502);
+        }
+        $db->prepare('UPDATE products SET location = ? WHERE sku = ?')->execute([$loc, $code]);
+    }
+    jsonResponse(['ok' => true, 'ubicacion' => $loc]);
+}
 
 if ($woAction === 'create') {
     $order = $input['order'] ?? null;

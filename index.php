@@ -374,6 +374,10 @@ if ($uri === '/pedidos-alistar/api' && $method === 'POST') {
     $woAction = 'create';
     include __DIR__ . '/src/controllers/warehouse_orders.php';
 }
+if ($uri === '/pedidos-alistar/api/ubicacion') { // antes de la ruta /api/{id}
+    if ($method === 'POST') { checkRateLimit(60); $woAction = 'setloc'; } else { $woAction = 'getloc'; }
+    include __DIR__ . '/src/controllers/warehouse_orders.php';
+}
 if (preg_match('#^/pedidos-alistar/api/(\d+)/borrar$#', $uri, $matches) && $method === 'POST') {
     requireStaff();
     checkRateLimit(10); // frena probar claves a la fuerza

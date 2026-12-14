@@ -14,12 +14,31 @@
     const msg = (t) => { $('pbMsg').textContent = t || ''; };
 
     const SID = Number(new URLSearchParams(location.search).get('id')) || 0;
-    let data = null, srv = null;
+    // Identificador de este celular (para el bloqueo del pedido: nadie más lo alista mientras este lo tiene)
+    const DEV = (() => {
+        let d = '';
+        try { d = localStorage.getItem('kinoDevice') || ''; } catch (e) { /* sin guardado */ }
+        if (!/^[a-f0-9]{32}$/.test(d)) {
+            d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            try { localStorage.setItem('kinoDevice', d); } catch (e) { /* sin guardado */ }
+        }
+        return d;
+    })();
+    let data = null, srv = null, offline = false;
+    const SNAP = 'kinoBodegaSnap:' + SID, PEND = 'kinoBodegaPend:' + SID; // última copia del servidor / avance por subir (sin señal)
     if (SID) {
         try {
-            const r = await fetch('/pedidos-alistar/api/' + SID, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-            srv = await r.json();
-            if (!r.ok) throw new Error(srv.error || 'error ' + r.status);
+            let r = null;
+            try { r = await fetch('/pedidos-alistar/api/' + SID + '?device=' + DEV, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); } catch (netErr) { r = null; }
+            if (r) {
+                srv = await r.json();
+                if (!r.ok) throw new Error(srv.error || 'error ' + r.status);
+                try { localStorage.setItem(SNAP, JSON.stringify(srv)); } catch (e) { /* sin guardado */ }
+            } else { // sin señal: se abre la última copia guardada en este celular
+                try { srv = JSON.parse(localStorage.getItem(SNAP) || 'null'); } catch (e) { srv = null; }
+                if (!srv) throw new Error('sin señal, y este pedido no se había abierto antes en este celular');
+                offline = true;
+            }
             data = srv.order;
         } catch (e) {
             $('pbEmpty').innerHTML = '<p>⚠️ No se pudo abrir el pedido (' + esc(e && e.message ? e.message : e) + ').</p><p><a href="/pedidos-alistar">← Volver a Pedidos bodega</a></p>';
@@ -49,7 +68,8 @@
         const n = parseFloat(s);
         return isFinite(n) && n > 0 ? n : null;
     }
-    const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+    // Estilo único de precios (2026-12-07): «$165.000», punto de miles, sin decimales (se redondean)
+    const money = (n) => (n < 0 ? '-' : '') + '$' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
     // Líneas del pedido, en el orden del Extractor
     let uid = 0;
@@ -75,23 +95,78 @@
     // ---- Guardado local ----
     const KEY = (order.number || '') + '|' + (order.client || '') + '|' + data.items.map((i) => i.code + ':' + i.qty).join(',');
     let srvTimer = null, srvBusy = Promise.resolve();
+    let dirty = false, rev = 0, baseMd5 = srv ? (srv.md5 || '') : '', lostNote = '', wasOffline = false;
     const cleanLines = () => lines.map((l) => Object.assign({}, l, { photo: l.photo === undefined ? null : l.photo }));
+    // Avance por subir: se guarda en el celular en cada cambio y se borra cuando el servidor lo confirma.
+    // base = huella del avance del servidor sobre el que se trabajó (si otro lo cambia mientras tanto, gana el servidor).
+    function setPending(on) {
+        dirty = on;
+        try { if (on) localStorage.setItem(PEND, JSON.stringify({ base: baseMd5, who, lines: cleanLines(), ts: Date.now() })); else localStorage.removeItem(PEND); } catch (e) { /* sin guardado */ }
+    }
+    function drawNet(synced) {
+        const b = $('pbNet');
+        if (!b) return;
+        if (!SID) { b.hidden = true; return; }
+        b.hidden = false;
+        if (offline) {
+            b.className = 'pb-state amber';
+            b.innerHTML = '📴 <b>Sin señal.</b> Sigue alistando: tu avance se guarda en este celular y se sube solo cuando vuelva la señal.' + (dirty ? ' <span class="pb-help">(hay avance por subir)</span>' : '') +
+                (isDone ? '' : ' Para finalizar el pedido sí hace falta señal.');
+        } else if (synced) {
+            b.className = 'pb-state green'; b.innerHTML = '✅ Volvió la señal: tu avance ya se subió.';
+            setTimeout(() => { if (!offline) drawNet(); }, 4000);
+        } else if (lostNote) {
+            b.className = 'pb-state amber'; b.textContent = lostNote;
+        } else b.hidden = true;
+    }
     function saveServer(done) {
-        if (!SID) return Promise.resolve();
+        if (!SID || ro) return Promise.resolve();
         clearTimeout(srvTimer); srvTimer = null;
-        const body = JSON.stringify({ lines: cleanLines(), who: who.trim(), checked: lines.filter((l) => l.checked).length, total: totals().fin, done: !!done });
+        const myRev = rev;
+        const body = JSON.stringify({ device: DEV, lines: cleanLines(), who: who.trim(), checked: lines.filter((l) => l.checked).length, total: totals().fin, done: !!done });
+        const fatal = (m) => Object.assign(new Error(m), { fatal: true });
         srvBusy = srvBusy.then(() => fetch('/pedidos-alistar/api/' + SID, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' }, body,
-        }).then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'error ' + r.status); if (j.status) setStatus(j.status); }))
-            .catch((e) => { msg('⚠️ No se guardó en el servidor (' + (e && e.message ? e.message : e) + '). Sigue guardado en este dispositivo.'); $('pbMsg').dataset.keep = '1'; }));
+        }).then(async (r) => {
+            const j = await r.json().catch(() => ({}));
+                        if (r.status === 403 && navigator.onLine) { // la página abierta sin señal trae una sesión vieja: se recarga una vez (el avance por subir se conserva)
+                if (!sessionStorage.getItem('kinoReload')) { sessionStorage.setItem('kinoReload', '1'); setTimeout(() => location.reload(), 300); }
+                throw fatal('La sesión caducó; recargando…');
+            }
+            if (r.status >= 500 || r.status === 0) throw new Error('servidor');
+            if (!r.ok) throw fatal(j.error || 'error ' + r.status);
+            sessionStorage.removeItem('kinoReload');
+            baseMd5 = j.md5 || baseMd5;
+            if (done || rev === myRev) setPending(false);
+            try { localStorage.setItem(SNAP, JSON.stringify(Object.assign({}, srv, { lines: cleanLines(), who: who.trim(), md5: baseMd5, status: j.status || (srv && srv.status) }))); } catch (e) { /* sin guardado */ }
+            const was = wasOffline; offline = false; wasOffline = false;
+            if (j.status) setStatus(j.status);
+            drawNet(was);
+        })).catch((e) => {
+            if (e && e.fatal) { msg('⚠️ ' + e.message + (dirty ? ' Tu avance sin subir sigue guardado en este celular.' : '')); $('pbMsg').dataset.keep = '1'; return; }
+            offline = true; wasOffline = true; drawNet(); // sin señal o servidor caído: queda en cola y se reintenta
+        });
         return srvBusy;
     }
     function save() {
         try { localStorage.setItem('kinoBodega', JSON.stringify({ key: KEY, who, lines })); } catch (e) { /* sin guardado */ }
-        if (SID) { clearTimeout(srvTimer); srvTimer = setTimeout(() => saveServer(false), 1200); }
+        if (SID) {
+            if (!ro) { rev++; setPending(true); }
+            clearTimeout(srvTimer); srvTimer = setTimeout(() => saveServer(false), 1200);
+        }
     }
-    window.addEventListener('pagehide', () => { if (srvTimer) saveServer(false); });
+    // Reintento: al volver la señal y cada 15 s mientras haya avance por subir
+    window.addEventListener('online', () => { if (dirty) saveServer(false); });
+    window.addEventListener('offline', () => { offline = true; wasOffline = true; drawNet(); });
+    setInterval(() => { if (dirty && !ro && !srvTimer) saveServer(false); }, 15000);
+    window.addEventListener('pagehide', () => {
+        if (srvTimer) saveServer(false);
+    });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+    const ro = false; // sin bloqueo: cualquier celular puede alistar el pedido
+    // Al volver la señal se sube el avance pendiente
+    async function takeLock() { if (dirty && !srvTimer && SID && !isDone) saveServer(false); }
     let isDone = !!(srv && srv.status === 'listo');
     function setStatus(st) {
         isDone = st === 'listo';
@@ -104,16 +179,30 @@
             ? (fac ? '🟠 <b>Facturado</b> ' + esc(new Date(srv.invoiced * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) + ' · Pedido listo' : '🟢 <b>Pedido listo</b>') + (srv && srv.who ? ' · chequeó ' + esc(srv.who) : '') + (srv && srv.finished ? ' · ' + esc(new Date(srv.finished * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) : '').replace(/\.$/, '') + '. Revisa los cambios y copia el listado abajo.'
             : '🔴 <b>Falta alistar.</b> El avance se guarda solo en el servidor: otro celular puede seguirlo.';
         $('pbDone').textContent = isDone ? '📋 Ver listado para copiar' : '✅ Finalizar pedido';
+        if (typeof drawLock === 'function' && SID) drawLock(null);
         drawCopy();
     }
     if (srv && Array.isArray(srv.lines) && srv.lines.length) {
-        lines = srv.lines; who = srv.who || ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
+        // Pedido por alistar: el nombre es el de ESTE celular (no el del último que guardó, para que el bloqueo diga quién es quién)
+        lines = srv.lines; who = srv.status === 'listo' ? (srv.who || '') : ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
         try { if (!who) { const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null'); if (s && s.who) who = s.who; } } catch (e) { /* sin guardado */ }
     } else try {
         const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null');
         if (s && s.key === KEY && Array.isArray(s.lines) && s.lines.length) { lines = s.lines; who = s.who || ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0); }
         else if (s && s.who) who = s.who; // el nombre de quien chequea se recuerda entre pedidos
     } catch (e) { /* sin guardado */ }
+
+    // Avance sin subir (se cortó la señal o se cerró la página antes de que el servidor lo confirmara)
+    if (SID && srv && srv.status !== 'listo') {
+        let pend = null; try { pend = JSON.parse(localStorage.getItem(PEND) || 'null'); } catch (e) { pend = null; }
+        if (pend && Array.isArray(pend.lines) && pend.lines.length) {
+            if (offline || (pend.base || '') === baseMd5) { lines = pend.lines; who = pend.who || who; uid = lines.reduce((m, l) => Math.max(m, l.id), 0); dirty = true; }
+            else { // otro celular avanzó el pedido mientras tanto: gana el servidor y esta copia queda aparte
+                try { localStorage.setItem('kinoBodegaLost:' + SID, JSON.stringify(pend)); localStorage.removeItem(PEND); } catch (e) { /* sin guardado */ }
+                lostNote = '⚠️ Otro celular avanzó este pedido mientras no tenías señal. Se muestra lo que tiene el servidor; tu avance anterior quedó guardado aparte en este celular.';
+            }
+        }
+    }
 
     // Reparar avances guardados con la lectura antigua del precio (p. ej. 13000000 en vez de 130000):
     // solo cambia el precio que coincide exactamente con el valor mal leído del PDF; uno escrito a mano se respeta.
@@ -151,15 +240,101 @@
 
     // ---- Pantalla ----
     function drawOrder() {
-        const f = [['N.º', order.number], ['Cliente', order.client], ['Fecha', order.date], ['Total de ítems', order.itemsPdf], ['Unidades', order.noQty ? null : order.unitsPdf], ['Valor total (PDF)', order.totalText]]
+        const f = [['N.º', order.number], ['Cliente', order.client], ['Fecha', order.date], ['Total de ítems', order.itemsPdf], ['Unidades', order.noQty ? null : order.unitsPdf], ['Valor total (PDF)', parsePrice(order.totalText) == null ? order.totalText : money(parsePrice(order.totalText))]]
             .filter((x) => x[1] != null && String(x[1]).trim() !== '');
         $('pbOrder').innerHTML = f.map((x) => '<div><span>' + esc(x[0]) + '</span>' + esc(x[1]) + '</div>').join('') || '<div>Sin datos del pedido</div>';
     }
+    // Resumen fijo arriba: productos y unidades en renglones aparte (unidades resaltadas) y valor alistado vs. total del PDF.
+    const pdfTotal = () => { const p = parsePrice(order.totalText); return p == null ? totals().orig : p; };
     function drawProg() {
         const done = lines.filter((l) => l.checked).length;
-        $('pbProg').innerHTML = '<b>' + done + ' de ' + lines.length + ' chequeados</b>' +
-            '<label><input type="checkbox" id="pbOnly"' + (onlyPending ? ' checked' : '') + '> Ver solo pendientes</label>';
-        $('pbOnly').addEventListener('change', (e) => { onlyPending = e.target.checked; drawList(); });
+        let units = 0, unitsAll = 0, ready = 0;
+        lines.forEach((l) => {
+            if (l.orig) unitsAll += l.origQty;
+            if (l.checked) units += l.qty;
+            const s = sub(l); if (l.checked && s != null) ready += s;
+        });
+        $('pbProg').innerHTML = '<div class="pb-sum"><div>Productos <b>' + done + ' de ' + lines.length + '</b></div>' +
+            '<div><mark class="pb-units">Unidades <b>' + units + ' de ' + unitsAll + '</b></mark></div>' +
+            '<div>Alistado <b>' + money(ready) + '</b> de ' + money(pdfTotal()) + ' (PDF)</div></div>' +
+            '<div class="pb-viewbar"><label><input type="checkbox" id="pbOnly"' + (onlyPending ? ' checked' : '') + '> Ver solo pendientes</label></div>';
+        const only = $('pbOnly');
+        if (only) only.addEventListener('change', (e) => { onlyPending = e.target.checked; drawList(); });
+    }
+    // Orden de trabajo: por marca (sin marca al final) y dentro de cada marca por código alfanumérico (2 antes que 10).
+    const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+    const brandOf = (l) => (l.brand || '').trim();
+    // Un producto agregado con «➕ Agregar producto» (l.after = id del producto de arriba) queda justo debajo de ese producto;
+    // los que se agregan desde el cuadro del final van al final, juntos, en «Agregados».
+    const anchored = (l) => !l.orig && l.after && lines.some((x) => x.id === l.after);
+    const ordered = () => {
+        const base = lines.filter((l) => !anchored(l)).sort((a, b) => {
+            if (!!a.orig !== !!b.orig) return a.orig ? -1 : 1;
+            const A = brandOf(a), B = brandOf(b);
+            if (!A !== !B) return A ? -1 : 1;
+            return coll.compare(A, B) || coll.compare(a.code, b.code) || a.id - b.id;
+        });
+        const out = [];
+        const place = (l) => { out.push(l); lines.filter((x) => anchored(x) && x.after === l.id).sort((a, b) => a.id - b.id).forEach(place); };
+        base.forEach(place);
+        return out;
+    };
+    const groupOf = (l) => {
+        for (let n = 0; anchored(l) && n < 50; n++) l = lines.find((x) => x.id === l.after);
+        return !l.orig ? 'Agregados' : brandOf(l) || 'Sin marca';
+    };
+    // Ubicación en bodega (columna UBICACION de la Hoja master): se lee del visor y se edita aquí.
+    const LOC = {}; // código → texto ('' = vacía) · undefined = aún sin pedir · null = pidiéndola · false = no se pudo (sin señal)
+    function locHtml(l) { // recuadro arriba a la derecha: valor grande + «Ubicación – Editar» (el campo aparece al tocar Editar)
+        const v = LOC[l.code], ok = typeof v === 'string', can = SID && !ro && ok;
+        const shown = ok ? (v || '') : '';
+        return '<div class="pb-lbox"><div class="pb-lval' + (shown ? '' : ' empty') + '" data-id="' + l.id + '">' +
+            (shown ? esc(shown) : (v === false ? 'Sin señal' : ok ? 'Ubicación vacía' : '…')) + '</div>' +
+            '<input type="text" class="pb-locin" maxlength="100" value="' + esc(shown) + '" placeholder="Ubicación vacía" aria-label="Ubicación" data-act="loc" data-id="' + l.id + '" hidden>' +
+            (can ? '<button type="button" class="pb-ledit" data-act="locedit" data-id="' + l.id + '">Ubicación – Editar</button>' : '') +
+            '<span class="pb-help pb-locmsg" aria-live="polite"></span></div>';
+    }
+    async function ensureLoc() {
+        if (!SID || offline) return;
+        const need = [...new Set(lines.map((l) => l.code).filter((c) => c && LOC[c] === undefined))];
+        if (!need.length) return;
+        need.forEach((c) => { LOC[c] = null; });
+        try {
+            for (let i = 0; i < need.length; i += 100) {
+                const part = need.slice(i, i + 100);
+                const r = await fetch('/pedidos-alistar/api/ubicacion?codes=' + encodeURIComponent(part.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const j = await r.json();
+                if (!r.ok) throw new Error(j.error || 'error');
+                part.forEach((c) => { LOC[c] = typeof (j.codes || {})[c] === 'string' ? j.codes[c] : ''; });
+            }
+        } catch (e) { need.forEach((c) => { if (LOC[c] === null) LOC[c] = false; }); }
+        const act = document.activeElement;
+        if (!(act && act.classList && act.classList.contains('pb-locin'))) drawList();
+    }
+    function drawLocs() { // refresca el recuadro de todas las líneas con el mismo código, sin redibujar la lista
+        $('pbList').querySelectorAll('.pb-item').forEach((it) => {
+            const l = byId(it.dataset.id); if (!l) return;
+            const old = it.querySelector('.pb-lbox'), inp = old && old.querySelector('.pb-locin');
+            if (old && !(inp && !inp.hidden)) old.outerHTML = locHtml(l);
+            else if (old && LOC[l.code] !== undefined) { const t = document.createElement('div'); t.innerHTML = locHtml(l); old.replaceWith(t.firstChild); }
+        });
+    }
+    async function saveLoc(l, input) {
+        let msgEl = input.closest('.pb-lbox').querySelector('.pb-locmsg'), val = input.value.trim();
+        if (val === LOC[l.code]) return;
+        msgEl.textContent = 'Guardando…'; input.disabled = true;
+        try {
+            const r = await fetch('/pedidos-alistar/api/ubicacion', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
+                body: JSON.stringify({ code: l.code, ubicacion: val }),
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+            LOC[l.code] = j.ubicacion;
+            drawLocs(); msgEl = null;
+        } catch (e) { input.value = LOC[l.code] || ''; msgEl.textContent = '⚠️ No se guardó: ' + (e && e.message ? e.message : e); }
+        if (input.isConnected) input.disabled = false;
     }
     function itemHtml(l) {
         const st = status(l), s = sub(l);
@@ -168,9 +343,9 @@
             : '<div class="pb-ph none">Foto no disponible</div>';
         const was = l.base && l.code !== l.base.code ? '<div class="pb-help">Antes: ' + esc(l.base.code) + ' <button type="button" class="btn btn-sm btn-secondary" data-act="undo" data-id="' + l.id + '">Deshacer cambio</button></div>' : '';
         return '<div class="pb-item' + (l.checked ? ' done' : '') + (l.qty === 0 ? ' gone' : '') + '" data-id="' + l.id + '">' + ph +
-            '<div><div class="pb-code">' + esc(l.code) + '<span class="pb-tag ' + st.c + '">' + st.t + '</span></div>' +
+            '<div class="pb-head"><div><div class="pb-code">' + esc(l.code) + '<span class="pb-tag ' + st.c + '">' + st.t + '</span></div>' +
             '<div class="pb-name">' + esc(l.name || 'Sin nombre') + '</div>' +
-            '<div class="pb-help">Pedido: ' + (l.orig ? l.origQty : 0) + (l.orig ? '' : ' (no estaba)') + '</div>' + was + '</div>' +
+            '<div class="pb-help">Pedido: ' + (l.orig ? l.origQty : 0) + (l.orig ? '' : ' (no estaba)') + '</div>' + was + '</div>' + locHtml(l) + '</div>' +
             '<div class="pb-ctl">' +
             '<label class="pb-chk"><input type="checkbox" data-act="chk" data-id="' + l.id + '"' + (l.checked ? ' checked' : '') + '> Alistado</label>' +
             '<span class="pb-qty"><button type="button" data-act="minus" data-id="' + l.id + '" aria-label="Menos">−</button>' +
@@ -179,20 +354,27 @@
             '<span class="pb-price" title="Precio unitario (no se puede cambiar)">' + (l.price == null ? 'Sin precio' : money(l.price) + ' c/u') + '</span>' +
             '<span class="pb-sub">' + (s == null ? 'Sin precio' : money(s)) + '</span></div>' +
             '<div class="pb-ctl"><textarea class="pb-note" rows="1" maxlength="1000" placeholder="Nota (opcional)" data-act="note" data-id="' + l.id + '">' + esc(l.note) + '</textarea>' +
-            '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button></div>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-act="addbelow" data-id="' + l.id + '">➕ Agregar producto</button></div>' +
+            '<div class="pb-sw" id="ab' + l.id + '" hidden></div>' +
             '<div class="pb-sw" id="sw' + l.id + '" hidden></div></div>';
     }
     function grow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
     function drawList() {
-        const shown = lines.filter((l) => !onlyPending || !l.checked);
-        $('pbList').innerHTML = shown.map(itemHtml).join('') || '<div class="pb-card">✅ Todo chequeado.</div>';
+        const shown = ordered().filter((l) => !onlyPending || !l.checked);
+        let last = null;
+        $('pbList').innerHTML = shown.map((l) => {
+            const b = groupOf(l);
+            const h = b !== last ? '<h3 class="pb-brand">' + esc(b) + '</h3>' : '';
+            last = b; return h + itemHtml(l);
+        }).join('') || '<div class="pb-card">✅ Todo chequeado.</div>';
         $('pbList').querySelectorAll('.pb-sw').forEach((e) => { e.hidden = true; });
         $('pbList').querySelectorAll('.pb-note').forEach((ta) => { if (ta.value.includes('\n') || ta.value.length > 40) grow(ta); });
-        drawTotal(); drawFin();
+        drawTotal(); drawFin(); ensureLoc();
     }
     function drawTotal() {
         const t = totals(), d = t.fin - t.orig;
-        $('pbTotal').innerHTML = '<div><span>Total original (suma de líneas)</span>' + money(t.orig) + '</div>' +
+        $('pbTotal').innerHTML = '<div><span>Total del PDF</span>' + money(pdfTotal()) + '</div><div><span>Total original (suma de líneas)</span>' + money(t.orig) + '</div>' +
             '<div><span>Total final</span><b class="big">' + money(t.fin) + '</b></div>' +
             '<div><span>Diferencia</span><b class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + money(Math.abs(d)) + '</b></div>' +
             (t.noPrice ? '<div><span>Atención</span>' + t.noPrice + ' ítem(s) sin precio no suman</div>' : '');
@@ -252,10 +434,16 @@
         const b = e.target.closest('[data-act]'); if (!b) return;
         const l = byId(b.dataset.id); if (!l) return;
         const act = b.dataset.act;
+        if (act === 'locedit') { const bx = b.closest('.pb-lbox'), inp = bx.querySelector('.pb-locin'); bx.querySelector('.pb-lval').hidden = true; b.hidden = true; inp.hidden = false; inp.focus(); inp.select(); return; }
         if (act === 'plus') { l.qty++; refresh(); }
         else if (act === 'minus') { l.qty = Math.max(0, l.qty - 1); refresh(); }
         else if (act === 'undo') { Object.assign(l, { code: l.base.code, name: l.base.name, price: l.base.price, photo: l.base.photo }); refresh(); }
-        else if (act === 'swap') {
+        else if (act === 'swap') openSwap(l);
+        else if (act === 'swapok') swapTo(l);
+        else if (act === 'addbelow') openAddBelow(l);
+        else if (act === 'addok') addLine(($('abc' + l.id).value || '').trim(), l.id, $('abs' + l.id));
+    });
+    function openSwap(l) {
             const box = $('sw' + l.id); box.hidden = !box.hidden;
             if (!box.hidden) {
                 box.innerHTML = '<input class="pb-in" id="swc' + l.id + '" placeholder="Busca por código, nombre o carpeta" autocapitalize="characters" autocomplete="off" aria-label="Buscar el producto nuevo">' +
@@ -265,15 +453,20 @@
                 gallery(inp, $('swp' + l.id), (code) => { inp.value = code; swapTo(l); });
                 inp.focus();
             }
-        } else if (act === 'swapok') swapTo(l);
-    });
+    }
     // La nota crece con el texto (varias líneas, hasta 1000 caracteres).
     $('pbList').addEventListener('input', (e) => { if (e.target.classList.contains('pb-note')) grow(e.target); });
     $('pbList').addEventListener('focusin', (e) => { if (e.target.classList.contains('pb-note')) grow(e.target); });
+    $('pbList').addEventListener('focusout', (e) => { // sin cambios: el campo vuelve a ser el recuadro
+        const i = e.target; if (!i.classList || !i.classList.contains('pb-locin')) return;
+        const l = byId(i.dataset.id); if (!l || i.value.trim() !== (LOC[l.code] || '')) return;
+        const bx = i.closest('.pb-lbox'); i.hidden = true; bx.querySelector('.pb-lval').hidden = false; const eb = bx.querySelector('.pb-ledit'); if (eb) eb.hidden = false;
+    });
     $('pbList').addEventListener('change', (e) => {
         const b = e.target.closest('[data-act]'); if (!b) return;
         const l = byId(b.dataset.id); if (!l) return;
         const act = b.dataset.act;
+        if (act === 'loc') { saveLoc(l, b); return; }
         if (act === 'chk') l.checked = b.checked;
         else if (act === 'qty') l.qty = Math.max(0, Math.floor(Number(b.value) || 0));
         else if (act === 'note') { l.note = b.value.trim(); save(); return; }
@@ -286,24 +479,41 @@
         try {
             const p = pick(await lookup([code]), code);
             if (!p) { st.textContent = '⚠️ No está en el visor (o no tiene foto).'; return; }
-            Object.assign(l, { code: p.sku || code, name: p.name || '', price: p.price == null ? null : Number(p.price), photo: { id: String(p.id), sku: String(p.sku || code) }, checked: false });
+            Object.assign(l, { code: p.sku || code, brand: p.brand || '', name: p.name || '', price: p.price == null ? null : Number(p.price), photo: { id: String(p.id), sku: String(p.sku || code) }, checked: false });
             refresh();
         } catch (e) { st.textContent = '⚠️ No se pudo buscar (' + (e && e.message ? e.message : e) + ').'; }
     }
-    gallery($('pbAddCode'), $('pbAddPick'), (code) => { $('pbAddCode').value = code; $('pbAddBtn').click(); });
-    $('pbAddBtn').addEventListener('click', async () => {
-        const code = $('pbAddCode').value.trim(), st = $('pbAddMsg');
-        if (!code) return;
+    // Agrega un producto (por código) al pedido: después de «after» (id de línea) o, sin él, al final en «Agregados»
+    async function addLine(code, after, st) {
+        if (!code) return false;
         st.textContent = 'Buscando…';
         try {
             const p = pick(await lookup([code]), code);
-            if (!p) { st.textContent = '⚠️ No está en el visor (o no tiene foto).'; return; }
-            lines.push(mk({ code: p.sku || code, name: p.name || '', price: p.price == null ? null : Number(p.price), orig: false, origQty: 0, qty: 1,
-                photo: { id: String(p.id), sku: String(p.sku || code) } }));
-            $('pbAddCode').value = ''; st.textContent = '✅ Agregado al final de la lista.';
+            if (!p) { st.textContent = '⚠️ No está en el visor (o no tiene foto).'; return false; }
+            const nl = mk({ code: p.sku || code, brand: p.brand || '', name: p.name || '', price: p.price == null ? null : Number(p.price), orig: false, origQty: 0, qty: 1,
+                photo: { id: String(p.id), sku: String(p.sku || code) } });
+            if (after) nl.after = after;
+            lines.push(nl);
+            st.textContent = after ? '✅ Agregado debajo de este producto.' : '✅ Agregado al final de la lista.';
             refresh();
-        } catch (e) { st.textContent = '⚠️ No se pudo buscar (' + (e && e.message ? e.message : e) + ').'; }
+            return true;
+        } catch (e) { st.textContent = '⚠️ No se pudo buscar (' + (e && e.message ? e.message : e) + ').'; return false; }
+    }
+    gallery($('pbAddCode'), $('pbAddPick'), (code) => { $('pbAddCode').value = code; $('pbAddBtn').click(); });
+    $('pbAddBtn').addEventListener('click', async () => {
+        if (await addLine($('pbAddCode').value.trim(), 0, $('pbAddMsg'))) { $('pbAddCode').value = ''; $('pbAddPick').innerHTML = ''; }
     });
+    // «➕ Agregar producto» debajo de cada producto: mismo buscador con fotos, el nuevo queda justo debajo
+    function openAddBelow(l) {
+        const box = $('ab' + l.id); box.hidden = !box.hidden;
+        if (box.hidden) return;
+        box.innerHTML = '<input class="pb-in" id="abc' + l.id + '" placeholder="Busca por código, nombre o carpeta" autocapitalize="characters" autocomplete="off" aria-label="Buscar el producto a agregar">' +
+            '<button type="button" class="btn btn-sm btn-primary" data-act="addok" data-id="' + l.id + '">Agregar</button><span class="pb-help" id="abs' + l.id + '">Escribe y toca la foto del producto.</span>' +
+            '<div class="pb-pick" id="abp' + l.id + '"></div>';
+        const inp = $('abc' + l.id);
+        gallery(inp, $('abp' + l.id), (code) => { inp.value = code; addLine(code, l.id, $('abs' + l.id)); });
+        inp.focus();
+    }
     $('pbWho').value = who;
     $('pbWho').addEventListener('input', () => { who = $('pbWho').value; delete $('pbMsg').dataset.keep; save(); drawFin(); });
 
@@ -494,9 +704,13 @@
     $('pbDone').addEventListener('click', async () => {
         if (busy) return;
         if (!isDone) {
+            if (SID && (offline || !navigator.onLine)) { msg('📴 Sin señal: para finalizar hace falta señal. Tu avance está guardado en este celular.'); $('pbMsg').dataset.keep = '1'; return; }
             $('pbDone').disabled = true; $('pbMsg').dataset.keep = '1';
-            if (SID) { if (srv) { srv.who = who.trim(); srv.finished = Math.floor(Date.now() / 1000); } await saveServer(true); }
-            else setStatus('listo');
+            if (SID) {
+                if (srv) { srv.who = who.trim(); srv.finished = Math.floor(Date.now() / 1000); }
+                await saveServer(true);
+                if (!isDone) { $('pbDone').disabled = false; msg('⚠️ No se pudo finalizar todavía (' + (offline ? 'sin señal' : 'revisa el aviso') + '). Tu avance sigue guardado en este celular; inténtalo de nuevo.'); return; }
+            } else setStatus('listo');
             msg('✅ Pedido finalizado' + (SID ? ' y marcado en verde en Pedidos bodega' : '') + '. Revisa los cambios y copia el listado.');
             delete $('pbMsg').dataset.keep; drawFin();
         }
@@ -507,15 +721,37 @@
     $('pbBody').hidden = false; $('pbFin').hidden = false;
     setStatus(isDone ? 'listo' : 'pendiente');
     drawOrder(); drawProg(); drawList();
+    if (SID && !isDone) {
+    }
+    if (offline) { wasOffline = true; }
+    drawNet();
+    // Sin señal (Etapa 4): service worker que guarda la página, los scripts y las fotos para poder abrir el pedido sin internet
+    if (SID && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw-bodega.js', { scope: '/pedido-bodega' }).catch(() => {});
+    async function warm() { // primera vez: deja en la copia del celular la página, los archivos y las fotos de este pedido
+        if (!SID || offline || !('caches' in window)) return;
+        try {
+            const c = await caches.open('kino-bodega-v1');
+            const urls = [location.href].concat(Array.from(document.querySelectorAll('link[rel=stylesheet][href], script[src]')).map((e) => e.href || e.src),
+                lines.filter((l) => l.photo).map((l) => new URL('/enviar-catalogo/foto/' + encodeURIComponent(l.photo.id), location.origin).href));
+            for (const u of new Set(urls)) {
+                try {
+                    if (u !== location.href && await c.match(u, { ignoreVary: true })) continue;
+                    const r = await fetch(u, { credentials: 'same-origin' });
+                    if (r.ok) await c.put(u, r);
+                } catch (e) { /* ese archivo no se guardó */ }
+            }
+        } catch (e) { /* sin copia local */ }
+    }
     (async () => {
         try {
-            const need = lines.filter((l) => l.photo === undefined || (l.orig && !l.name) || l.price == null);
+            const need = lines.filter((l) => l.photo === undefined || l.brand === undefined || (l.orig && !l.name) || l.price == null);
             const codes = [...new Set(need.map((l) => l.code).filter(Boolean))];
-            if (!codes.length) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); return; }
+            if (!codes.length) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); return; } // (finally: warm)
             const p = await lookup(codes);
             lines.forEach((l) => {
                 const x = pick(p, l.code);
                 if (l.photo === undefined) l.photo = x && x.id ? { id: String(x.id), sku: String(x.sku || l.code) } : null;
+                if (l.brand === undefined) l.brand = x && x.brand ? String(x.brand) : '';
                 if (x) {
                     if (!l.name) l.name = x.name || '';
                     if (l.price == null && x.price != null) l.price = Number(x.price); // precio del pedido primero; el del visor solo si falta
@@ -523,6 +759,7 @@
                 }
             });
             save(); drawList();
-        } catch (e) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); drawList(); msg('⚠️ No se pudieron buscar las fotos (' + (e && e.message ? e.message : e) + ').'); $('pbMsg').dataset.keep = '1'; }
+        } catch (e) { lines.forEach((l) => { if (l.photo === undefined) l.photo = null; }); drawList(); if (!offline) { msg('⚠️ No se pudieron buscar las fotos (' + (e && e.message ? e.message : e) + ').'); $('pbMsg').dataset.keep = '1'; } }
+        finally { warm(); }
     })();
 })();
