@@ -28,6 +28,8 @@ class MasterSheet
         'material_de_caja' => 'case_material', 'material_caja' => 'case_material',
         'material_pulsera' => 'strap_material', 'material_de_pulsera' => 'strap_material',
         'status' => 'sheet_status', 'estado' => 'sheet_status',
+        // Ubicación en bodega: no va en FIELDS; syncLocations() la guarda solo si la hoja tiene esta columna
+        'ubicacion' => 'location',
     ];
 
     /** Columnas de products que escribe la hoja (además de sku, sheet_row, sheet_hash, in_sheet) */
@@ -43,7 +45,7 @@ class MasterSheet
         'price_suggested' => 'Precio del visor (KYTE)',
         'price_wholesale' => 'Precio SYS (no público)', 'stock' => 'Stock', 'description' => 'Descripción',
         'brand' => 'Marca (filtro)', 'case_material' => 'Material de caja', 'strap_material' => 'Material pulsera',
-        'sheet_status' => 'Estado (solo informativo)',
+        'sheet_status' => 'Estado (solo informativo)', 'location' => 'Ubicación en bodega',
     ];
 
     /**
@@ -231,7 +233,7 @@ class MasterSheet
             $changed[] = $row + ['_hash' => $hash];
         }
         if ($dryRun) return $stats;
-        if (!$changed) { recomputePublicPrices($db); return $stats; }
+        if (!$changed) { self::syncLocations($db, $rows); recomputePublicPrices($db); return $stats; }
 
         $cols = array_merge(['sku'], self::FIELDS, ['sheet_row', 'sheet_hash']);
         // Un precio editado en el admin (price_manual = 1) no se pisa; price_sheet siempre guarda el de la Hoja master.
@@ -264,8 +266,21 @@ class MasterSheet
             $db->rollBack();
             throw $e;
         }
+        self::syncLocations($db, $rows);
         recomputePublicPrices($db);
         return $stats;
+    }
+
+    /** Ubicación: la Hoja master manda, pero solo si trae la columna UBICACION (si no, no se toca lo guardado). */
+    private static function syncLocations(PDO $db, array $rows): void
+    {
+        $want = [];
+        foreach ($rows as $sku => $r) {
+            if (($r['location'] ?? null) !== null) $want[(string) $sku] = $r['location'];
+        }
+        if (!$want) return;
+        $upd = $db->prepare('UPDATE products SET location = ? WHERE sku = ? AND location <> ?');
+        foreach ($want as $sku => $loc) $upd->execute([$loc, $sku, $loc]);
     }
 
     /** "MATERIAL DE CAJA" → "material_de_caja", "Categoría" → "categoria" */
@@ -296,12 +311,13 @@ class MasterSheet
             'strap_material' => mb_substr($raw['strap_material'] ?? '', 0, 150),
             'sheet_status' => mb_substr($raw['sheet_status'] ?? '', 0, 100),
             'sheet_row' => $line,
+            'location' => isset($raw['location']) ? mb_substr($raw['location'], 0, 100) : null, // null = la hoja no tiene la columna
         ];
     }
 
     private static function rowHash(array $row): string
     {
-        unset($row['sheet_row'], $row['_hash']);
+        unset($row['sheet_row'], $row['_hash'], $row['location']);
         return md5(json_encode($row, JSON_UNESCAPED_UNICODE));
     }
 

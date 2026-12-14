@@ -29,6 +29,12 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         .pb-prog label { cursor:pointer; font-size:0.85rem; color:var(--color-text-muted,#c8c8d0); }
         .pb-item { display:grid; grid-template-columns:72px 1fr; gap:0.4rem 0.8rem; padding:0.8rem; margin-bottom:0.7rem; border-radius:12px;
             border:1px solid rgb(var(--rgb-fg,255 255 255) / 0.1); background:var(--color-surface, var(--color-surface,#1c1c1e)); }
+        .pb-head { display:flex; gap:0.6rem; justify-content:space-between; align-items:flex-start; min-width:0; }
+        .pb-lbox { display:flex; flex-direction:column; align-items:center; gap:0.25rem; flex:0 0 auto; max-width:46%; }
+        .pb-lval { min-width:64px; max-width:100%; padding:0.35rem 0.8rem; border:2px solid var(--color-primary,#c4a46b); border-radius:8px; font-size:1.5rem; font-weight:800; text-align:center; line-height:1.2; word-break:break-word; }
+        .pb-lval.empty { font-size:0.72rem; font-weight:600; color:var(--color-text-muted,#a0a0b0); border-style:dashed; border-width:1px; }
+        .pb-locin { width:9rem; max-width:100%; height:38px; border-radius:8px; border:1px solid #444; background:var(--color-bg,#161618); color:var(--color-text); padding:0 0.6rem; font-size:1rem; }
+        .pb-ledit { background:none; border:0; color:var(--color-primary,#c4a46b); font-size:0.78rem; text-decoration:underline; cursor:pointer; padding:0.2rem; }
         .pb-item.done { border-color:#3fb950aa; background:#3fb95010; }
         .pb-item.gone { opacity:.6; }
         .pb-ph { width:72px; height:72px; border-radius:8px; background:#fff; display:flex; align-items:center; justify-content:center; overflow:hidden; }
@@ -88,7 +94,17 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         .pb-state.red { border-color:#e0505a88; border-left-color:#e0505a; background:#e0505a14; }
         .pb-state.green { border-color:#3fb95088; border-left-color:#3fb950; background:#3fb95012; }
         .pb-state.orange { border-color:#f0883e88; border-left-color:#f0883e; background:#f0883e14; }
+        .pb-state.amber { border-color:#e0a10088; border-left-color:#e0a100; background:#e0a10018; }
+        .pb-state.gray { border-color:#8886; border-left-color:#888; background:#8883; }
+        .pb-state.blue { border-color:#4a90e266; border-left-color:#4a90e2; background:#4a90e214; }
         .pb-state[hidden] { display:none; }
+
+        .pb-prog { flex-wrap:nowrap; align-items:flex-start; justify-content:space-between; gap:0.5rem; }
+        .pb-sum { line-height:1.45; font-size:0.9rem; }
+        .pb-units { background:#ffe08a; color:#222; border-radius:6px; padding:0 0.4rem; }
+        .pb-units b { font-size:1rem; }
+        .pb-viewbar { flex-shrink:0; } .pb-viewbar label { font-size:0.75rem; display:flex; gap:0.3rem; align-items:center; }
+        .pb-brand { font-size:0.95rem; margin:1rem 0 0.4rem; padding:0.2rem 0.6rem; border-radius:8px; background:var(--color-surface-3,#2c2c2e); display:inline-block; }
         @media (max-width:640px) { body:has(.mnav) .pb-fin { bottom:calc(68px + env(safe-area-inset-bottom, 0px)); padding-bottom:0.6rem; } }
         main.pb-main { padding-bottom:11rem !important; }
     </style>
@@ -116,14 +132,16 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 
         <div id="pbBody" hidden>
             <div class="pb-state" id="pbState" hidden></div>
+            <div class="pb-state amber" id="pbNet" hidden></div>
             <section class="pb-card">
                 <h2>Datos del pedido</h2>
                 <div class="pb-order" id="pbOrder"></div>
             </section>
             <div class="pb-prog" id="pbProg"></div>
             <div id="pbList"></div>
-            <section class="pb-card">
-                <h2>➕ Agregar un producto</h2>
+            <section class="pb-card" id="pbAddBox">
+                <h2>➕ Agregar más productos</h2>
+                <p class="pb-help" style="margin:0 0 0.5rem">Si el cliente pidió algo más o quieres sumar un producto, búscalo aquí. Queda al final de la lista, en «Agregados».</p>
                 <div class="pb-sw">
                     <input class="pb-in" id="pbAddCode" placeholder="Código, nombre o carpeta" autocomplete="off" autocapitalize="characters" aria-label="Buscar producto por código, nombre o carpeta">
                     <button type="button" class="btn btn-secondary" id="pbAddBtn">Agregar</button>
@@ -176,7 +194,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         <div class="pb-pv-pages" id="pbPages"></div>
     </div>
 
-    <script>window.CS_CSRF = '<?= csrfToken() ?>';</script>
+    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;</script>
     <script src="/assets/vendor/jspdf-4.2.1.umd.min.js" defer></script>
     <script src="/assets/js/pdf_shared.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/warehouse_order.js?v=<?= $wbJs ?>" defer></script>
