@@ -1,7 +1,7 @@
 // Prueba del Extractor con una cotización real (texto del PDF 106776, datos del cliente cambiados).
 // Uso: node tests/extractor_test.mjs
 import { readFileSync } from 'node:fs';
-import { looksLikeCode, parseTable, parseOrder, parsePastedList } from '../assets/js/extractor_core.js';
+import { looksLikeCode, parseTable, parseOrder, parsePastedList, buildLines } from '../assets/js/extractor_core.js';
 
 let fail = 0;
 const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALLA') + ' ' + msg); if (!cond) fail++; };
@@ -48,4 +48,29 @@ ok(pb['674B-1'].qty === 5 && pb['674B-1'].price === null, '«5x 674B-1» sin pre
 ok(pb['S-640+S-647'].qty === 10 && pb['S-640+S-647'].price === 22000, 'separado por comas');
 ok(pb['M8324-4'].qty === 1, 'sin cantidad = 1');
 console.log(r.items.length + ' artículos, ' + r.order.unitsFound + ' unidades. Avisos: ' + (r.warnings.join(' | ') || 'ninguno'));
+// (el resultado final se evalúa al terminar el archivo)
+
+// Cantidad pegada a la descripción («HOMBR1 UNIDAD …»): 866B-5 y 866B-4 deben salir
+const G = (t) => ({ page: 1, text: t, cells: [t], bold: [false] });
+const gl = parseTable([
+    G('CODIGO PRODUCTO CANT UNIDAD DESC PRECIO TOTAL'),
+    G('302B-1 POEDAGAR CRONOGRAFO HOMBRE 1 UNIDAD 0.00 50,000.00 50,000'),
+    G('866B-5 POEDAGAR CRONOGRAFO CUADRADO METAL HOMBR1 UNIDAD 0.00 55,000.00 55,000'),
+    G('866B-4 POEDAGAR CRONOGRAFO CUADRADO METAL HOMBR1 UNIDAD 0.00 55,000.00 55,000'),
+    G('TOTAL : $160,000.00'),
+]);
+const gb = Object.fromEntries(gl.items.map((it) => [it.code, it]));
+ok(gb['866B-5'] && gb['866B-5'].qty === 1 && gb['866B-4'] && gb['866B-4'].price === 55000, '866B-5 y 866B-4 con cantidad pegada se leen');
+ok(gl.order.totalOk === true && gl.warnings.length === 0, 'cuadra sin avisos (' + (gl.warnings.join(' | ') || 'ninguno') + ')');
+
+// 2026-12-09: PDF con guion «‑» (no separable) / «＋» / guion suave en «S-640+S-647»: antes salía «cantidad sin código»
+for (const raw of ['3x S\u2011640+S\u2011647 DIGITAL 7L', '3x S-640\uFF0BS-647 DIGITAL 7L', '3x S-640+S-\u00AD647 DIGITAL 7L']) {
+    const pl = (str, x, y) => ({ str, x, y, w: str.length * 5, h: 10 });
+    const ls = [...buildLines(3, [pl('1 artículos', 0, 300)]), ...buildLines(3, [pl(raw, 0, 200), pl('$132,000.00', 400, 200)]),
+        ...buildLines(3, [pl('Total: $132,000.00', 0, 100)])];
+    const o = parseOrder(ls);
+    ok(o.items.length === 1 && o.items[0].code === 'S-640+S-647' && o.items[0].qty === 3 && o.warnings.length === 0,
+        'carácter raro en ' + JSON.stringify(raw) + ' → S-640+S-647 × 3 (' + (o.warnings.join(' | ') || o.items.map((i) => i.code).join(',')) + ')');
+}
+ok(parsePastedList('S\u2013640+S\u2013647 2').items[0]?.code === 'S-640+S-647', 'listado pegado con guion «–» → S-640+S-647');
 process.exit(fail ? 1 : 0);
