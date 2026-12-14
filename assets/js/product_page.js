@@ -247,7 +247,6 @@ function openVideoModal(idx) {
 }
 
 function openVideoModalDirect(fileId, fileName) {
-    console.log('--- OPEN VIDEO MODAL ---', { fileId, fileName });
     if (!fileId) {
         console.error('Error: openVideoModalDirect llamado sin fileId');
         return;
@@ -311,8 +310,6 @@ function downloadModalVideo(e) {
         fid = sessionStorage.getItem('last_video_id');
         fname = sessionStorage.getItem('last_video_name');
     }
-
-    console.log('--- ATTEMPT DOWNLOAD ---', { fid, fname, global: window.KINO_VIDEO_STATE.id, attr: dlBtn.getAttribute('data-file-id') });
 
     if (fid && fid !== 'undefined' && fid !== 'null' && fid !== '') {
         downloadFile(fid, fname, e);
