@@ -43,5 +43,17 @@ $cond = skuMatchIndex(['S-640']);
 check('condenado S-640 no toca S-640+S-647-1.jpg', isCondemnedFile('S-640+S-647-1.jpg', $cond), false);
 check('condenado S-640 sí toca S-640-A.jpg', isCondemnedFile('S-640-A.jpg', $cond), true);
 
+// Código completo dentro de un nombre descriptivo (2026-12-09): por nombre completo, sin inventar
+$idx = skuMatchIndex(['RELOJ', 'M:8445', 'M:8445-1', 'M:8445-3', 'M:8445-30', '1523L-25']);
+check('«Reloj bicolor M8445-3 en soporte negro-1.png» → M:8445-3', matchFileToProduct('Reloj bicolor M8445-3 en soporte negro-1.png', $idx), ['M:8445-3', 1]);
+check('«Reloj CURREN M_8445-1 sobre soporte negro-2.png» → M:8445-1', matchFileToProduct('Reloj CURREN M_8445-1 sobre soporte negro-2.png', $idx), ['M:8445-1', 1]);
+check('«reloj completo.png» no es de RELOJ (sin números)', matchFileToProduct('reloj completo.png', $idx), null);
+check('«RELOJ.png» exacto sigue siendo de RELOJ', matchFileToProduct('RELOJ.png', $idx), ['RELOJ', 3]);
+check('M8445-3.jpg exacto', matchFileToProduct('M8445-3.jpg', $idx), ['M:8445-3', 3]);
+check('M8445-3-A.jpg suffix', matchFileToProduct('M8445-3-A.jpg', $idx), ['M:8445-3', 2]);
+check('foto M8445-35 no se pega al padre ni a -30', matchFileToProduct('foto M8445-35 lado.jpg', $idx), null);
+check('dos códigos distintos: sin enlace', matchFileToProduct('combo M8445-1 y M8445-3.jpg', $idx), null);
+check('Reloj JOEFOX … 1523L-25.png → 1523L-25', matchFileToProduct('Reloj JOEFOX negro con referencia 1523L-25.png', $idx), ['1523L-25', 1]);
+
 echo $fails ? "\n$fails fallas\n" : "\nTodo bien\n";
 exit($fails ? 1 : 0);
