@@ -16,6 +16,16 @@ const QTY_CODE = /^(\d{1,5})\s*[x×]\s*(\S+)(.*)$/i;
 // «+» une dos códigos en uno solo (estuche pareja «S-640+S-647»), como en la regla foto ↔ código (helpers isSkuBoundary)
 const CODE = /^[A-Za-z0-9][A-Za-z0-9:.\-\/]*(?:\+[A-Za-z0-9][A-Za-z0-9:.\-\/]*)*$/;
 
+/**
+ * Limpia caracteres «raros» que algunos PDF traen y que se ven iguales: guiones tipográficos (‐ ‑ – — −) → «-»,
+ * «＋»/«﹢» → «+», y quita invisibles (guion suave, espacio de ancho cero). Sin esto «S‑640+S‑647» no se leía como código.
+ */
+export function normText(s) {
+    return String(s ?? '').normalize('NFKC')
+        .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
+        .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '');
+}
+
 /** ¿Parece código? Debe tener un dígito y (si no trae cantidad delante) una letra o guion: 810-C1, 312-1, A10. */
 export function looksLikeCode(tok, strict) {
     if (!tok || !CODE.test(tok) || !/\d/.test(tok)) return false;
@@ -82,7 +92,7 @@ export function money(v) {
 export function parsePastedList(text) {
     const items = [], bad = [];
     String(text || '').split(/\r?\n/).forEach((raw) => {
-        const line = raw.trim();
+        const line = normText(raw).trim();
         if (!line) return;
         let toks = line.split(/\t|;|\s+|,(?=\s)|,$/).map((t) => t.trim().replace(/,$/, '')).filter(Boolean)
             .filter((t) => !/^(unidad|unidades|und|uds?|cant\.?|x)$/i.test(t));
@@ -245,6 +255,16 @@ export function parseOrder(lines) {
 const isTableHead = (t) => /^CODIGO\b/i.test(t) && /\bCANT\b/i.test(t) && /\bPRECIO\b/i.test(t) && /\bTOTAL\b/i.test(t);
 // código · producto · cantidad · unidad · desc · precio · total («302B-1 POEDAGAR … 1 UNIDAD 0.00 50,000.00 50,000»)
 const TABLE_ROW = /^(\S+)\s+(.*\S)\s+(\d{1,5})\s+([A-Za-zÁÉÍÓÚÑáéíóúñ.]{1,12})\s+(-?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)$/;
+// Igual, pero con la cantidad PEGADA al final de la descripción («…HOMBR1 UNIDAD 0.00 55,000.00 55,000», sin espacio antes del 1)
+const TABLE_ROW_GLUED = /^(\S+)\s+(.*[^\d\s])(\d{1,5})\s+([A-Za-zÁÉÍÓÚÑáéíóúñ.]{1,12})\s+(-?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)\s+(\$?\s?\d[\d.,]*)$/;
+/** Fila con cantidad pegada: solo se acepta si cantidad × precio cuadra con el TOTAL de la línea (no inventa datos). */
+function glueRow(t) {
+    const m = t.match(TABLE_ROW_GLUED);
+    if (!m || !looksLikeCode(m[1], false)) return null;
+    const price = readPrice(m[6]), lineTotal = readPrice(m[7]);
+    if (price == null || lineTotal == null || Math.abs(+m[3] * price - lineTotal) > 0.5) return null;
+    return m;
+}
 const isTableEnd = (t) => /^(NOTA\b|TOTAL\s*:|RECIBIDO\b|SUBTOTAL\b)/i.test(t);
 
 /**
@@ -267,7 +287,7 @@ export function parseTable(lines) {
             else map[i].tag = afterTable ? 'Pie' : 'Encabezado';
             return;
         }
-        const m = t.match(TABLE_ROW);
+        const m = t.match(TABLE_ROW) || glueRow(t);
         if (m && looksLikeCode(m[1], false)) {
             const qty = +m[3], disc = readPrice(m[5]) || 0, price = readPrice(m[6]), lineTotal = readPrice(m[7]);
             const it = { code: m[1], qty, priceText: m[6].replace(/\s+/g, ''), price, lineTotal, lineTotalText: m[7].replace(/\s+/g, ''), desc: m[2], n: items.length + 1 };
@@ -391,7 +411,7 @@ export function buildLines(page, items) {
             end = i.x + i.w;
         }
         cells.push(cur); bold.push(curBold);
-        const clean = cells.map((c) => c.replace(/\s+/g, ' ').trim());
+        const clean = cells.map((c) => normText(c).replace(/\s+/g, ' ').trim());
         return { page, text: clean.join(' '), cells: clean, bold };
     });
 }

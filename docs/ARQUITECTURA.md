@@ -319,6 +319,7 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
 - Tipo de documento: `kinoPedido.docType` = `remision` (formato tabla) o `pedido` (recibo). `/lista-pedido` cambia título,
   colores (`TYPES` en `order_list.js`), nombre del archivo y casillas guardadas (`kinoOlFields` / `kinoOlFieldsRemision`);
   selector «Tipo» para corregirlo. `tableOrderData()` también lee NIT, dirección, ciudad, teléfono y vendedor (`headValue()`).
+- `/lista-pedido`: las líneas se ordenan por código (natural) por defecto (`applySort()`, casilla `#olSort`, `localStorage kinoOlSort`); «Precio c/u» y «Total» por defecto en ambos tipos. Descuento en % o valor fijo (casilla «Aplicar descuento»): subtotal, descuento y total con descuento en pantalla y PDF.
 - `/lista-pedido` muestra «Lista Bodega» (recibo) o «Remisión». Botón «👁 Previo» (`#olMake`): arma el PDF con jsPDF y lo pinta
   con pdf.js (`assets/vendor/pdfjs`) en un panel (`#olPv`) con Descargar / Enviar / Cerrar. La Remisión agrega al final el
   recuadro «TOTAL REMISIÓN» con `order.totalText`. Cada celda de foto lleva `doc.link` a `drive.google.com/file/d/{id}/view`.
@@ -350,3 +351,4 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
 ## Hoja master: SYS, KYTE y script de preparación (portado de main #211/#212)
 - `PriceImport::discrepancias()`: al subir KYTE compara stock y precio con `products.sys_stock` / `sys_price × priceMultiplier()` y agrega `disc_stock` / `disc_precio` al reporte (solo informa; SYS manda). Admin → Inventario siempre envía PRICE/STOCK a la Hoja master (reintento persistente de 047 si Google falla).
 - `php scripts/preparar_hoja.php --subidas --hoja-en-vivo --db`: SOLO LEE (hoja en vivo, última carga SYS de `inventory_imports`, KYTE de `storage/precios/ultimo.json`, `drive_index`) y escribe 4 `.xlsx` en `storage/preparar_hoja/AAAA-MM-DD/`. Nunca escribe en la hoja, la BD ni Drive. Uso completo en la cabecera del script.
+- **Pedido de bodega (checklist, port de main)**: `assets/js/warehouse_order.js` guarda sin señal (`kinoBodegaPend:{id}`/`kinoBodegaSnap:{id}`, md5 de `lines_json`) y `sw-bodega.js` (scope `/pedido-bodega`, caché `kino-bodega-v1`) abre sin internet. Ubicación: `GET/POST /pedidos-alistar/api/ubicacion` (`getloc`/`setloc` en `warehouse_orders.php`; POST solo rol con `alistar`), `products.location` (migración 054) ↔ columna UBICACION de la Hoja master (`MasterSheet::syncLocations`, `SheetWriter::writeColumns` escribe primero en la hoja). Sin bloqueo de pedido ni clave de bodega.
