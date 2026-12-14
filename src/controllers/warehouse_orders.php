@@ -18,7 +18,7 @@ const WO_LOCK_TTL = 900; // segundos sin latido para que un bloqueo venza (15 mi
 // Identificador del celular (lo genera el navegador): solo hexadecimal, 40 como máximo
 $woDevice = substr(preg_replace('/[^a-f0-9]/', '', strtolower((string) ($_GET['device'] ?? ''))), 0, 40);
 
-if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'lock', 'unlock'], true)) {
+if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'lock', 'unlock', 'setloc'], true)) {
     $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_GET['csrf'] ?? ''); // «Soltar» al cerrar la página usa sendBeacon (sin cabeceras)
     if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrf)) {
         jsonResponse(['error' => 'Token inválido. Recarga la página.'], 403);
@@ -54,6 +54,17 @@ $cols = 'id, number, client, order_date, items_count, checked_count, status, che
          UNIX_TIMESTAMP(created_at) AS created_ts, UNIX_TIMESTAMP(updated_at) AS updated_ts, UNIX_TIMESTAMP(finished_at) AS finished_ts, UNIX_TIMESTAMP(invoiced_at) AS invoiced_ts, locked_by, locked_device, UNIX_TIMESTAMP(locked_at) AS locked_ts,
          (locked_at IS NOT NULL AND locked_device <> \'\' AND locked_at > NOW() - INTERVAL ' . WO_LOCK_TTL . ' SECOND) AS lock_active';
 
+if ($woAction === 'getloc') { // GET ?codes=A,B → {codes: {A: 'Estante 3', B: ''}} (ubicación en bodega, máx. 100 códigos)
+    $codes = array_slice(array_values(array_unique(array_filter(array_map('trim', explode(',', (string) ($_GET['codes'] ?? '')))))), 0, 100);
+    $out = [];
+    if ($codes) {
+        $st = $db->prepare('SELECT sku, location FROM products WHERE sku IN (' . implode(',', array_fill(0, count($codes), '?')) . ')');
+        $st->execute($codes);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[$r['sku']] = (string) $r['location'];
+    }
+    jsonResponse(['codes' => $out]);
+}
+
 if ($woAction === 'list') {
     $rows = $db->query("SELECT $cols FROM warehouse_orders
         ORDER BY status = 'listo', CASE WHEN status = 'listo' THEN finished_at END DESC, created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
@@ -79,6 +90,29 @@ if (!is_array($input)) {
     jsonResponse(['error' => 'Datos inválidos.'], 400);
 }
 $cut = fn($v, int $n) => mb_substr(trim((string) ($v ?? '')), 0, $n);
+
+if ($woAction === 'setloc') { // POST {code, ubicacion}: escribe en la Hoja master y luego en el visor (si la hoja falla, no se guarda nada)
+    $code = trim((string) ($input['code'] ?? ''));
+    $loc = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($input['ubicacion'] ?? '')));
+    if ($code === '' || mb_strlen($loc) > 100) {
+        jsonResponse(['error' => 'Código o ubicación inválidos (máximo 100 caracteres).'], 400);
+    }
+    $st = $db->prepare('SELECT in_sheet, location FROM products WHERE sku = ? LIMIT 1');
+    $st->execute([$code]);
+    $p = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$p) jsonResponse(['error' => 'Ese código no existe en el visor.'], 404);
+    if ((int) $p['in_sheet'] !== 1) jsonResponse(['error' => 'Ese producto no está en la Hoja master (es «Solo Drive»): no se puede guardar su ubicación.'], 409);
+    if ((string) $p['location'] !== $loc) {
+        require_once __DIR__ . '/../services/SheetWriter.php';
+        try {
+            SheetWriter::writeColumns($db, ['UBICACION' => [$code => $loc]]);
+        } catch (\Throwable $e) {
+            jsonResponse(['error' => 'No se pudo escribir en la Hoja master: ' . $e->getMessage()], 502);
+        }
+        $db->prepare('UPDATE products SET location = ? WHERE sku = ?')->execute([$loc, $code]);
+    }
+    jsonResponse(['ok' => true, 'ubicacion' => $loc]);
+}
 if ($woDevice === '' && isset($input['device'])) {
     $woDevice = substr(preg_replace('/[^a-f0-9]/', '', strtolower((string) $input['device'])), 0, 40);
 }
