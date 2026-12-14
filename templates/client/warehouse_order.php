@@ -29,6 +29,12 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         .pb-prog label { cursor:pointer; font-size:0.85rem; color:var(--color-text-muted,#c8c8d0); }
         .pb-item { display:grid; grid-template-columns:72px 1fr; gap:0.4rem 0.8rem; padding:0.8rem; margin-bottom:0.7rem; border-radius:12px;
             border:1px solid rgb(var(--rgb-fg,255 255 255) / 0.1); background:var(--color-surface, var(--color-surface,#1c1c1e)); }
+        .pb-head { display:flex; gap:0.6rem; justify-content:space-between; align-items:flex-start; min-width:0; }
+        .pb-lbox { display:flex; flex-direction:column; align-items:center; gap:0.25rem; flex:0 0 auto; max-width:46%; }
+        .pb-lval { min-width:64px; max-width:100%; padding:0.35rem 0.8rem; border:2px solid var(--color-primary,#c4a46b); border-radius:8px; font-size:1.5rem; font-weight:800; text-align:center; line-height:1.2; word-break:break-word; }
+        .pb-lval.empty { font-size:0.72rem; font-weight:600; color:var(--color-text-muted,#a0a0b0); border-style:dashed; border-width:1px; }
+        .pb-locin { width:9rem; max-width:100%; height:38px; border-radius:8px; border:1px solid #444; background:var(--color-bg,#161618); color:var(--color-text); padding:0 0.6rem; font-size:1rem; }
+        .pb-ledit { background:none; border:0; color:var(--color-primary,#c4a46b); font-size:0.78rem; text-decoration:underline; cursor:pointer; padding:0.2rem; }
         .pb-item.done { border-color:#3fb950aa; background:#3fb95010; }
         .pb-item.gone { opacity:.6; }
         .pb-ph { width:72px; height:72px; border-radius:8px; background:#fff; display:flex; align-items:center; justify-content:center; overflow:hidden; }
