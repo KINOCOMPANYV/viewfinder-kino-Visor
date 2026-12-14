@@ -102,7 +102,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             if (!in_array(strtolower(pathinfo($up['name'], PATHINFO_EXTENSION)), ['xlsx', 'csv', 'txt'], true)) throw new RuntimeException('Usa un archivo .xlsx o .csv exportado de SYS.');
             set_time_limit(180);
             $parsed = InventoryImport::parseItems(InventoryImport::readFile($up['tmp_name'], $up['name']));
-            $id = $sync->import($parsed, $up['name'], hash_file('sha256', $up['tmp_name']), !empty($_POST['neg_cero']), !empty($_POST['hoja']),
+            $id = $sync->import($parsed, $up['name'], hash_file('sha256', $up['tmp_name']), !empty($_POST['neg_cero']), true, // decisión del dueño 2026-12-07: SYS siempre escribe la Hoja master
                 sessionUser() ?: ['username' => ADMIN_USER]);
         } else {
             throw new RuntimeException('La acción solicitada no está disponible.');

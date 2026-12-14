@@ -40,6 +40,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
         $sheet = PriceImport::sheetRows(getDB());
         if (!$sheet['rows']) throw new RuntimeException('No hay filas de la Hoja master para comparar.');
         $result = PriceImport::compare($parsed['items'], $sheet['rows']);
+        if ($parsed['source'] === 'KYTE') { // KYTE vs SYS: solo informa discrepancias, espera corrección (decisión del dueño 2026-12-07)
+            $d = PriceImport::discrepancias(getDB(), $parsed['items']);
+            $result['report'] = array_merge($result['report'], $d);
+            $order = array_flip(array_keys(PriceImport::TYPES));
+            usort($result['report'], fn($a, $b) => [$order[$a['tipo']], $a['codigo_hoja'] ?: $a['codigo_archivo']] <=> [$order[$b['tipo']], $b['codigo_hoja'] ?: $b['codigo_archivo']]);
+            $result['summary']['discrepancias'] = count($d);
+        }
         $result['meta'] = ['archivo' => $up['name'], 'origen' => $parsed['source'], 'fecha' => date('Y-m-d H:i'), 'fuente_hoja' => $sheet['source'], 'columna' => 'PRICE_SUGGESTED'];
         // Decisión del dueño 2026-11-24: KYTE ya NO pone precio. Solo se compara (reporte); el precio público sale de SYS × multiplicador.
         if (!is_dir($dir)) @mkdir($dir, 0775, true);
@@ -72,6 +79,7 @@ if (!isset($counts[$tab])) $tab = array_key_first($counts) ?? '';
 $shown = array_slice(array_values(array_filter($result['report'] ?? [], fn($r) => $r['tipo'] === $tab)), 0, 300);
 $s = $result['summary'] ?? [];
 $n = fn($v) => $v === null || $v === '' ? '—' : number_format((float) $v, 0, ',', '.');
+$pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $v, 0, ',', '.'); // precios: $150.000
 $src = $result['meta']['origen'] ?? 'archivo';
 ?>
 <!DOCTYPE html>
@@ -145,8 +153,8 @@ $src = $result['meta']['origen'] ?? 'archivo';
                                     <td data-h="Código <?= e($src) ?>"><?= e($r['codigo_archivo']) ?></td>
                                     <td data-h="Código Hoja master"><?= e($r['codigo_hoja']) ?></td>
                                     <td data-h="Nombre"><?= e($r['nombre']) ?></td>
-                                    <td data-h="Precio Hoja master"><?= $n($r['precio_hoja']) ?></td>
-                                    <td data-h="Precio <?= e($src) ?>"><?= $n($r['precio_archivo']) ?></td>
+                                    <td data-h="Precio Hoja master"><?= $pn($r['precio_hoja']) ?></td>
+                                    <td data-h="Precio <?= e($src) ?>"><?= $pn($r['precio_archivo']) ?></td>
                                     <td data-h="Nota"><?= e($r['nota']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
