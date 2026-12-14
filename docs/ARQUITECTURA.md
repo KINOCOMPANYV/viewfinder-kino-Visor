@@ -82,7 +82,7 @@ Resumen pensado para orientarse rápido (humanos y agentes) sin leer todo el có
 - `drive_cache`: hoy solo guarda la visibilidad por archivo (`visible_publico`) y subcarpetas para la búsqueda.
 - `google_tokens`: OAuth (último registro = activo; `getValidToken()` renueva solo). Se escribe en `/admin/google/callback`
   (`admin_google_callback.php`); errores → flash en `/admin/media`.
-- Otras: `migrations`, `task_queue`, `media_assets` y `downloads_log` (heredadas, poco usadas).
+- Otras: `migrations` y `downloads_log` (heredadas, poco usadas). `task_queue` y `media_assets` se borraron (migración 055).
 
 ## Índice local de Drive (clave del rendimiento)
 - `DriveIndex::sync()` recorre la carpeta raíz por niveles (40 carpetas por consulta, `listChildrenOfMany`),
