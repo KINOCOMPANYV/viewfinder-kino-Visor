@@ -66,6 +66,12 @@ class SheetWriter
                 if ($sku === '' || !array_key_exists($sku, $values) || $values[$sku] === null) continue;
                 $new = $values[$sku];
                 $old = $vals[$i][$col] ?? '';
+                if (!is_numeric($new)) { // texto (p. ej. UBICACION): se escribe tal cual
+                    if ((string) $old === (string) $new) continue;
+                    $data[] = ['range' => $tab . '!' . self::colLetter($col) . ($i + 1), 'values' => [[(string) $new]]];
+                    $count[$header]++;
+                    continue;
+                }
                 if ($old !== '' && is_numeric(str_replace(',', '', (string) $old)) && abs((float) str_replace(',', '', (string) $old) - (float) $new) < 0.005) continue;
                 $data[] = ['range' => $tab . '!' . self::colLetter($col) . ($i + 1), 'values' => [[$new + 0]]];
                 $count[$header]++;

@@ -283,6 +283,52 @@
         for (let n = 0; anchored(l) && n < 50; n++) l = lines.find((x) => x.id === l.after);
         return !l.orig ? 'Agregados' : brandOf(l) || 'Sin marca';
     };
+    // Ubicación en bodega (columna UBICACION de la Hoja master): se lee del visor y se edita aquí.
+    const LOC = {}; // código → texto ('' = vacía) · undefined = aún sin pedir · null = pidiéndola · false = no se pudo (sin señal)
+    function locHtml(l) {
+        const v = LOC[l.code];
+        const can = SID && !ro && typeof v === 'string';
+        return '<div class="pb-ctl pb-loc"><label>📍 Ubicación: <input type="text" class="pb-in pb-locin" maxlength="100" value="' + esc(typeof v === 'string' ? v : '') + '" placeholder="' +
+            (v === false ? 'Sin señal' : typeof v === 'string' ? 'Ubicación vacía' : 'Cargando…') + '" data-act="loc" data-id="' + l.id + '"' + (can ? '' : ' disabled') + '></label>' +
+            '<span class="pb-help pb-locmsg" aria-live="polite"></span></div>';
+    }
+    async function ensureLoc() {
+        if (!SID || offline) return;
+        const need = [...new Set(lines.map((l) => l.code).filter((c) => c && LOC[c] === undefined))];
+        if (!need.length) return;
+        need.forEach((c) => { LOC[c] = null; });
+        try {
+            for (let i = 0; i < need.length; i += 100) {
+                const part = need.slice(i, i + 100);
+                const r = await fetch('/pedidos-alistar/api/ubicacion?codes=' + encodeURIComponent(part.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const j = await r.json();
+                if (!r.ok) throw new Error(j.error || 'error');
+                part.forEach((c) => { LOC[c] = typeof (j.codes || {})[c] === 'string' ? j.codes[c] : ''; });
+            }
+        } catch (e) { need.forEach((c) => { if (LOC[c] === null) LOC[c] = false; }); }
+        const act = document.activeElement;
+        if (!(act && act.classList && act.classList.contains('pb-locin'))) drawList();
+    }
+    async function saveLoc(l, input) {
+        const msgEl = input.closest('.pb-loc').querySelector('.pb-locmsg'), val = input.value.trim();
+        if (val === LOC[l.code]) return;
+        msgEl.textContent = 'Guardando…'; input.disabled = true;
+        try {
+            const r = await fetch('/pedidos-alistar/api/ubicacion', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
+                body: JSON.stringify({ code: l.code, ubicacion: val }),
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+            LOC[l.code] = j.ubicacion;
+            lines.filter((x) => x.code === l.code).forEach((x) => {
+                const e = $('pbList').querySelector('.pb-item[data-id="' + x.id + '"] .pb-locin'); if (e && e !== input) e.value = j.ubicacion;
+            });
+            input.value = j.ubicacion; msgEl.textContent = '✅ Guardada en la Hoja master';
+        } catch (e) { input.value = LOC[l.code] || ''; msgEl.textContent = '⚠️ No se guardó: ' + (e && e.message ? e.message : e); }
+        input.disabled = false;
+    }
     function itemHtml(l) {
         const st = status(l), s = sub(l);
         const ph = l.photo === undefined ? '<div class="pb-ph none">Buscando…</div>' : l.photo
@@ -303,6 +349,7 @@
             '<div class="pb-ctl"><textarea class="pb-note" rows="1" maxlength="1000" placeholder="Nota (opcional)" data-act="note" data-id="' + l.id + '">' + esc(l.note) + '</textarea>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="addbelow" data-id="' + l.id + '">➕ Agregar producto</button></div>' +
+            locHtml(l) +
             '<div class="pb-sw" id="ab' + l.id + '" hidden></div>' +
             '<div class="pb-sw" id="sw' + l.id + '" hidden></div></div>';
     }
@@ -317,7 +364,7 @@
         }).join('') || '<div class="pb-card">✅ Todo chequeado.</div>';
         $('pbList').querySelectorAll('.pb-sw').forEach((e) => { e.hidden = true; });
         $('pbList').querySelectorAll('.pb-note').forEach((ta) => { if (ta.value.includes('\n') || ta.value.length > 40) grow(ta); });
-        drawTotal(); drawFin();
+        drawTotal(); drawFin(); ensureLoc();
     }
     function drawTotal() {
         const t = totals(), d = t.fin - t.orig;
@@ -407,6 +454,7 @@
         const b = e.target.closest('[data-act]'); if (!b) return;
         const l = byId(b.dataset.id); if (!l) return;
         const act = b.dataset.act;
+        if (act === 'loc') { saveLoc(l, b); return; }
         if (act === 'chk') l.checked = b.checked;
         else if (act === 'qty') l.qty = Math.max(0, Math.floor(Number(b.value) || 0));
         else if (act === 'note') { l.note = b.value.trim(); save(); return; }
