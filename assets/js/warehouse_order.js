@@ -285,11 +285,13 @@
     };
     // Ubicación en bodega (columna UBICACION de la Hoja master): se lee del visor y se edita aquí.
     const LOC = {}; // código → texto ('' = vacía) · undefined = aún sin pedir · null = pidiéndola · false = no se pudo (sin señal)
-    function locHtml(l) {
-        const v = LOC[l.code];
-        const can = SID && !ro && typeof v === 'string';
-        return '<div class="pb-ctl pb-loc"><label>📍 Ubicación: <input type="text" class="pb-in pb-locin" maxlength="100" value="' + esc(typeof v === 'string' ? v : '') + '" placeholder="' +
-            (v === false ? 'Sin señal' : typeof v === 'string' ? 'Ubicación vacía' : 'Cargando…') + '" data-act="loc" data-id="' + l.id + '"' + (can ? '' : ' disabled') + '></label>' +
+    function locHtml(l) { // recuadro arriba a la derecha: valor grande + «Ubicación – Editar» (el campo aparece al tocar Editar)
+        const v = LOC[l.code], ok = typeof v === 'string', can = SID && !ro && ok;
+        const shown = ok ? (v || '') : '';
+        return '<div class="pb-lbox"><div class="pb-lval' + (shown ? '' : ' empty') + '" data-id="' + l.id + '">' +
+            (shown ? esc(shown) : (v === false ? 'Sin señal' : ok ? 'Ubicación vacía' : '…')) + '</div>' +
+            '<input type="text" class="pb-locin" maxlength="100" value="' + esc(shown) + '" placeholder="Ubicación vacía" aria-label="Ubicación" data-act="loc" data-id="' + l.id + '" hidden>' +
+            (can ? '<button type="button" class="pb-ledit" data-act="locedit" data-id="' + l.id + '">Ubicación – Editar</button>' : '') +
             '<span class="pb-help pb-locmsg" aria-live="polite"></span></div>';
     }
     async function ensureLoc() {
@@ -309,8 +311,16 @@
         const act = document.activeElement;
         if (!(act && act.classList && act.classList.contains('pb-locin'))) drawList();
     }
+    function drawLocs() { // refresca el recuadro de todas las líneas con el mismo código, sin redibujar la lista
+        $('pbList').querySelectorAll('.pb-item').forEach((it) => {
+            const l = byId(it.dataset.id); if (!l) return;
+            const old = it.querySelector('.pb-lbox'), inp = old && old.querySelector('.pb-locin');
+            if (old && !(inp && !inp.hidden)) old.outerHTML = locHtml(l);
+            else if (old && LOC[l.code] !== undefined) { const t = document.createElement('div'); t.innerHTML = locHtml(l); old.replaceWith(t.firstChild); }
+        });
+    }
     async function saveLoc(l, input) {
-        const msgEl = input.closest('.pb-loc').querySelector('.pb-locmsg'), val = input.value.trim();
+        let msgEl = input.closest('.pb-lbox').querySelector('.pb-locmsg'), val = input.value.trim();
         if (val === LOC[l.code]) return;
         msgEl.textContent = 'Guardando…'; input.disabled = true;
         try {
@@ -322,12 +332,9 @@
             const j = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(j.error || 'error ' + r.status);
             LOC[l.code] = j.ubicacion;
-            lines.filter((x) => x.code === l.code).forEach((x) => {
-                const e = $('pbList').querySelector('.pb-item[data-id="' + x.id + '"] .pb-locin'); if (e && e !== input) e.value = j.ubicacion;
-            });
-            input.value = j.ubicacion; msgEl.textContent = '✅ Guardada en la Hoja master';
+            drawLocs(); msgEl = null;
         } catch (e) { input.value = LOC[l.code] || ''; msgEl.textContent = '⚠️ No se guardó: ' + (e && e.message ? e.message : e); }
-        input.disabled = false;
+        if (input.isConnected) input.disabled = false;
     }
     function itemHtml(l) {
         const st = status(l), s = sub(l);
@@ -336,9 +343,9 @@
             : '<div class="pb-ph none">Foto no disponible</div>';
         const was = l.base && l.code !== l.base.code ? '<div class="pb-help">Antes: ' + esc(l.base.code) + ' <button type="button" class="btn btn-sm btn-secondary" data-act="undo" data-id="' + l.id + '">Deshacer cambio</button></div>' : '';
         return '<div class="pb-item' + (l.checked ? ' done' : '') + (l.qty === 0 ? ' gone' : '') + '" data-id="' + l.id + '">' + ph +
-            '<div><div class="pb-code">' + esc(l.code) + '<span class="pb-tag ' + st.c + '">' + st.t + '</span></div>' +
+            '<div class="pb-head"><div><div class="pb-code">' + esc(l.code) + '<span class="pb-tag ' + st.c + '">' + st.t + '</span></div>' +
             '<div class="pb-name">' + esc(l.name || 'Sin nombre') + '</div>' +
-            '<div class="pb-help">Pedido: ' + (l.orig ? l.origQty : 0) + (l.orig ? '' : ' (no estaba)') + '</div>' + was + '</div>' +
+            '<div class="pb-help">Pedido: ' + (l.orig ? l.origQty : 0) + (l.orig ? '' : ' (no estaba)') + '</div>' + was + '</div>' + locHtml(l) + '</div>' +
             '<div class="pb-ctl">' +
             '<label class="pb-chk"><input type="checkbox" data-act="chk" data-id="' + l.id + '"' + (l.checked ? ' checked' : '') + '> Alistado</label>' +
             '<span class="pb-qty"><button type="button" data-act="minus" data-id="' + l.id + '" aria-label="Menos">−</button>' +
@@ -349,7 +356,6 @@
             '<div class="pb-ctl"><textarea class="pb-note" rows="1" maxlength="1000" placeholder="Nota (opcional)" data-act="note" data-id="' + l.id + '">' + esc(l.note) + '</textarea>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="addbelow" data-id="' + l.id + '">➕ Agregar producto</button></div>' +
-            locHtml(l) +
             '<div class="pb-sw" id="ab' + l.id + '" hidden></div>' +
             '<div class="pb-sw" id="sw' + l.id + '" hidden></div></div>';
     }
@@ -428,6 +434,7 @@
         const b = e.target.closest('[data-act]'); if (!b) return;
         const l = byId(b.dataset.id); if (!l) return;
         const act = b.dataset.act;
+        if (act === 'locedit') { const bx = b.closest('.pb-lbox'), inp = bx.querySelector('.pb-locin'); bx.querySelector('.pb-lval').hidden = true; b.hidden = true; inp.hidden = false; inp.focus(); inp.select(); return; }
         if (act === 'plus') { l.qty++; refresh(); }
         else if (act === 'minus') { l.qty = Math.max(0, l.qty - 1); refresh(); }
         else if (act === 'undo') { Object.assign(l, { code: l.base.code, name: l.base.name, price: l.base.price, photo: l.base.photo }); refresh(); }
@@ -450,6 +457,11 @@
     // La nota crece con el texto (varias líneas, hasta 1000 caracteres).
     $('pbList').addEventListener('input', (e) => { if (e.target.classList.contains('pb-note')) grow(e.target); });
     $('pbList').addEventListener('focusin', (e) => { if (e.target.classList.contains('pb-note')) grow(e.target); });
+    $('pbList').addEventListener('focusout', (e) => { // sin cambios: el campo vuelve a ser el recuadro
+        const i = e.target; if (!i.classList || !i.classList.contains('pb-locin')) return;
+        const l = byId(i.dataset.id); if (!l || i.value.trim() !== (LOC[l.code] || '')) return;
+        const bx = i.closest('.pb-lbox'); i.hidden = true; bx.querySelector('.pb-lval').hidden = false; const eb = bx.querySelector('.pb-ledit'); if (eb) eb.hidden = false;
+    });
     $('pbList').addEventListener('change', (e) => {
         const b = e.target.closest('[data-act]'); if (!b) return;
         const l = byId(b.dataset.id); if (!l) return;
