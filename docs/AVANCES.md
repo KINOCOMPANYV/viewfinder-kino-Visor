@@ -206,6 +206,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
 ## Historial (1 línea por PR)
+- 2026-12-14 (v2): portados de main al Extractor y la Cotización: #207 (cantidad pegada a la descripción), #208 (encabezado sencillo en páginas 2+), #215 (normaliza guiones y «+»), #220 (precio c/u y total por defecto, orden por código), #221 (descuento en % o valor con subtotal/descuento/total, pantalla y PDF). Omitido #222 (la landing de v2 no tiene botón Extractor en el encabezado). `node tests/extractor_test.mjs` sin fallas.
 - 2026-12-02 (v2): Tienda y Vender comparten la misma lista por categorías (sin carpetas de Drive) y las mismas mejoras: tocar la foto suma 1 al pedido (con contador sobre la foto; en la tienda «Ver detalle» queda aparte), chips ✕ de filtros activos y «Quitar X» si hay 0 resultados, orden «Novedades» (por `drive_index.first_seen_at`, `onuevos=1` en `/api/pedido/explorar`), «Inventario actualizado hace X» (`inventoryUpdatedLabel()`). Las categorías nuevas de KYTE se leen del mismo campo `products.category`. Sin probar con MySQL local (probar en sistemakino).
 - 2026-12-02 (v2): lista manual de Inventario con miniatura, nombre enlazado a la ficha, «Editar» (→ Productos) y arreglo móvil del botón Guardar. El ajuste manual solo cambia `products.sys_stock` (no escribe la Hoja master).
 - 2026-12-02 (v2): Inventario abre primero con la lista de productos y filtros (corrección manual); pasos, tarjetas, carga SYS y cargas quedan debajo.
