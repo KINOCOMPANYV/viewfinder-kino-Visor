@@ -77,7 +77,7 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
                 <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="importar">
                 <label class="inv-file" for="invFile"><span class="inv-file-icon" aria-hidden="true">↑</span><b>Seleccionar archivo de inventario</b><span>XLSX o CSV · máximo 20 MB</span><input id="invFile" name="archivo" type="file" accept=".xlsx,.csv,.txt" required <?= $ready ? '' : 'disabled' ?> aria-describedby="invFileHelp"></label>
                 <p class="inv-help" id="invFileHelp">Columnas: Artículo o Código, Existencias y Precio. También se acepta Descripción.</p>
-                <label class="inv-option"><input type="checkbox" name="hoja" value="1" checked><span><b>Enviar también a la Hoja master</b><small>Si Google falla, KINO conserva la actualización y queda un envío pendiente.</small></span></label>
+                <p class="inv-help">Siempre se envía también a la Hoja master (solo celdas que cambian). Si Google falla, KINO conserva la actualización y queda un envío pendiente.</p>
                 <label class="inv-option"><input type="checkbox" name="neg_cero" value="1" checked><span><b>Tratar existencias negativas como cero</b><small>Las referencias que no aparecen en el archivo conservan su inventario.</small></span></label>
                 <button type="submit" class="v2-btn inv-submit" <?= $ready ? '' : 'disabled' ?>>Actualizar inventario</button>
                 <p class="inv-progress" data-inventory-progress role="status" aria-live="polite" hidden>Actualizando inventario. Espera el resultado antes de cerrar esta página…</p>

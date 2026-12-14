@@ -22,13 +22,6 @@
     if (!data || !Array.isArray(data.items) || !data.items.length) { $('olEmpty').hidden = false; return; }
 
     const order = data.order || {};
-    // Cada línea del pedido, en el orden del Extractor; la foto se le pone a esta misma línea (por su código)
-    const lines = data.items.map((it, i) => ({ n: i + 1, code: String(it.code || ''), qty: it.qty == null ? null : Number(it.qty),
-        desc: String(it.desc || ''), note: String(it.note || '').slice(0, 1000), price: String(it.priceText || ''), total: String(it.lineTotalText || ''), photo: undefined }));
-    const has = (v) => v !== null && v !== undefined && String(v).trim() !== '';
-    // Precio unitario por línea (columna «Precio c/u»): en la cotización en tabla el precio ya es unitario; en el recibo
-    // puede ser el total de la línea (order.priceIsLineTotal, o se deduce si la suma de precios cuadra con el Total del
-    // PDF sin multiplicar) y entonces se divide por la cantidad. El total de la línea se calcula si no viene.
     const parsePrice = (t) => {
         let s = String(t || '').replace(/[^\d.,]/g, '');
         if (!s) return null;
@@ -37,7 +30,18 @@
         const n = parseFloat(s);
         return isFinite(n) && n > 0 ? n : null;
     };
-    const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+    // Estilo único de precios (2026-12-07): «$165.000», punto de miles, sin decimales (se redondean).
+    const money = (n) => (n < 0 ? '-' : '') + '$' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    // Texto de precio del Extractor en cualquier forma («55000,00», «$295,000.00», «55.000») → «$55.000» (también pedidos guardados antes)
+    const pesosText = (t) => { const n = parsePrice(t); return n == null ? String(t || '') : money(n); };
+    if (order.totalText) order.totalText = pesosText(order.totalText);
+    // Cada línea del pedido, en el orden del Extractor; la foto se le pone a esta misma línea (por su código)
+    const lines = data.items.map((it, i) => ({ n: i + 1, code: String(it.code || ''), qty: it.qty == null ? null : Number(it.qty),
+        desc: String(it.desc || ''), note: String(it.note || '').slice(0, 1000), price: pesosText(it.priceText), total: pesosText(it.lineTotalText), photo: undefined }));
+    const has = (v) => v !== null && v !== undefined && String(v).trim() !== '';
+    // Precio unitario por línea (columna «Precio c/u»): en la cotización en tabla el precio ya es unitario; en el recibo
+    // puede ser el total de la línea (order.priceIsLineTotal, o se deduce si la suma de precios cuadra con el Total del
+    // PDF sin multiplicar) y entonces se divide por la cantidad. El total de la línea se calcula si no viene.
     const priceIsLine = order.priceIsLineTotal != null ? !!order.priceIsLineTotal : (() => {
         const tot = parsePrice(order.totalText);
         if (tot == null) return false;
@@ -58,9 +62,7 @@
     // Se calcula sobre el precio c/u y el total de cada línea; el precio original no se toca.
     let pct = Math.min(100, Math.max(0, Math.round(+data.discountPct || 0)));
     if (!(pct > 0) && data.discountPct == null) pct = 40;
-    // Mismo estilo de precio que el PDF («$295,000.00» o «$295.000»)
-    const pst = (() => { const m = /\d([.,])(\d{2})\s*$/.exec(order.totalText || (lines.find((l) => l.price) || {}).price || ''); return m ? { dec: m[1], thou: m[1] === '.' ? ',' : '.' } : null; })();
-    const dmoney = (n) => { if (!pst) return money(n); const [i, f] = Math.abs(n).toFixed(2).split('.'); return '$' + i.replace(/\B(?=(\d{3})+(?!\d))/g, pst.thou) + pst.dec + f; };
+    const dmoney = money;
     const lineNum = (l) => { const t = parsePrice(l.total); if (t != null) return t; const u = parsePrice(l.unit); return u != null && l.qty > 0 ? u * l.qty : null; };
     const discOf = (t) => { const n = parsePrice(t); return n == null ? '' : dmoney(n * (1 - pct / 100)); };
     const discLine = (l) => { const n = lineNum(l); return n == null ? '' : dmoney(n * (1 - pct / 100)); };

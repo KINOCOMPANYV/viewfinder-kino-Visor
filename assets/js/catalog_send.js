@@ -16,7 +16,7 @@
     const blobs = new Map();  // fileId → Promise<Blob>
     const loaded = new Set(); // fileIds ya descargados
 
-    const fmtPrice = (n) => n > 0 ? '$' + Math.round(n).toLocaleString('es-CO') : '';
+    const fmtPrice = (n) => n > 0 ? '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const mode = () => document.querySelector('input[name=csMode]:checked').value;
     const msg = (t) => { $('csMsg').textContent = t || ''; };

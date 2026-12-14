@@ -346,3 +346,7 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
 - API externa: `src/services/KinoTrace.php`; env `KINO_API_KEY` (kt_…), `KINO_TRACE_URL` (opcional). Límites KINO TRACE: 60/min, `unificado` 10/min, 500 códigos. Enlaces PDF vencen en 1–2 h.
 
 - **Editar pedido (v2)**: `GET/POST /pedidos/{id}/editar` → `src/controllers/orders_edit.php` (GET abre `templates/client/make_order.php` con `$moEdit`/`window.MO_EDIT`; POST JSON reemplaza líneas, cliente, nota y `pay_method`, historial con el detalle). `Orders::canEdit()`, `Orders::PAY`.
+
+## Hoja master: SYS, KYTE y script de preparación (portado de main #211/#212)
+- `PriceImport::discrepancias()`: al subir KYTE compara stock y precio con `products.sys_stock` / `sys_price × priceMultiplier()` y agrega `disc_stock` / `disc_precio` al reporte (solo informa; SYS manda). Admin → Inventario siempre envía PRICE/STOCK a la Hoja master (reintento persistente de 047 si Google falla).
+- `php scripts/preparar_hoja.php --subidas --hoja-en-vivo --db`: SOLO LEE (hoja en vivo, última carga SYS de `inventory_imports`, KYTE de `storage/precios/ultimo.json`, `drive_index`) y escribe 4 `.xlsx` en `storage/preparar_hoja/AAAA-MM-DD/`. Nunca escribe en la hoja, la BD ni Drive. Uso completo en la cabecera del script.

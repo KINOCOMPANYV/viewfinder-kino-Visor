@@ -46,28 +46,30 @@ export function readPrice(s) {
     return isNaN(n) ? null : (neg ? -n : n);
 }
 
-/** Forma del precio original (símbolo, miles, decimales) para escribir otro número igual. */
-export function priceStyle(s) {
-    const raw = String(s || '').trim();
-    const t = raw.replace(/[^\d.,]/g, '');
-    const lastDot = t.lastIndexOf('.'), lastComma = t.lastIndexOf(',');
-    let dec = '', decimals = 0;
-    if (lastDot >= 0 && lastComma >= 0) dec = lastDot > lastComma ? '.' : ',';
-    else if (lastDot >= 0 || lastComma >= 0) {
-        const sep = lastDot >= 0 ? '.' : ',';
-        if (t.split(sep).length - 1 === 1 && t.length - t.lastIndexOf(sep) - 1 !== 3) dec = sep;
-    }
-    if (dec) decimals = t.length - t.lastIndexOf(dec) - 1;
-    const thou = dec === '.' ? ',' : dec === ',' ? '.' : (t.includes('.') ? '.' : t.includes(',') ? ',' : (dec === ',' ? '.' : ','));
-    return { symbol: raw.includes('$'), dec: dec || (thou === '.' ? ',' : '.'), thou, decimals };
+/** Estilo único de precios del visor (regla del dueño 2026-12-07): «$165.000» — signo pesos, punto de miles, sin decimales. */
+const PESOS = { symbol: true, dec: ',', thou: '.', decimals: 0 };
+
+/** Antes copiaba la forma del PDF («55000,00», «$295,000.00»); ahora todos los precios salen en el estilo único. */
+export function priceStyle() {
+    return PESOS;
 }
 
 export function formatPrice(n, style) {
-    const st = style || { symbol: true, dec: '.', thou: ',', decimals: 0 };
+    const st = style || PESOS;
     const fixed = Math.abs(n).toFixed(st.decimals);
     let [int, frac] = fixed.split('.');
     int = int.replace(/\B(?=(\d{3})+(?!\d))/g, st.thou);
-    return (n < 0 ? '-' : '') + (st.symbol ? '$' : '') + int + (frac ? st.dec + frac : '');
+    return (n < 0 && fixed !== (0).toFixed(st.decimals) ? '-' : '') + (st.symbol ? '$' : '') + int + (frac ? st.dec + frac : '');
+}
+
+/**
+ * Precio para mostrar: número o texto en cualquier forma («55000,00», «55,000.00», «55.000», «$295,000.00») → «$55.000».
+ * Los decimales se redondean al entero. Texto sin cifras → tal cual ('' sigue vacío).
+ */
+export function money(v) {
+    if (v == null || v === '') return '';
+    const n = typeof v === 'number' ? v : readPrice(v);
+    return n == null || !isFinite(n) ? String(v) : formatPrice(n, PESOS);
 }
 
 /**
