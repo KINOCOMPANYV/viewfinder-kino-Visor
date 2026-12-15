@@ -375,6 +375,7 @@ if ($uri === '/pedidos-alistar/api' && $method === 'POST') {
     include __DIR__ . '/src/controllers/warehouse_orders.php';
 }
 if ($uri === '/pedidos-alistar/api/ubicacion') { // antes de la ruta /api/{id}
+    requireStaff(); // leer o cambiar ubicaciones: solo personal (cambiar además exige rol que alista)
     if ($method === 'POST') { checkRateLimit(60); $woAction = 'setloc'; } else { $woAction = 'getloc'; }
     include __DIR__ . '/src/controllers/warehouse_orders.php';
 }

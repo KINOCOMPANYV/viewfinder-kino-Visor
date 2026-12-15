@@ -69,7 +69,9 @@ $xlsx = '/admin/products?' . http_build_query(array_filter($filters, fn($v) => $
                 <td><div class="v2-prod">
                     <?php if ($cover['url']): ?><img class="v2-thumb" src="<?= e($cover['url']) ?>" alt="" loading="lazy" onerror="this.outerHTML='<div class=\'v2-thumb\'>📷</div>'"><?php else: ?><div class="v2-thumb">📷</div><?php endif; ?>
                     <div style="min-width:0"><div class="v2-name"><?= e($p['name'] !== '' ? $p['name'] : $p['sku']) ?></div>
-                        <a class="v2-code" href="/producto/<?= urlencode($p['sku']) ?>" target="_blank">Cód.: <?= e($p['sku']) ?></a></div></div></td>
+                        <a class="v2-code" href="/producto/<?= urlencode($p['sku']) ?>" target="_blank">Cód.: <?= e($p['sku']) ?></a>
+                        <?php if ($p['in_sheet']): ?><label class="kp-locw" title="Ubicación en bodega (columna UBICACION de la Hoja master)">📍<input type="text" class="kp-loc" maxlength="100" value="<?= e((string) $p['location']) ?>" data-code="<?= e($p['sku']) ?>" data-old="<?= e((string) $p['location']) ?>"
+                            placeholder="Sin ubicación" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="kpLoc(this)" aria-label="Ubicación de <?= e($p['sku']) ?>"></label><?php endif; ?></div></div></td>
                 <td class="v2-cat v2-hide-m"><?= e($p['category']) ?></td>
                 <td class="<?= $s !== null && (float) $s <= 0 ? 'v2-out' : '' ?>"><?= $s === null ? '—' : (int) $s ?></td>
                 <td><?= (float) $p['price_suggested'] > 0 ? e($money($p['price_suggested'])) : '—' ?></td>
@@ -92,6 +94,7 @@ $xlsx = '/admin/products?' . http_build_query(array_filter($filters, fn($v) => $
 const CSRF = '<?= csrfToken() ?>';
 async function kpToggle(cb) {
     const row = cb.closest('tr'), on = cb.checked, body = new FormData();
+    if (!on && !confirm('¿Seguro que quieres quitar este producto del catálogo?')) { cb.checked = true; return; }
     body.append('active', on ? '1' : '0'); body.append('ids', row.dataset.id);
     try {
         const r = await fetch('/admin/products/active', { method: 'POST', headers: { 'X-CSRF-TOKEN': CSRF }, body });
@@ -100,7 +103,24 @@ async function kpToggle(cb) {
         const t = row.querySelector('.t'); t.textContent = on ? 'Sí' : 'No'; t.classList.toggle('on-t', on);
     } catch (e) { cb.checked = !on; alert('No se pudo cambiar. Intenta de nuevo.'); }
 }
+// Ubicación: mismo guardado que Pedidos bodega (escribe primero la Hoja master, luego el visor).
+async function kpLoc(inp) {
+    const val = inp.value.trim();
+    if (val === inp.dataset.old) { inp.value = val; return; }
+    inp.style.opacity = '.5';
+    try {
+        const r = await fetch('/pedidos-alistar/api/ubicacion', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
+            body: JSON.stringify({ code: inp.dataset.code, ubicacion: val }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo guardar la ubicación.');
+        inp.value = inp.dataset.old = j.ubicacion;
+        inp.style.borderColor = 'var(--color-success)';
+    } catch (e) { inp.value = inp.dataset.old; alert(e.message || 'No se pudo guardar. Intenta de nuevo.'); }
+    inp.style.opacity = '';
+}
 </script>
+<style>.kp-locw{display:flex;align-items:center;gap:.3rem;margin-top:.3rem;font-size:.8rem}.kp-loc{width:150px;max-width:100%;padding:.25rem .45rem;font:inherit;font-size:.82rem;border:1px solid var(--color-border);border-radius:8px;background:transparent;color:var(--color-text)}.kp-loc:focus{outline:2px solid var(--color-primary);outline-offset:0}@media (max-width:700px){.kp-loc{font-size:16px;width:130px}}</style>
 <dialog id="kpCats" style="border:1px solid var(--color-border);border-radius:14px;padding:0;max-width:520px;width:92vw;background:var(--color-surface,#fff);color:var(--color-text)">
     <div style="padding:1.1rem 1.25rem;border-bottom:1px solid var(--color-border)"><b>Categorías</b><p style="margin:.3rem 0 0;font-size:.85rem;color:var(--color-text-muted)">Las que marques como <b>Promocional</b> salen primero en la tienda (/tienda).</p></div>
     <div style="max-height:60vh;overflow:auto">
