@@ -45,7 +45,7 @@ if (($_GET['descargar'] ?? '') === 'xlsx') {
 
 $stmt = $db->prepare(
     "SELECT id, sku, name, brand, color, category, price_suggested, price_sheet, price_manual, " . stockSql() . " AS stock, cover_image_url,
-            is_active, in_sheet, from_drive, sheet_status
+            is_active, in_sheet, from_drive, sheet_status, location
      FROM products WHERE {$where}
      ORDER BY {$orderSql} LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage)
 );
