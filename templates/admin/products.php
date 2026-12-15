@@ -30,6 +30,9 @@
         .price-input { width:110px; padding:0.35rem 0.5rem; font-size:0.85rem; text-align:right; }
         .price-input.saving { opacity:0.5; }
         .price-input.saved { border-color:#22c55e; }
+        .loc-input { width:120px; padding:0.35rem 0.5rem; font-size:0.85rem; }
+        .loc-input.saving { opacity:0.5; }
+        .loc-input.saved { border-color:#22c55e; }
         .price-note { font-size:0.7rem; margin-top:0.15rem; display:flex; gap:0.4rem; align-items:center; }
         .tag-manual { color:var(--color-accent); }
         .link-reset { background:none; border:none; color:var(--color-primary); cursor:pointer; text-decoration:underline; font-size:0.7rem; padding:0; }
@@ -56,6 +59,9 @@
             .prod-table .c-name { grid-column:3; grid-row:2; font-size:0.85rem; line-height:1.3; }
             .prod-table .c-active { grid-column:4; grid-row:1 / span 2; }
             .prod-table .c-price { grid-column:3; grid-row:3; margin-top:0.35rem; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; }
+            .prod-table .c-loc { grid-column:3; grid-row:4; margin-top:0.35rem; display:flex; align-items:center; gap:0.4rem; }
+            .prod-table .c-loc::before { content:'📍'; }
+            .loc-input { font-size:16px !important; flex:1; }
             .price-input { font-size:16px !important; }
             .prod-table .c-meta { display:none; }
             .prod-table .only-mobile { display:block; margin-top:0.15rem; font-size:0.75rem; }
@@ -187,6 +193,7 @@
                             <th>Categoría</th>
                             <th>Precio</th>
                             <th>Stock</th>
+                            <th title="Ubicación en bodega (columna UBICACION de la Hoja master)">📍 Ubicación</th>
                             <th style="text-align:center;">Activo</th>
                         </tr>
                     </thead>
@@ -231,6 +238,14 @@
                                     </div>
                                 </td>
                                 <td class="cell-muted c-meta"><?= (int) $p['stock'] ?></td>
+                                <td class="c-loc">
+                                    <?php if ($p['in_sheet']): ?>
+                                        <input type="text" class="form-input loc-input" maxlength="100" value="<?= e((string) $p['location']) ?>" data-code="<?= e($p['sku']) ?>" data-old="<?= e((string) $p['location']) ?>"
+                                               placeholder="Sin ubicación" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveLoc(this)" aria-label="Ubicación de <?= e($p['sku']) ?>">
+                                    <?php else: ?>
+                                        <span class="cell-muted" title="Solo se guarda para productos de la Hoja master">—</span>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="c-active" style="text-align:center;">
                                     <label class="toggle-switch" title="<?= $p['is_active'] ? 'Activo' : 'Desactivado' ?>">
                                         <input type="checkbox" <?= $p['is_active'] ? 'checked' : '' ?> onchange="toggleOne(this)">
@@ -338,7 +353,8 @@
                 body.append('ids', ids.join(','));
                 count = ids.length;
             }
-            if (count > 50 && !confirm(`¿${active ? 'Activar' : 'Desactivar'} ${count.toLocaleString('es-CO')} productos?`)) return;
+            if (!active && !confirm(`¿Seguro que quieres quitar ${count === 1 ? 'este producto' : count.toLocaleString('es-CO') + ' productos'} del catálogo?`)) return;
+            if (active && count > 50 && !confirm(`¿Activar ${count.toLocaleString('es-CO')} productos?`)) return;
             try {
                 const data = await setActive(active, body);
                 showToast(data.message);
@@ -395,9 +411,34 @@
             }
         }
 
+        // Ubicación: mismo guardado que Pedidos bodega (escribe primero la Hoja master, luego el visor).
+        async function saveLoc(input) {
+            const val = input.value.trim();
+            if (val === input.dataset.old) { input.value = val; return; }
+            input.classList.add('saving');
+            try {
+                const resp = await fetch('/pedidos-alistar/api/ubicacion', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
+                    body: JSON.stringify({ code: input.dataset.code, ubicacion: val }),
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo guardar la ubicación');
+                input.value = input.dataset.old = data.ubicacion;
+                input.classList.add('saved');
+                showToast('📍 Ubicación guardada en la Hoja master');
+            } catch (e) {
+                input.value = input.dataset.old;
+                showToast(e.message || 'Error de conexión', 'error');
+            } finally {
+                input.classList.remove('saving');
+            }
+        }
+
         async function toggleOne(checkbox) {
             const row = checkbox.closest('tr');
             const active = checkbox.checked;
+            if (!active && !confirm('¿Seguro que quieres quitar este producto del catálogo?')) { checkbox.checked = true; return; }
             checkbox.disabled = true;
             const body = new FormData();
             body.append('ids', row.dataset.id);
