@@ -225,9 +225,10 @@ function catalogSendLookup(PDO $db, array $codes): array
 function catalogSendPhotos(PDO $db, string $sku, string $storedCover, bool $indexReady, ?string $firstId = null): array
 {
     $coverId = null;
+    $videoCoverId = null;
     $cover = parseStoredCover($storedCover, 400);
-    if (!$cover['video'] && preg_match('#/d/([a-zA-Z0-9_-]+)#', $cover['url'], $m)) {
-        $coverId = $m[1];
+    if (preg_match('#/d/([a-zA-Z0-9_-]+)#', $cover['url'], $m)) {
+        if ($cover['video']) $videoCoverId = $m[1]; else $coverId = $m[1];
     }
 
     $photos = [];
@@ -241,6 +242,10 @@ function catalogSendPhotos(PDO $db, string $sku, string $storedCover, bool $inde
         $first = $photos[$coverId] ?? ['id' => $coverId, 'name' => $sku];
         unset($photos[$coverId]);
         $photos = [$coverId => $first] + $photos;
+    }
+    // Portada = video y ninguna foto enlazada: se usa la miniatura del video para que el PDF no diga «Foto no disponible»
+    if (!$photos && $videoCoverId) {
+        $photos[$videoCoverId] = ['id' => $videoCoverId, 'name' => $sku];
     }
     if ($firstId !== null && $firstId !== '') { // la pedida por su nombre de archivo manda
         $first = $photos[$firstId] ?? ['id' => $firstId, 'name' => $sku];
@@ -267,7 +272,7 @@ function catalogSendPhoto(PDO $db, string $fileId): void
     if (DriveIndex::isReady($db)) {
         $stmt = $db->prepare(
             "SELECT 1 FROM drive_index WHERE file_id = ? AND is_folder = 0 AND is_hidden = 0
-             AND mime_type LIKE 'image/%' AND matched_sku IS NOT NULL LIMIT 1"
+             AND (mime_type LIKE 'image/%' OR mime_type LIKE 'video/%') AND matched_sku IS NOT NULL LIMIT 1"
         );
         $stmt->execute([$fileId]);
         $known = (bool) $stmt->fetchColumn();
