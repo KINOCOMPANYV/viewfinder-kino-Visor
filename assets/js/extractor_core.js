@@ -99,14 +99,20 @@ export function parsePastedList(text) {
         let qty = null, priceText = '';
         const m = /^(\d{1,5})\s*[x×]$/i.exec(toks[0] || '');
         if (m && toks.length > 1) { qty = +m[1]; toks.shift(); }
-        const code = (toks.shift() || '').toUpperCase();
+        let code = (toks.shift() || '').toUpperCase();
+        // «675B -4» / «675B - 4» / «675B- 4»: la variante va separada del código por un espacio. Se une al código
+        // (si no, «-4» se leía como precio negativo y el visor buscaba el código padre).
+        const dash = /^[-–]$/;
+        if (toks.length && /^[-–][A-Za-z0-9]+$/.test(toks[0])) code += '-' + toks.shift().slice(1).toUpperCase();
+        else if (toks.length > 1 && dash.test(toks[0]) && /^[A-Za-z0-9]+$/.test(toks[1])) { toks.shift(); code += '-' + toks.shift().toUpperCase(); }
+        else if (/-$/.test(code) && toks.length && /^[A-Za-z0-9]+$/.test(toks[0])) code += toks.shift().toUpperCase();
         if (!looksLikeCode(code, false) && !(/^\d{3,}$/.test(code))) { bad.push(line); return; }
         const desc = [];
         for (const t of toks) {
             // «5x»/«x5» siempre es cantidad; un entero solo, si tiene hasta 3 cifras (45000 sin «x» es precio)
             const q = /^[x×](\d{1,5})$|^(\d{1,5})[x×]$|^(\d{1,3})$/i.exec(t);
             if (q && qty === null) { qty = +(q[1] || q[2] || q[3]); continue; }
-            if (!priceText && MONEY.test(t) && readPrice(t) != null) { priceText = t; continue; }
+            if (!priceText && MONEY.test(t) && readPrice(t) > 0) { priceText = t; continue; }
             desc.push(t);
         }
         const price = priceText ? readPrice(priceText) : null;

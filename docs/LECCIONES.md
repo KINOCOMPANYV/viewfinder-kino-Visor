@@ -23,6 +23,7 @@ Al cometer un error nuevo (o evitar uno por poco), agregar una línea aquí en e
   usar el mismo helper del sync, no uno nuevo**.
 - «$130,000.00» se leyó como 13.000.000 en Pedido de bodega → **el último «.xx»/«,xx» es decimal; probar con
   formatos «55000,00», «55,000.00» y «55.000»** (`node tests/extractor_test.mjs`).
+- En el listado pegado «675B -4» salió «675B» a -$4 (2026-12-16) → **un precio nunca es negativo; un «-x» suelto tras el código es su variante**.
 - En el Extractor la cantidad venía pegada a la descripción (866B-4/866B-5, #207) → **cada recibo real que falle se
   vuelve un caso en `tests/` antes de arreglarlo**.
 
