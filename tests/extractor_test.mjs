@@ -77,4 +77,9 @@ for (const raw of ['3x S\u2011640+S\u2011647 DIGITAL 7L', '3x S-640\uFF0BS-647 D
         'carácter raro en ' + JSON.stringify(raw) + ' → S-640+S-647 × 3 (' + (o.warnings.join(' | ') || o.items.map((i) => i.code).join(',')) + ')');
 }
 ok(parsePastedList('S\u2013640+S\u2013647 2').items[0]?.code === 'S-640+S-647', 'listado pegado con guion «–» → S-640+S-647');
+// Lista real 2026-12-16: la variante iba separada del código («675B -4») y salía «675B» a -$4
+const sp = parsePastedList('675B -4\n839B - 8 2\n825B- 3\n613B-2 1');
+ok(sp.items.map((i) => i.code).join() === '675B-4,839B-8,825B-3,613B-2' && sp.items.every((i) => i.price === null),
+    '«675B -4» / «839B - 8» / «825B- 3» → código con variante, sin precio negativo (' + sp.items.map((i) => i.code + ':' + i.price).join(' ') + ')');
+ok(sp.items[1].qty === 2, '«839B - 8 2» → cantidad 2');
 process.exit(fail ? 1 : 0);
