@@ -491,6 +491,13 @@ if ($uri === '/admin/hoja') {
     exit;
 }
 
+if ($uri === '/admin/recordatorio' && $method === 'POST') {
+    requireAdmin();
+    if (verifyCsrf()) markInventoryReminderDone(getDB(), (string) ($_POST['tarea'] ?? ''));
+    $back = (string) ($_POST['volver'] ?? '/admin');
+    redirect(strpos($back, '/admin') === 0 ? $back : '/admin');
+}
+
 if ($uri === '/admin/inventario') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_inventory.php';
