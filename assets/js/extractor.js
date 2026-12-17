@@ -57,6 +57,19 @@ $('exRun').addEventListener('click', async () => {
         pesos(result);
         rows = result.items.map((it) => ({ ...it }));
         editing = false; edited = false; fromPaste = false;
+        // Lista sin precios (Código | Unidades): los precios salen solos del visor; los que no estén se avisan.
+        if (result.order.noPrices) {
+            $('exStatus').textContent = '⏳ Buscando precios en el visor…';
+            try {
+                await fillVisorPrices();
+                result.items = rows.map((it) => ({ ...it }));
+                const sin = rows.filter((it) => it.price == null).map((it) => it.code);
+                result.warnings = sin.map((c) => c + ': no tiene precio en el visor.');
+                result.order.sumPrice = rows.reduce((t, it) => t + (it.price || 0) * (it.qty || 0), 0);
+                result.order.unitPrices = true;
+            } catch (e) { result.warnings = ['No se pudieron traer los precios del visor.']; }
+            $('exStatus').textContent = '';
+        }
         render();
         $('exClear').hidden = false;
         $('exResult').hidden = false;
