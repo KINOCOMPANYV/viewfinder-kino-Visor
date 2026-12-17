@@ -228,9 +228,13 @@ export function parseOrder(lines) {
             return { items, order: Object.assign(orderData(lines, 0), { itemsFound: items.length, unitsFound: 0, canCheck: true, noQty: true }), warnings, map };
         }
     }
-    items.forEach((it) => { if (it.price == null) warnings.push(it.code + ': no se encontró su precio.'); });
-
     const order = orderData(lines, start);
+    // Lista sin precios (columnas «Código | Unidades» y «Total 13»): el Total son las unidades, no dinero.
+    const noPrices = items.length > 0 && items.every((it) => it.price == null);
+    if (noPrices) {
+        if (order.total != null && order.unitsPdf == null) order.unitsPdf = order.total;
+        order.total = null; order.totalText = ''; order.noPrices = true;
+    } else items.forEach((it) => { if (it.price == null) warnings.push(it.code + ': no se encontró su precio.'); });
     // Verificación contra el propio PDF
     const sumPrice = items.reduce((s, it) => s + (it.price || 0), 0);
     const sumUnit = items.reduce((s, it) => s + (it.price || 0) * it.qty, 0);
