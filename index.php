@@ -503,6 +503,12 @@ if ($uri === '/admin/remision') {
     exit;
 }
 
+if ($uri === '/admin/shopify') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_shopify.php';
+    exit;
+}
+
 if ($uri === '/admin/precios') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_prices.php';

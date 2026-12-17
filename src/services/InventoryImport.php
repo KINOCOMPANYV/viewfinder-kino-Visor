@@ -279,6 +279,28 @@ class InventoryImport
     }
 
     /** Clave de familia de un código: raíz sin el último segmento tras guion (992-1 → 992); '' si no tiene familia (raíz de 1-2 dígitos o sin guion) */
+    /** Cruce único por código: exacto primero; normalizado solo si hay UN candidato (uno ambiguo nunca se adivina). */
+    public static function matchItems(array $items, array $targets): array
+    {
+        $exact = $loose = [];
+        foreach ($targets as $i => $target) {
+            $sku = (string) $target['sku'];
+            if ($sku === '') continue;
+            $exact['s:' . self::exactKey($sku)] ??= $i;
+            $loose['s:' . self::looseKey($sku)][] = $i;
+        }
+        $assigned = $missing = $ambiguous = [];
+        foreach ($items as $item) {
+            $i = $exact['s:' . self::exactKey($item['code'])] ?? null;
+            $candidates = $loose['s:' . self::looseKey($item['code'])] ?? [];
+            if ($i === null && count($candidates) === 1) $i = $candidates[0];
+            if ($i !== null) $assigned[$i][] = $item;
+            elseif ($candidates) $ambiguous[] = $item;
+            else $missing[] = $item;
+        }
+        return ['assigned' => $assigned, 'missing' => $missing, 'ambiguous' => $ambiguous];
+    }
+
     public static function familyKey(string $code): string
     {
         $root = extractCandidateRootSku(trim($code));
