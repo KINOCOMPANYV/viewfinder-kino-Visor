@@ -5,7 +5,7 @@ Pantalla: **Admin → Configuraciones → Enviar a Shopify** (`/admin/shopify`, 
 Decisión del dueño 2026-12-17: **todo pasa por el visor**. El visor es la única puerta de la Hoja master (archivos SYS en 📦 Inventario y KYTE en 💲 Precios) y la única salida a Shopify; TablasK queda apagado.
 
 ## Reglas (confirmadas por Kino)
-- SKU de Shopify = código. Precio = `sys_price` × 2,8 (`SHOPIFY_PRICE_MULTIPLIER`), sin IVA, sin redondeo.
+- SKU de Shopify = código. Precio = precio mayorista (`sys_price`; si falta, PRICE de la Hoja master) × 2,8 (`SHOPIFY_PRICE_MULTIPLIER`), sin IVA, sin redondeo.
 - Existencias = las del visor (última carga SYS o KYTE; si no hay, STOCK de la Hoja master) menos `SHOPIFY_STOCK_RESERVE` (0 por defecto; Poedagar usaba 3 en TablasK); 0 o negativo → 0 (agotado, no se despublica). Shopify no muestra la cantidad.
 - Sin dato en el visor, sin SKU, código ambiguo o sin control de inventario: no se tocan, solo se listan.
 
