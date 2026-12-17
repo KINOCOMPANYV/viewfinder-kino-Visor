@@ -59,6 +59,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
         }
         if (!is_dir($dir)) @mkdir($dir, 0775, true);
         if (@file_put_contents($file, json_encode($result, JSON_UNESCAPED_UNICODE)) === false) throw new RuntimeException('No se pudo guardar el resultado en storage/inventario.');
+        markInventoryReminderDone(getDB(), 'sys');  // subir SYS apaga el recordatorio diario
         redirect('/admin/inventario');
     } catch (\Throwable $e) {
         $error = $e->getMessage();

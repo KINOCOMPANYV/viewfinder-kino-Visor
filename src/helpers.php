@@ -1683,3 +1683,44 @@ function pedidosHeaderBtn(): string
 {
     return '<a href="/pedidos-alistar" class="btn btn-sm btn-primary hdr-pedidos" aria-label="Pedidos bodega" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Pedidos por alistar (rojo) y listos (verde)">' . icon('clipboard') . ' Pedidos bodega</a>';
 }
+
+/**
+ * Recordatorio diario de inventario (decisión del dueño 2026-12-17): a las 8:00 y 15:00 (hora Colombia)
+ * el admin ve un aviso para actualizar el Inventario general de SYS y Shopify Poedagar, hasta marcar «✓ Ya lo hice».
+ * Horas en app_settings.reminder_hours («8,15»); hecho = app_settings.reminder_done_{sys|shopify} (hora unix).
+ * Devuelve los pendientes: [clave => ['label', 'link', 'desde' (texto)]].
+ */
+function inventoryReminderTasks(): array
+{
+    return [
+        'sys' => ['Subir el Inventario general de SYS', '/admin/inventario'],
+        'shopify' => ['Actualizar el inventario de Shopify Poedagar', ''],
+    ];
+}
+
+function inventoryRemindersPending(?int $now = null): array
+{
+    $tz = new DateTimeZone('America/Bogota');
+    $now = $now ?? time();
+    $hours = array_values(array_filter(array_map('intval', explode(',', appSetting('reminder_hours', '8,15'))), fn($h) => $h >= 0 && $h <= 23));
+    if (!$hours) return [];
+    sort($hours);
+    $today = (new DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
+    $slot = $today->modify('-1 day')->setTime(end($hours), 0);  // último aviso de ayer
+    foreach ($hours as $h) {
+        $t = $today->setTime($h, 0);
+        if ($t->getTimestamp() <= $now) $slot = $t;
+    }
+    $pending = [];
+    foreach (inventoryReminderTasks() as $key => [$label, $link]) {
+        if ((int) appSetting('reminder_done_' . $key, '0') < $slot->getTimestamp()) {
+            $pending[$key] = ['label' => $label, 'link' => $link, 'desde' => $slot->format('g:i a')];
+        }
+    }
+    return $pending;
+}
+
+function markInventoryReminderDone(PDO $db, string $key): void
+{
+    if (isset(inventoryReminderTasks()[$key])) setAppSetting($db, 'reminder_done_' . $key, (string) time());
+}
