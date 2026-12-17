@@ -1,3 +1,5 @@
+> **Apagado en v2 desde 2026-12-17** (decisión del dueño): el envío a Shopify Poedagar se hace solo desde el visor main (Admin → 🛍 Shopify; reglas en `docs/SHOPIFY.md` de main). Aquí la pantalla solo muestra el historial.
+
 # Enviar inventario SYS a Shopify Poedagar (solo v2)
 
 Pantalla: **Admin → Configuraciones → Enviar a Shopify** (`/admin/shopify`). Nada se escribe sin vista previa y confirmación.

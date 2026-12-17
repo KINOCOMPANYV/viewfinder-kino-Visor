@@ -11,8 +11,10 @@ $error = null;
 $flash = $_SESSION['shopify_flash'] ?? null;
 unset($_SESSION['shopify_flash']);
 
+// Decisión del dueño 2026-12-17: el envío a Shopify Poedagar se hace SOLO desde el visor main (Admin → 🛍 Shopify). Aquí queda apagado.
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
+        throw new RuntimeException('Enviar a Shopify se movió al visor principal (Admin → 🛍 Shopify). Desde v2 ya no se escribe en la tienda.');
         if (empty($_SESSION['csrf_token']) || !verifyCsrf()) throw new RuntimeException('La sesión expiró. Recarga la página.');
         if (!$ready) throw new RuntimeException('Falta aplicar la migración 048.');
         if (!$configured) throw new RuntimeException('Faltan las credenciales de Shopify en Railway.');

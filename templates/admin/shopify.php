@@ -6,6 +6,7 @@ $statuses = ['preview' => 'Vista previa', 'sending' => 'Enviando', 'sent' => 'En
 $isLatest = $push && $latest && (int) $push['import_id'] === (int) $latest['id'];
 ?>
 <div class="inv-page">
+    <div class="inv-notice inv-notice--warning" role="alert"><b>Apagado en v2</b><p>Desde el 2026-12-17 el envío a Shopify Poedagar se hace solo desde el visor principal: Admin → 🛍 Shopify. Aquí solo se ve el historial.</p></div>
     <?php if ($error): ?><div class="inv-notice inv-notice--error" role="alert"><b>No se completó.</b><p><?= e($error) ?></p></div><?php endif; ?>
     <?php if ($flash): ?><p class="inv-notice" role="status"><?= e($flash) ?></p><?php endif; ?>
     <?php if (!$ready): ?><div class="inv-notice inv-notice--warning"><b>Preparación pendiente</b><p>Falta la migración 048.</p></div><?php endif; ?>
@@ -15,7 +16,7 @@ $isLatest = $push && $latest && (int) $push['import_id'] === (int) $latest['id']
         <header class="inv-panel-head"><span class="inv-eyebrow">PASO 1</span><h2>Vista previa</h2>
             <p>Compara la última carga SYS (<?= $latest ? e($latest['filename']) . ' · #' . (int) $latest['id'] : 'ninguna' ?>) con Shopify. <b>No cambia nada en Shopify.</b> Precio = SYS × <?= e((string) ShopifySync::multiplier()) ?>, sin IVA. Existencias 0 o negativas quedan en 0 (agotado).</p></header>
         <form method="post" data-inventory-form><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="previa">
-            <button class="v2-btn" type="submit" <?= ($ready && $configured && $latest) ? '' : 'disabled' ?>>Generar vista previa</button>
+            <button class="v2-btn" type="submit" disabled>Generar vista previa</button>
             <p class="inv-progress" data-inventory-progress hidden>Leyendo Shopify… puede tardar un minuto.</p></form>
     </section>
 
@@ -43,7 +44,7 @@ $isLatest = $push && $latest && (int) $push['import_id'] === (int) $latest['id']
             <?php else: ?>
             <form method="post" class="inv-upload" data-inventory-form><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="enviar"><input type="hidden" name="envio" value="<?= (int) $push['id'] ?>">
                 <label class="inv-option"><input type="checkbox" name="confirmo" value="1" required><span><b>Confirmo escribir en Shopify</b><small>Cambia <?= $number($push['stock_changes']) ?> existencias y <?= $number($push['price_changes']) ?> precios en la tienda real. Se guardan los valores anteriores.</small></span></label>
-                <button class="v2-btn inv-submit" type="submit">Confirmar y enviar a Shopify</button>
+                <button class="v2-btn inv-submit" type="submit" disabled>Confirmar y enviar a Shopify</button>
                 <p class="inv-progress" data-inventory-progress hidden>Enviando a Shopify. No cierres esta página…</p></form>
             <?php endif; ?>
         <?php elseif ($push['result']): $r = $push['result']; ?>

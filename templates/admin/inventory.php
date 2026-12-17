@@ -55,7 +55,6 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
     <nav class="inv-steps" aria-label="Pasos del inventario">
         <a href="#cargar"><b>1</b> Subir SYS</a>
         <a href="#resultado"><b>2</b> Revisar el cuadre</a>
-        <a href="/admin/shopify"><b>3</b> Enviar a Shopify</a>
         <a href="#manual"><b>↑</b> Lista de productos</a>
     </nav>
     <section class="inv-intro" aria-labelledby="inv-intro-title">
