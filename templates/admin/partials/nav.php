@@ -11,6 +11,7 @@ $adminNavItems = [
     'problemas' => ['/admin/problemas', '🩺 Problemas'],
     'inventario' => ['/admin/inventario', '📦 Inventario'],
     'precios' => ['/admin/precios', '💲 Precios'],
+    'shopify' => ['/admin/shopify', '🛍 Shopify'],
     'remision' => ['/admin/remision', '🚚 Cotización'],
     'condenados' => ['/admin/condenados', '🚫 Condenados'],
     'pedidos' => ['/admin/pedidos', '🗄 Pedidos'],

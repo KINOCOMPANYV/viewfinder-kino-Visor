@@ -286,6 +286,28 @@ class InventoryImport
         return self::looseKey($root);
     }
 
+    /** Resolver único para KINO y Hoja master. Una coincidencia normalizada ambigua nunca se adivina. */
+    public static function matchItems(array $items, array $targets): array
+    {
+        $exact = $loose = [];
+        foreach ($targets as $i => $target) {
+            $sku = (string) $target['sku'];
+            if ($sku === '') continue;
+            $exact['s:' . self::exactKey($sku)] ??= $i;
+            $loose['s:' . self::looseKey($sku)][] = $i;
+        }
+        $assigned = $missing = $ambiguous = [];
+        foreach ($items as $item) {
+            $i = $exact['s:' . self::exactKey($item['code'])] ?? null;
+            $candidates = $loose['s:' . self::looseKey($item['code'])] ?? [];
+            if ($i === null && count($candidates) === 1) $i = $candidates[0];
+            if ($i !== null) $assigned[$i][] = $item;
+            elseif ($candidates) $ambiguous[] = $item;
+            else $missing[] = $item;
+        }
+        return ['assigned' => $assigned, 'missing' => $missing, 'ambiguous' => $ambiguous];
+    }
+
     /** Clave exacta: sin espacios, mayúsculas */
     public static function exactKey(string $code): string
     {
