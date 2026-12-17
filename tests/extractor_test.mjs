@@ -82,4 +82,7 @@ const sp = parsePastedList('675B -4\n839B - 8 2\n825B- 3\n613B-2 1');
 ok(sp.items.map((i) => i.code).join() === '675B-4,839B-8,825B-3,613B-2' && sp.items.every((i) => i.price === null),
     '«675B -4» / «839B - 8» / «825B- 3» → código con variante, sin precio negativo (' + sp.items.map((i) => i.code + ':' + i.price).join(' ') + ')');
 ok(sp.items[1].qty === 2, '«839B - 8 2» → cantidad 2');
+// Lista sin precios (Pedido.pdf 2026-12-17: «Código | Unidades», «Total 13» son unidades): sin avisos de precio ni de suma
+const np = parseOrder([L('Código Unidades', ['Código', 'Unidades']), L('C9051L-1 2', ['C9051L-1', '2']), L('M:8329-2 3', ['M:8329-2', '3']), L('312-2 2', ['312-2', '2']), L('Total 7', ['Total', '7'])]);
+ok(np.items.length === 3 && np.warnings.length === 0 && np.order.unitsPdf === 7 && np.order.unitsFound === 7, 'lista sin precios: 3 códigos, 7 unidades, sin avisos (' + (np.warnings.join(' | ') || 'ninguno') + ')');
 process.exit(fail ? 1 : 0);

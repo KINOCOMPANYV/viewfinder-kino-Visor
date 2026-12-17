@@ -437,3 +437,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - Ubicación pasa a recuadro grande arriba a la derecha de la tarjeta con «Ubicación – Editar» (2026-12-14, diseño pedido por el dueño); se quitó el campo de abajo.
 - PDF/«Enviar fotos»: si la portada del código es un video y no hay foto enlazada, se usa la miniatura del video en vez de «Foto no disponible» (2026-12-15, JR1948G-2/5; `catalog_send.php`).
 - Admin → Productos: columna «📍 Ubicación» editable (mismo guardado que Pedidos bodega) y apagar «Activo» (uno o varios) pide «¿Seguro que quieres quitar este producto del catálogo?» (2026-12-15).
+- Extractor: PDF de solo «Código | Unidades» (lista sin precios) ya no avisa «no se encontró su precio» ni «faltan $13»; su «Total 13» se toma como unidades (2026-12-17).
