@@ -46,8 +46,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
             $order = array_flip(array_keys(PriceImport::TYPES));
             usort($result['report'], fn($a, $b) => [$order[$a['tipo']], $a['codigo_hoja'] ?: $a['codigo_archivo']] <=> [$order[$b['tipo']], $b['codigo_hoja'] ?: $b['codigo_archivo']]);
             $result['summary']['discrepancias'] = count($d);
+            // Decisión del dueño 2026-12-16: el stock KYTE también actualiza STOCK de la Hoja master y el visor (como SYS)
+            $inv = InventoryImport::sheetRows(getDB());
+            if (!str_starts_with($inv['source'], 'Hoja master en vivo')) throw new RuntimeException('No se pudo leer la Hoja master en vivo; no se cambió el stock. Intenta de nuevo.');
+            $k = PriceImport::kyteStock($parsed['items'], $inv['rows']);
+            $result['report'] = array_merge($result['report'], $k['report']);
+            usort($result['report'], fn($a, $b) => [$order[$a['tipo']], $a['codigo_hoja'] ?: $a['codigo_archivo']] <=> [$order[$b['tipo']], $b['codigo_hoja'] ?: $b['codigo_archivo']]);
+            $result['summary']['stock_kyte'] = count($k['stock']);
+            $hojaNota = $k['stock'] ? sheetWriteNote(fn() => SheetWriter::writeColumns(getDB(), ['STOCK' => $k['stock']])) : '✅ Stock: la Hoja master ya tenía el mismo stock que KYTE.';
+            $kyteVisor = str_starts_with($hojaNota, '✅') ? PriceImport::applyStockToVisor(getDB(), $k['stock']) : 0;
         }
         $result['meta'] = ['archivo' => $up['name'], 'origen' => $parsed['source'], 'fecha' => date('Y-m-d H:i'), 'fuente_hoja' => $sheet['source'], 'columna' => 'PRICE_SUGGESTED'];
+        if (isset($hojaNota)) { $result['meta']['hoja'] = $hojaNota; $result['meta']['aplicado'] = ($kyteVisor ?? 0) . ' productos con stock KYTE'; }
         // Decisión del dueño 2026-11-24: KYTE ya NO pone precio. Solo se compara (reporte); el precio público sale de SYS × multiplicador.
         if (!is_dir($dir)) @mkdir($dir, 0775, true);
         if (@file_put_contents($file, json_encode($result, JSON_UNESCAPED_UNICODE)) === false) throw new RuntimeException('No se pudo guardar el resultado en storage/precios.');
@@ -56,7 +66,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
         $error = $e->getMessage();
     }
 }
-if (isset($_GET['ok'])) $flash = '✅ Archivo KYTE comparado (solo reporte: no cambia precios).';
+if (isset($_GET['ok'])) $flash = '✅ Archivo KYTE subido: el stock se aplicó en la Hoja master y el visor; los precios solo se comparan (no cambian).';
 if (isset($_GET['cfg'])) $flash = '✅ Guardado. Precios públicos recalculados: ' . (int) $_GET['cfg'] . ' productos cambiaron.';
 
 $dl = $_GET['descargar'] ?? null;
@@ -116,12 +126,13 @@ $src = $result['meta']['origen'] ?? 'archivo';
             <button type="submit" class="btn btn-sm btn-primary">Guardar y recalcular</button>
         </form>
 
-        <h2 class="pb-title" style="font-size:1.05rem;margin-top:1.4rem">Comparar un archivo de KYTE (solo reporte)</h2>
-        <p class="pb-help">KYTE <b>ya no pone precio</b>: este archivo solo se compara con la Hoja master y da un reporte; no cambia nada en el visor ni en la hoja.</p>
+        <h2 class="pb-title" style="font-size:1.05rem;margin-top:1.4rem">Subir el archivo de KYTE</h2>
+        <p class="pb-help">El <b>stock</b> de KYTE se escribe en STOCK de la Hoja master y en el visor (solo filas con código real y «Controlar stock» ≠ N; repetidos con stock distinto no se tocan; negativo → 0).
+            El <b>precio</b> de KYTE no se aplica: solo se compara. Después, para llevarlo a la web: <a href="/admin/shopify">🛍 Shopify</a>.</p>
         <form method="post" enctype="multipart/form-data" class="pb-bar" style="flex-wrap:wrap;gap:10px">
             <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
             <input type="file" name="archivo" accept=".xlsx,.csv,.txt" required>
-            <button type="submit" class="btn btn-sm btn-secondary">Subir y comparar</button>
+            <button type="submit" class="btn btn-sm btn-secondary">Subir KYTE</button>
         </form>
         <?php if ($error): ?><p class="pb-empty" style="color:#ff8080">⚠️ <?= e($error) ?></p><?php endif; ?>
         <?php if ($flash): ?><p class="pb-help" style="color:#7ee2a8"><?= e($flash) ?></p><?php endif; ?>
