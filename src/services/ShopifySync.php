@@ -1,13 +1,11 @@
 <?php
 /**
- * Hoja master → Shopify Poedagar. ÚNICO camino que escribe existencias y precios en la web Poedagar (decisión del dueño
- * 2026-12-17: todo unificado en el visor; TablasK ya no escribe). Primero VISTA PREVIA (solo lee), después envío con confirmación.
- * Reglas: SKU = código · precio = PRICE (SYS) × 2,8 sin IVA · stock = máx(STOCK − reserva 3, 0) por variante, no se despublica
- * · celda vacía = pendiente (no se toca) · códigos fuera de la hoja y variantes sin SKU no se tocan, solo se listan.
+ * KINO (datos SYS) → Shopify Poedagar. Primero VISTA PREVIA (solo lee), después envío con confirmación expresa.
+ * Reglas confirmadas: SKU = código · precio = SYS × 2,8 sin IVA · existencias = SYS (0 o negativo → 0, no se despublica)
+ * · códigos fuera de SYS y variantes sin SKU no se tocan, solo se listan.
  * Credenciales (variables de Railway): SHOPIFY_SHOP + (SHOPIFY_CLIENT_ID + SHOPIFY_CLIENT_SECRET | SHOPIFY_ACCESS_TOKEN).
  */
 require_once __DIR__ . '/InventoryImport.php';
-require_once __DIR__ . '/MasterSheet.php';
 
 class ShopifySync
 {
@@ -48,124 +46,45 @@ class ShopifySync
         catch (PDOException $e) { return false; }
     }
 
-    /** Unidades que se guardan por variante y no se publican en la web Poedagar (decisión del dueño 2026-12-17). */
-    public static function reserve(): int
-    {
-        $r = env('SHOPIFY_STOCK_RESERVE', '3');
-        return is_numeric($r) && (int) $r >= 0 ? (int) $r : 3;
-    }
-
     // ---------- Plan (puro, sin red) ----------
 
     /**
-     * CSV de la Hoja master → filas {sku, stock, price}. La Hoja master es la fuente de verdad.
-     * Celda vacía (o sin número) = null: queda pendiente, nunca se vuelve 0. SKU repetido con datos distintos = null (pendiente).
-     * @return array{rows: array<int, array{sku:string, stock:?int, price:?float, nota:string}>, sin_columna: string[]}
+     * @param array $variants [{id, sku, price, productId, productTitle, inventoryItemId, tracked, stock}] de Shopify
+     * @param array $products filas de products: sku, sys_stock, sys_price, sys_at
      */
-    public static function masterRows(string $csv): array
+    public static function buildPlan(array $variants, array $products, float $multiplier): array
     {
-        $h = fopen('php://temp', 'r+');
-        fwrite($h, $csv);
-        rewind($h);
-        $key = function (string $s): string {
-            $s = strtr(mb_strtolower(trim(str_replace(["\xEF\xBB\xBF", '"'], '', $s))), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u']);
-            return trim(preg_replace('/[^a-z0-9]+/', '_', $s), '_');
-        };
-        $col = ['sku' => null, 'stock' => null, 'price' => null];
-        foreach (fgetcsv($h) ?: [] as $i => $name) {
-            $k = $key((string) $name);
-            if (in_array($k, ['sku', 'codigo'], true)) $col['sku'] ??= $i;
-            elseif ($k === 'stock') $col['stock'] ??= $i;
-            elseif (in_array($k, ['price', 'precio'], true)) $col['price'] ??= $i;
-        }
-        if ($col['sku'] === null) { fclose($h); throw new RuntimeException('La Hoja master no tiene la columna SKU.'); }
-        $num = function (?string $v): ?float {
-            $v = trim((string) $v);
-            if ($v === '' || !preg_match('/\d/', $v)) return null;
-            return MasterSheet::parseNumber($v);
-        };
-        $bySku = [];
-        while (($r = fgetcsv($h)) !== false) {
-            $sku = trim((string) ($r[$col['sku']] ?? ''));
-            if ($sku === '') continue;
-            $stock = $col['stock'] === null ? null : $num($r[$col['stock']] ?? '');
-            $price = $col['price'] === null ? null : $num($r[$col['price']] ?? '');
-            $row = ['sku' => $sku, 'stock' => $stock === null ? null : (int) round($stock), 'price' => $price, 'nota' => ''];
-            $k = mb_strtoupper($sku);
-            if (isset($bySku[$k]) && ($bySku[$k]['stock'] !== $row['stock'] || $bySku[$k]['price'] !== $row['price'])) {
-                $row = ['sku' => $sku, 'stock' => null, 'price' => null, 'nota' => 'Repetido en la Hoja master con datos distintos'];
-            }
-            $bySku[$k] = $row;
-        }
-        fclose($h);
-        $missing = array_keys(array_filter(['STOCK' => $col['stock'], 'PRICE' => $col['price']], fn($c) => $c === null));
-        return ['rows' => array_values($bySku), 'sin_columna' => $missing];
-    }
-
-    /**
-     * Reglas (decisión del dueño 2026-12-17):
-     *  · Stock web por variante = máx(STOCK Hoja master − reserva, 0). La Hoja master no se modifica.
-     *  · Una variante en 0 no agota el modelo: Shopify la muestra agotada y el producto sigue a la venta.
-     *  · STOCK vacío en la Hoja master = pendiente de revisión: no se escribe stock en Shopify.
-     *  · Precio web = PRICE (precio SYS) × multiplicador; PRICE vacío o 0 = no se toca el precio.
-     * @param array $variants [{id, sku, price, productId, productTitle, inventoryItemId, tracked, stock, policy?}] de Shopify
-     * @param array $master filas de masterRows(): sku, stock (?int), price (?float), nota
-     */
-    public static function buildPlan(array $variants, array $master, float $multiplier, int $reserve = 3): array
-    {
-        $plan = ['stock' => [], 'price' => [], 'same' => 0, 'pendientes' => [], 'sin_sys' => [], 'sin_sku' => [], 'no_rastreado' => [], 'ambiguos' => [],
-            'vende_sin_stock' => [], 'modelos_agotados' => [], 'multiplicador' => $multiplier, 'reserva' => $reserve];
+        $plan = ['stock' => [], 'price' => [], 'same' => 0, 'sin_sys' => [], 'sin_sku' => [], 'no_rastreado' => [], 'ambiguos' => [], 'multiplicador' => $multiplier];
         $withSku = [];
         foreach ($variants as $v) {
             if (trim((string) $v['sku']) === '') { $plan['sin_sku'][] = ['titulo' => $v['productTitle'], 'variante' => $v['id']]; continue; }
             $withSku[] = ['code' => (string) $v['sku'], 'v' => $v];
         }
-        $finalStock = []; // productId => [stock final o null si queda sin confirmar]
-        $matches = InventoryImport::matchItems($withSku, $master);
-        foreach ($matches['missing'] as $m) {
-            $plan['sin_sys'][] = ['sku' => $m['code'], 'titulo' => $m['v']['productTitle'], 'nota' => 'No está en la Hoja master'];
-            $finalStock[$m['v']['productId']][] = null;
-        }
-        foreach ($matches['ambiguous'] as $m) {
-            $plan['ambiguos'][] = ['sku' => $m['code'], 'titulo' => $m['v']['productTitle']];
-            $finalStock[$m['v']['productId']][] = null;
-        }
+        $matches = InventoryImport::matchItems($withSku, $products);
+        foreach ($matches['missing'] as $m) $plan['sin_sys'][] = ['sku' => $m['code'], 'titulo' => $m['v']['productTitle'], 'nota' => 'No existe en KINO'];
+        foreach ($matches['ambiguous'] as $m) $plan['ambiguos'][] = ['sku' => $m['code'], 'titulo' => $m['v']['productTitle']];
         foreach ($matches['assigned'] as $i => $rows) {
-            $p = $master[$i];
+            $p = $products[$i];
             foreach ($rows as $row) {
                 $v = $row['v'];
+                if ($p['sys_at'] === null || $p['sys_stock'] === null) { $plan['sin_sys'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'nota' => 'Sin dato SYS']; continue; }
                 $changed = false;
-                if (($v['policy'] ?? 'DENY') === 'CONTINUE') $plan['vende_sin_stock'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle']];
-                if ($p['stock'] === null) {
-                    $plan['pendientes'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'nota' => $p['nota'] !== '' ? $p['nota'] : 'STOCK vacío en la Hoja master'];
-                    $finalStock[$v['productId']][] = null;
-                } else {
-                    $newStock = max(0, (int) $p['stock'] - $reserve);
-                    if (!$v['tracked'] || $v['stock'] === null) {
-                        $plan['no_rastreado'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle']];
-                        $finalStock[$v['productId']][] = null;
-                    } else {
-                        if ($v['stock'] !== $newStock) {
-                            $plan['stock'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'item' => $v['inventoryItemId'], 'antes' => $v['stock'], 'despues' => $newStock, 'hoja' => (int) $p['stock']];
-                            $changed = true;
-                        }
-                        $finalStock[$v['productId']][] = $newStock;
-                    }
+                $newStock = max(0, (int) $p['sys_stock']);
+                if (!$v['tracked'] || $v['stock'] === null) {
+                    $plan['no_rastreado'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle']];
+                } elseif ($v['stock'] !== $newStock) {
+                    $plan['stock'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'item' => $v['inventoryItemId'], 'antes' => $v['stock'], 'despues' => $newStock];
+                    $changed = true;
                 }
-                if ($p['price'] !== null && $p['price'] > 0) {
-                    $newPrice = number_format(round($p['price'] * $multiplier, 2), 2, '.', '');
+                if ($p['sys_price'] !== null && (float) $p['sys_price'] > 0) {
+                    $newPrice = number_format(round((float) $p['sys_price'] * $multiplier, 2), 2, '.', '');
                     if (abs((float) $v['price'] - (float) $newPrice) >= 0.005) {
-                        $plan['price'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'variante' => $v['id'], 'producto' => $v['productId'], 'antes' => number_format((float) $v['price'], 2, '.', ''), 'despues' => $newPrice, 'sys' => $p['price']];
+                        $plan['price'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'variante' => $v['id'], 'producto' => $v['productId'], 'antes' => number_format((float) $v['price'], 2, '.', ''), 'despues' => $newPrice, 'sys' => (float) $p['sys_price']];
                         $changed = true;
                     }
                 }
-                if (!$changed && $p['stock'] !== null) $plan['same']++;
+                if (!$changed) $plan['same']++;
             }
-        }
-        // Modelo agotado solo si TODAS sus variantes tienen stock confirmado y quedan en 0 (solo informativo).
-        $titles = array_column($variants, 'productTitle', 'productId');
-        foreach ($finalStock as $pid => $list) {
-            if (!in_array(null, $list, true) && array_sum($list) === 0) $plan['modelos_agotados'][] = ['titulo' => $titles[$pid] ?? $pid];
         }
         return $plan;
     }
@@ -181,15 +100,14 @@ class ShopifySync
     public function preview(array $user): int
     {
         $import = $this->latestImport();
-        $master = self::masterRows(MasterSheet::fetchCsv(60));
-        if ($master['sin_columna']) throw new RuntimeException('La Hoja master no tiene la columna ' . implode(' ni ', $master['sin_columna']) . '. No se envía nada.');
+        if (!$import) throw new RuntimeException('Todavía no hay una carga SYS aplicada en KINO.');
         $variants = $this->fetchVariants();
-        $plan = self::buildPlan($variants, $master['rows'], self::multiplier(), self::reserve());
+        $products = $this->db->query('SELECT sku, sys_stock, sys_price, sys_at FROM products')->fetchAll(PDO::FETCH_ASSOC);
+        $plan = self::buildPlan($variants, $products, self::multiplier());
         $plan['variantes_shopify'] = count($variants);
-        $plan['filas_hoja'] = count($master['rows']);
-        $plan['carga'] = $import ? ['id' => (int) $import['id'], 'archivo' => $import['filename'], 'fecha' => $import['created_at']] : null;
+        $plan['carga'] = ['id' => (int) $import['id'], 'archivo' => $import['filename'], 'fecha' => $import['created_at']];
         $st = $this->db->prepare('INSERT INTO shopify_pushes (import_id, status, user_name, stock_changes, price_changes, plan_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-        $st->execute([(int) ($import['id'] ?? 0), 'preview', self::who($user), count($plan['stock']), count($plan['price']),
+        $st->execute([(int) $import['id'], 'preview', self::who($user), count($plan['stock']), count($plan['price']),
             json_encode($plan, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), gmdate('Y-m-d H:i:s')]);
         return (int) $this->db->lastInsertId();
     }
@@ -216,8 +134,9 @@ class ShopifySync
         $row = $this->load($id);
         if (!$row) throw new RuntimeException('No encontramos esa vista previa.');
         if ($row['status'] !== 'preview') throw new RuntimeException('Esta vista previa ya se envió. Genera una nueva.');
-        // La Hoja master puede cambiar (SYS, ajustes a mano): la vista previa vale 1 hora.
-        if (strtotime($row['created_at'] . ' UTC') < time() - 3600) throw new RuntimeException('La vista previa tiene más de 1 hora. Genera una nueva para leer la Hoja master al día.');
+        $import = $this->latestImport();
+        if (!$import || (int) $import['id'] !== (int) $row['import_id']) throw new RuntimeException('Hay una carga SYS más reciente. Genera una vista previa nueva.');
+        if (strtotime($row['created_at'] . ' UTC') < time() - 6 * 3600) throw new RuntimeException('La vista previa tiene más de 6 horas. Genera una nueva.');
         // Marca como enviando para que un doble clic no la repita.
         $claim = $this->db->prepare("UPDATE shopify_pushes SET status = 'sending', sent_by = ? WHERE id = ? AND status = 'preview'");
         $claim->execute([self::who($user), $id]);
@@ -230,7 +149,7 @@ class ShopifySync
             foreach (array_chunk($plan['stock'], 100) as $chunk) {
                 $quantities = array_map(fn($c) => ['inventoryItemId' => $c['item'], 'locationId' => $loc, 'quantity' => (int) $c['despues'], 'changeFromQuantity' => (int) $c['antes']], $chunk);
                 $data = ($this->gql)('mutation($input: InventorySetQuantitiesInput!, $k: String!) { inventorySetQuantities(input: $input) @idempotent(key: $k) { userErrors { code field message } } }',
-                    ['input' => ['name' => 'available', 'reason' => 'correction', 'referenceDocumentUri' => 'kino://hoja-master/envio/' . $id, 'quantities' => $quantities], 'k' => 'kino-' . $id . '-s-' . md5(json_encode($quantities))]);
+                    ['input' => ['name' => 'available', 'reason' => 'correction', 'referenceDocumentUri' => 'kino://inventario/carga/' . (int) $row['import_id'], 'quantities' => $quantities], 'k' => 'kino-' . $id . '-s-' . md5(json_encode($quantities))]);
                 $errs = $data['inventorySetQuantities']['userErrors'] ?? [];
                 if ($errs) { foreach ($errs as $e) $res['errores'][] = 'Existencias: ' . ($e['message'] ?? '?'); continue; }
                 $res['stock_ok'] += count($chunk);
@@ -265,14 +184,14 @@ class ShopifySync
         $loc = $this->locationId();
         $out = [];
         $after = null;
-        $q = 'query($after: String, $loc: ID!) { productVariants(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id sku price inventoryPolicy
+        $q = 'query($after: String, $loc: ID!) { productVariants(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id sku price
             product { id title } inventoryItem { id tracked inventoryLevel(locationId: $loc) { quantities(names: ["available"]) { quantity } } } } } }';
         for ($page = 0; $page < 200; $page++) {
             $d = ($this->gql)($q, ['after' => $after, 'loc' => $loc])['productVariants'];
             foreach ($d['nodes'] as $n) {
                 $qty = $n['inventoryItem']['inventoryLevel']['quantities'][0]['quantity'] ?? null;
                 $out[] = ['id' => $n['id'], 'sku' => (string) ($n['sku'] ?? ''), 'price' => $n['price'], 'productId' => $n['product']['id'], 'productTitle' => $n['product']['title'],
-                    'inventoryItemId' => $n['inventoryItem']['id'], 'tracked' => (bool) $n['inventoryItem']['tracked'], 'stock' => $qty === null ? null : (int) $qty, 'policy' => (string) ($n['inventoryPolicy'] ?? 'DENY')];
+                    'inventoryItemId' => $n['inventoryItem']['id'], 'tracked' => (bool) $n['inventoryItem']['tracked'], 'stock' => $qty === null ? null : (int) $qty];
             }
             if (empty($d['pageInfo']['hasNextPage'])) return $out;
             $after = $d['pageInfo']['endCursor'];
