@@ -195,6 +195,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
 ## Historial (1 línea por PR)
+- 2026-12-18: aviso de inventario al armar Catálogo PDF y Pedido de bodega (solo en pantalla, NO sale en el PDF): etiqueta «Sin stock» (≤0) / «Stock bajo» (1 a `STOCK_BAJO`, por defecto 3) por producto, resumen arriba y botón «Quitar los N sin stock» en el Catálogo PDF; en el pedido de bodega también «pide X» si el pedido supera el stock. `GET /api/stock?codes=` (cantidad exacta solo con admin o clave de bodega). Solo main.
 - 2026-12-16: Extractor → listado pegado: «675B -4» (variante separada del código por un espacio) ya no se lee como código padre «675B» con precio -$4; se une como «675B-4» y el visor pone el precio. Nunca se toma un precio negativo o cero. Caso en `tests/extractor_test.mjs`.
 - 2026-12-10: celular (≤640 px): el botón «Extractor» del inicio ya no se esconde; queda solo con su icono junto a «Pedidos bodega» (antes `hdr-hide-m` lo ocultaba y no había otro acceso desde el menú inferior).
 - 2026-12-10: `/lista-pedido` (Cotización y Lista Bodega) como lista de precios real: «Precio c/u» y «Total» salen por defecto (también en Lista Bodega; se activan una vez aunque haya preferencias viejas, luego se pueden quitar) y se ven en la pantalla; las líneas salen ordenadas por código (orden natural A2 antes que A10) con casilla «Ordenar por código» para volver al orden del PDF (`kinoOlSort`). Solo main; v2 pendiente de confirmar.

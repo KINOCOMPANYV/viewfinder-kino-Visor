@@ -116,6 +116,7 @@ $filters = $fromFilter ? catalogFiltersFromRequest($_GET) : catalogFiltersFromRe
                         <small>(el que se ve en el catálogo; quítala y solo sale el que escribas en cada foto)</small></label>
                     <p class="cp-total" id="cpTotal" aria-live="polite"></p>
                     <p class="cp-noprice" id="cpNoPrice" hidden></p>
+                    <div class="cp-stockwarn" id="cpStockWarn" hidden><span id="cpStockTxt"></span> <button type="button" class="btn btn-sm btn-secondary" id="cpStockDel" hidden></button></div>
                     <label class="cp-check"><input type="checkbox" id="cpTotalPdf"> Página final con total, cantidades y resumen por marcas</label>
                     <div class="cp-adjust">
                         <span>Ajustar todos los precios</span>

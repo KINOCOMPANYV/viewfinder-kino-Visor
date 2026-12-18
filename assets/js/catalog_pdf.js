@@ -156,7 +156,7 @@
             <span class="ms-n">${i + 1}</span>
             <img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(it.id)}=s400" alt="" loading="lazy">
             <span class="cp-info"><span class="cp-pname" data-nm="${esc(it.code)}"></span>
-                <span class="cp-info-top"><strong>${esc(it.code)}</strong><button type="button" class="cp-addhead" data-a="head"${heads[it.id] ? ' hidden' : ''}>＋ Subtítulo</button><button type="button" class="cp-del" data-a="del" title="Quitar este producto de la lista" aria-label="Quitar ${esc(it.code)} de la lista">✕ Quitar</button></span>
+                <span class="cp-info-top"><strong>${esc(it.code)}</strong><span class="cp-stock" data-sk="${esc(it.code)}" hidden></span><button type="button" class="cp-addhead" data-a="head"${heads[it.id] ? ' hidden' : ''}>＋ Subtítulo</button><button type="button" class="cp-del" data-a="del" title="Quitar este producto de la lista" aria-label="Quitar ${esc(it.code)} de la lista">✕ Quitar</button></span>
                 <span class="cp-price-row"><span>Precio</span><input type="text" class="cp-price" inputmode="numeric" maxlength="16" data-pcode="${esc(it.code)}" value="${prices[it.code] != null ? esc(money(prices[it.code])) : ''}" placeholder="Sin precio" aria-label="Precio de ${esc(it.code)}"><button type="button" data-a="preset" title="Volver al precio del visor" hidden>↩</button><em></em></span>
                 <textarea rows="2" maxlength="120" data-code="${esc(it.code)}" placeholder="Otra información (opcional)">${esc(texts[it.code] || '')}</textarea>
             </span></li>`).join('');
@@ -191,6 +191,32 @@
         fetch('/api/nombres?codes=' + encodeURIComponent(codesInList.slice(0, 400).join(',')), { headers: { Accept: 'application/json' } })
             .then((r) => r.json()).then((d) => { Object.keys(d || {}).forEach((k) => { names[k] = String((d[k] && d[k].n) || ''); brands[k] = String((d[k] && d[k].m) || ''); }); drawNames(); }).catch(() => {});
     } catch (e) { /* sin nombres */ }
+    // Aviso de inventario (solo en pantalla, nunca va en el PDF): marca los productos con stock cero o bajo para quitarlos antes de generar
+    const stockInfo = {}; // código → {l: 'cero'|'bajo'|'ok', n?: cantidad}
+    function drawStock() {
+        list.querySelectorAll('.cp-stock').forEach((e) => {
+            const s = stockInfo[e.dataset.sk], bad = s && (s.l === 'cero' || s.l === 'bajo');
+            e.hidden = !bad;
+            if (bad) { e.className = 'cp-stock ' + s.l; e.textContent = s.l === 'cero' ? 'Sin stock' : 'Stock bajo' + (s.n != null ? ' (' + s.n + ')' : ''); }
+            e.closest('.cp-item').classList.toggle('is-lowstock', !!bad);
+        });
+        const cero = codesInList.filter((c) => stockInfo[c] && stockInfo[c].l === 'cero');
+        const bajo = codesInList.filter((c) => stockInfo[c] && stockInfo[c].l === 'bajo');
+        const box = $('cpStockWarn');
+        box.hidden = !(cero.length || bajo.length);
+        if (box.hidden) return;
+        $('cpStockTxt').textContent = '📦 Inventario: ' + (cero.length ? cero.length + ' sin stock' : '') + (cero.length && bajo.length ? ' y ' : '') + (bajo.length ? bajo.length + ' con stock bajo' : '') +
+            '. Revisa antes de enviar el catálogo: este aviso no sale en el PDF.';
+        $('cpStockDel').hidden = !cero.length;
+        $('cpStockDel').textContent = '✕ Quitar los ' + cero.length + ' sin stock';
+    }
+    try {
+        fetch('/api/stock?codes=' + encodeURIComponent(codesInList.slice(0, 400).join(',')), { headers: { Accept: 'application/json' } })
+            .then((r) => r.json()).then((d) => { Object.keys(d || {}).forEach((k) => { stockInfo[k] = d[k]; }); drawStock(); }).catch(() => {});
+    } catch (e) { /* sin aviso de inventario */ }
+    $('cpStockDel').addEventListener('click', () => {
+        items.filter((it) => stockInfo[it.code] && stockInfo[it.code].l === 'cero').map((it) => it.id).forEach((id) => removeItem(id));
+    });
     const txt = (code) => {
         const p = opts.price !== false ? priceOf(code) : 0;
         const t = clean(texts[code]);
@@ -301,7 +327,7 @@
         codesInList = [...new Set(items.map((it) => it.code))];
         $('cpCount').textContent = items.length ? '(' + items.length + ')' : '';
         if (!items.length) { $('cpBody').hidden = true; $('cpBar').hidden = true; $('cpEmpty').hidden = false; }
-        drawPrices(); stale();
+        drawPrices(); drawStock(); stale();
         msg('Quitaste ' + (items.length ? 'un producto: quedan ' + items.length + '.' : 'el último producto.') + ' Recarga la página para recuperar la lista.');
     }
     list.addEventListener('focusout', (e) => { if (e.target.classList && e.target.classList.contains('cp-price')) drawPrices(); });
