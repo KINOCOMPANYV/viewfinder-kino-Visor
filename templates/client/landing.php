@@ -31,6 +31,7 @@
 </head>
 
 <body>
+    <div style="background:#b91c1c;color:#fff;text-align:center;padding:12px;font-size:clamp(2rem,7vw,4rem);font-weight:800;line-height:1.1;letter-spacing:.06em;">PRUEBA</div>
     <!-- Header -->
     <header class="header">
         <div class="container header-inner">
