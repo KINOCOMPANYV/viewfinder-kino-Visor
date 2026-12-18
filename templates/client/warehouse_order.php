@@ -138,6 +138,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
                 <div class="pb-order" id="pbOrder"></div>
             </section>
             <div class="pb-prog" id="pbProg"></div>
+            <div class="pb-stockwarn" id="pbStockWarn" hidden></div>
             <div id="pbList"></div>
             <section class="pb-card" id="pbAddBox">
                 <h2>➕ Agregar más productos</h2>

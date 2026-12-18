@@ -269,6 +269,26 @@ if ($uri === '/api/precios') {
     exit;
 }
 
+// Aviso de inventario al armar PDF/pedidos: /api/stock?codes=A,B → {"A":{"l":"bajo","n":2}}. «n» (cantidad) solo con admin o clave de bodega.
+if ($uri === '/api/stock') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $codes = array_slice(array_values(array_unique(array_filter(array_map('trim', explode(',', (string) ($_GET['codes'] ?? ''))), 'strlen'))), 0, 400);
+    $showN = isBodegaAllowed() && (isAdminLoggedIn() || bodegaCookieValue() !== '');
+    $out = [];
+    if ($codes) {
+        $st = getDB()->prepare("SELECT p.sku, " . stockSql('p') . " AS st FROM products p WHERE p.sku IN (" . implode(',', array_fill(0, count($codes), '?')) . ")");
+        $st->execute($codes);
+        foreach ($st->fetchAll() as $r) {
+            $l = stockLevel($r['st']);
+            if ($l === '') continue;
+            $out[$r['sku']] = $showN ? ['l' => $l, 'n' => (int) $r['st']] : ['l' => $l];
+        }
+    }
+    echo json_encode((object) $out, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 // Nombre y marca de una lista de códigos (Catálogo PDF: nombre encima del código y resumen por marcas): /api/nombres?codes=A,B → {"A":{"n":"Reloj …","m":"MARCA"}}
 // Solo productos públicos; se omite el nombre que es igual al código (productos «Solo Drive»).
 if ($uri === '/api/nombres') {

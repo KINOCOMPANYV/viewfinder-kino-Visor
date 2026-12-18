@@ -294,6 +294,38 @@
             (can ? '<button type="button" class="pb-ledit" data-act="locedit" data-id="' + l.id + '">Ubicación – Editar</button>' : '') +
             '<span class="pb-help pb-locmsg" aria-live="polite"></span></div>';
     }
+    // Aviso de inventario (solo en pantalla): código → {l:'cero'|'bajo'|'ok', n?}
+    const STK = {};
+    async function ensureStock() {
+        if (!SID || offline) return;
+        const need = [...new Set(lines.map((l) => l.code).filter((c) => c && STK[c] === undefined))];
+        if (!need.length) return;
+        need.forEach((c) => { STK[c] = null; });
+        try {
+            for (let i = 0; i < need.length; i += 100) {
+                const part = need.slice(i, i + 100);
+                const r = await fetch('/api/stock?codes=' + encodeURIComponent(part.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const j = await r.json();
+                if (!r.ok) throw new Error('error');
+                part.forEach((c) => { STK[c] = j[c] || false; });
+            }
+        } catch (e) { need.forEach((c) => { if (STK[c] === null) delete STK[c]; }); return; }
+        const act = document.activeElement;
+        if (!(act && act.classList && (act.classList.contains('pb-locin') || act.tagName === 'TEXTAREA'))) drawList();
+    }
+    function stockHtml(l) {
+        const s = STK[l.code];
+        if (!s || (s.l !== 'cero' && s.l !== 'bajo')) return '';
+        const need = s.n != null && l.qty > s.n ? ' · pide ' + l.qty : '';
+        return '<span class="pb-stock ' + s.l + '">' + (s.l === 'cero' ? 'Sin stock' : 'Stock bajo' + (s.n != null ? ' (' + s.n + ')' : '')) + need + '</span>';
+    }
+    function drawStockWarn() {
+        const bad = lines.filter((l) => l.qty > 0 && STK[l.code] && (STK[l.code].l === 'cero' || STK[l.code].l === 'bajo'));
+        const cero = bad.filter((l) => STK[l.code].l === 'cero').length;
+        const box = $('pbStockWarn');
+        box.hidden = !bad.length;
+        if (bad.length) box.textContent = '📦 Inventario: ' + (cero ? cero + ' línea(s) sin stock' : '') + (cero && bad.length > cero ? ' y ' : '') + (bad.length > cero ? (bad.length - cero) + ' con stock bajo' : '') + '. Revisa antes de alistar.';
+    }
     async function ensureLoc() {
         if (!SID || offline) return;
         const need = [...new Set(lines.map((l) => l.code).filter((c) => c && LOC[c] === undefined))];
@@ -343,7 +375,7 @@
             : '<div class="pb-ph none">Foto no disponible</div>';
         const was = l.base && l.code !== l.base.code ? '<div class="pb-help">Antes: ' + esc(l.base.code) + ' <button type="button" class="btn btn-sm btn-secondary" data-act="undo" data-id="' + l.id + '">Deshacer cambio</button></div>' : '';
         return '<div class="pb-item' + (l.checked ? ' done' : '') + (l.qty === 0 ? ' gone' : '') + '" data-id="' + l.id + '">' + ph +
-            '<div class="pb-head"><div><div class="pb-code">' + esc(l.code) + '<span class="pb-tag ' + st.c + '">' + st.t + '</span></div>' +
+            '<div class="pb-head"><div><div class="pb-code">' + esc(l.code) + '<span class="pb-tag ' + st.c + '">' + st.t + '</span> ' + stockHtml(l) + '</div>' +
             '<div class="pb-name">' + esc(l.name || 'Sin nombre') + '</div>' +
             '<div class="pb-help">Pedido: ' + (l.orig ? l.origQty : 0) + (l.orig ? '' : ' (no estaba)') + '</div>' + was + '</div>' + locHtml(l) + '</div>' +
             '<div class="pb-ctl">' +
@@ -370,7 +402,7 @@
         }).join('') || '<div class="pb-card">✅ Todo chequeado.</div>';
         $('pbList').querySelectorAll('.pb-sw').forEach((e) => { e.hidden = true; });
         $('pbList').querySelectorAll('.pb-note').forEach((ta) => { if (ta.value.includes('\n') || ta.value.length > 40) grow(ta); });
-        drawTotal(); drawFin(); ensureLoc();
+        drawTotal(); drawFin(); drawStockWarn(); ensureLoc(); ensureStock();
     }
     function drawTotal() {
         const t = totals(), d = t.fin - t.orig;

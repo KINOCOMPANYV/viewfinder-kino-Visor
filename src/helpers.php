@@ -302,6 +302,21 @@ function stockTag($stock): string
     return (int) $stock > 0 ? '<span class="stock-tag in">In Stock</span>' : '<span class="stock-tag out">Out stock</span>';
 }
 
+/** Umbral de «stock bajo» (env STOCK_BAJO, por defecto 3 unidades): 1..umbral = bajo, 0 o menos = cero. */
+function lowStockLimit(): int
+{
+    $n = (int) env('STOCK_BAJO', '3');
+    return $n > 0 ? $n : 3;
+}
+
+/** 'cero' | 'bajo' | 'ok' | '' (sin dato). Solo para avisar al armar PDF/pedidos; nunca sale en el documento. */
+function stockLevel($stock): string
+{
+    if ($stock === null || $stock === '' || $stock === false) return '';
+    $n = (int) $stock;
+    return $n <= 0 ? 'cero' : ($n <= lowStockLimit() ? 'bajo' : 'ok');
+}
+
 /** Línea de precio para tarjetas y ficha; con $stock (ver stockSql) pone al lado «In Stock» / «Out stock». */
 function priceTag($price, string $class = 'card-price', $stock = null): string
 {
