@@ -304,7 +304,7 @@
         try {
             for (let i = 0; i < need.length; i += 100) {
                 const part = need.slice(i, i + 100);
-                const r = await fetch('/api/stock?codes=' + encodeURIComponent(part.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const r = await fetch('/api/stock?det=1&codes=' + encodeURIComponent(part.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
                 const j = await r.json();
                 if (!r.ok) throw new Error('error');
                 part.forEach((c) => { STK[c] = j[c] || false; });
@@ -315,9 +315,9 @@
     }
     function stockHtml(l) {
         const s = STK[l.code];
-        if (!s || (s.l !== 'cero' && s.l !== 'bajo')) return '';
+        if (!s) return '';
         const need = s.n != null && l.qty > s.n ? ' · pide ' + l.qty : '';
-        return '<span class="pb-stock ' + s.l + '">' + (s.l === 'cero' ? 'Sin stock' : 'Stock bajo' + (s.n != null ? ' (' + s.n + ')' : '')) + need + '</span>';
+        return '<span class="pb-stock ' + s.l + '">Inventario: ' + (s.n != null ? s.n : (s.l === 'cero' ? '0' : s.l === 'bajo' ? 'bajo' : 'hay')) + (s.l === 'cero' ? ' · sin stock' : s.l === 'bajo' ? ' · bajo' : '') + need + '</span>';
     }
     function drawStockWarn() {
         const bad = lines.filter((l) => l.qty > 0 && STK[l.code] && (STK[l.code].l === 'cero' || STK[l.code].l === 'bajo'));
