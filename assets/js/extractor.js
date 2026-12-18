@@ -238,18 +238,50 @@ let editing = false; // «✏️ Editar lista»: código, cantidad y precio en c
 let edited = false;  // la lista ya no es la leída del PDF
 const outRows = () => rows.filter((it) => it.code); // filas sin código (recién agregadas y vacías) no salen
 
+// Aviso de inventario por código (solo en pantalla; no va en los documentos ni al copiar)
+const STK = {}; // código → {l, n?} | false (sin dato) | null (pidiendo)
+function stkHtml(it) {
+    const s = STK[it.code];
+    if (s === undefined || s === null) return it.code ? '…' : '';
+    if (!s) return '<span class="stk-no">sin dato</span>';
+    const q = it.qty != null && s.n != null && it.qty > s.n ? ' · pide ' + it.qty : '';
+    return '<span class="pb-stock ' + s.l + '">' + (s.n != null ? s.n : (s.l === 'cero' ? '0' : s.l === 'bajo' ? 'bajo' : 'hay')) + (s.l === 'cero' ? ' · sin stock' : s.l === 'bajo' ? ' · bajo' : '') + q + '</span>';
+}
+function drawStkWarn() {
+    const bad = outRows().filter((it) => STK[it.code] && (STK[it.code].l === 'cero' || STK[it.code].l === 'bajo'));
+    const cero = bad.filter((it) => STK[it.code].l === 'cero').length, w = $('exStockWarn');
+    w.hidden = !bad.length;
+    if (bad.length) w.textContent = '📦 Inventario: ' + (cero ? cero + ' sin stock' : '') + (cero && bad.length > cero ? ' y ' : '') + (bad.length > cero ? (bad.length - cero) + ' con stock bajo' : '') + '. Revísalo antes de crear los documentos (este aviso no sale en ellos).';
+}
+async function ensureStk() {
+    const need = [...new Set(rows.map((it) => it.code).filter((c) => c && STK[c] === undefined))];
+    if (!need.length) return;
+    need.forEach((c) => { STK[c] = null; });
+    try {
+        for (let i = 0; i < need.length; i += 100) {
+            const part = need.slice(i, i + 100);
+            const r = await fetch('/api/stock?codes=' + encodeURIComponent(part.join(',')), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const j = await r.json();
+            if (!r.ok) throw new Error('error');
+            part.forEach((c) => { STK[c] = j[c] || false; });
+        }
+    } catch (e) { need.forEach((c) => { if (STK[c] === null) delete STK[c]; }); return; }
+    const act = document.activeElement;
+    if (!(act && act.classList && act.classList.contains('ex-cell'))) renderRows(); else drawStkWarn();
+}
 function renderRows() {
     $('exDiscHead').textContent = 'PRECIO -' + pct() + '%';
     $('exTable').classList.toggle('ex-editing', editing);
     $('exRows').innerHTML = rows.map((it, i) => editing
         ? '<tr data-i="' + i + '"><td><input class="ex-cell" data-f="code" maxlength="60" value="' + esc(it.code) + '" placeholder="código"></td><td class="sep"></td>' +
           '<td class="num"><input class="ex-cell num" data-f="qty" type="number" min="0" step="1" inputmode="numeric" value="' + (it.qty ?? '') + '"></td><td class="c-u">UNIDAD</td><td class="sep"></td>' +
-          '<td class="num c-price"><input class="ex-cell num" data-f="price" maxlength="30" value="' + esc(it.priceText) + '" placeholder="$0"><button type="button" class="ex-vp' + (it.fromVisor ? ' on' : '') + '" data-vp="' + i + '" title="' + (it.fromVisor ? 'Precio del visor (toca para volver al anterior)' : 'Usar el precio del visor') + '" aria-pressed="' + (it.fromVisor ? 'true' : 'false') + '">💲</button></td><td class="num c-disc">' + esc(discText(it)) + '</td>' +
+          '<td class="num c-price"><input class="ex-cell num" data-f="price" maxlength="30" value="' + esc(it.priceText) + '" placeholder="$0"><button type="button" class="ex-vp' + (it.fromVisor ? ' on' : '') + '" data-vp="' + i + '" title="' + (it.fromVisor ? 'Precio del visor (toca para volver al anterior)' : 'Usar el precio del visor') + '" aria-pressed="' + (it.fromVisor ? 'true' : 'false') + '">💲</button></td><td class="num c-disc">' + esc(discText(it)) + '</td><td class="c-stk">' + stkHtml(it) + '</td>' +
           '<td class="c-x"><button type="button" class="ex-del" data-del="' + i + '" title="Quitar esta línea" aria-label="Quitar">✕</button></td></tr>' +
-          '<tr class="ex-note-row" data-i="' + i + '"><td colspan="8"><textarea class="ex-cell ex-linenote" data-f="note" rows="1" maxlength="1000" placeholder="Nota de este producto (opcional, sale en la Cotización)">' + esc(it.note || '') + '</textarea></td></tr>'
+          '<tr class="ex-note-row" data-i="' + i + '"><td colspan="9"><textarea class="ex-cell ex-linenote" data-f="note" rows="1" maxlength="1000" placeholder="Nota de este producto (opcional, sale en la Cotización)">' + esc(it.note || '') + '</textarea></td></tr>'
         : '<tr><td>' + esc(it.code) + '</td><td class="sep"></td><td class="num">' + (it.qty ?? '') +
-          '</td><td class="c-u">UNIDAD</td><td class="sep"></td><td class="num c-price">' + esc(it.priceText) + '</td><td class="num c-disc">' + esc(discText(it)) + '</td><td class="c-x"></td></tr>' +
-          (it.note ? '<tr class="ex-note-row"><td colspan="8" class="ex-note-txt">📝 ' + esc(it.note) + '</td></tr>' : '')).join('');
+          '</td><td class="c-u">UNIDAD</td><td class="sep"></td><td class="num c-price">' + esc(it.priceText) + '</td><td class="num c-disc">' + esc(discText(it)) + '</td><td class="c-stk">' + stkHtml(it) + '</td><td class="c-x"></td></tr>' +
+          (it.note ? '<tr class="ex-note-row"><td colspan="9" class="ex-note-txt">📝 ' + esc(it.note) + '</td></tr>' : '')).join('');
+    drawStkWarn(); ensureStk();
     $('exAddRow').hidden = !editing;
     $('exVpBar').hidden = !editing;
     $('exEdit').textContent = editing ? '✅ Listo' : '✏️ Editar lista';

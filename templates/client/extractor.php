@@ -65,6 +65,7 @@
         .ex-table td.num, .ex-table th.num { text-align:right; }
         .ex-table .sep { width:1.2rem; padding:0; }
         .ex-hide-price .c-price, .ex-hide-disc .c-disc { display:none; }
+        .ex-table .c-stk { font-size:0.8rem; }
         .ex-table .c-x { display:none; width:2rem; padding:0 0.2rem; }
         .ex-editing .c-x { display:table-cell; }
         .ex-cell { width:100%; min-width:3.2rem; box-sizing:border-box; padding:0.25rem 0.4rem; background:var(--color-surface,#1c1c1e); color:var(--color-text,#f0f0f0); border:1px solid #c4a46b; border-radius:6px; font:inherit; }
@@ -178,11 +179,12 @@
                     <span id="exVpMsg" class="ex-help" style="margin:0" aria-live="polite"></span>
                     <span id="exCopyMsg" class="ex-help" style="margin:0" aria-live="polite"></span>
                 </div>
+                <p class="pb-stockwarn" id="exStockWarn" hidden></p>
                 <div class="ex-table-wrap">
                     <table class="ex-table ex-hide-disc" id="exTable">
                         <thead><tr>
                             <th>codigo</th><th class="sep"></th><th class="num">cantidad</th><th class="c-u">UNIDAD</th><th class="sep"></th>
-                            <th class="num c-price">PRECIO</th><th class="num c-disc" id="exDiscHead">PRECIO -40%</th><th class="c-x"></th>
+                            <th class="num c-price">PRECIO</th><th class="num c-disc" id="exDiscHead">PRECIO -40%</th><th class="c-stk">INVENTARIO</th><th class="c-x"></th>
                         </tr></thead>
                         <tbody id="exRows"></tbody>
                     </table>
