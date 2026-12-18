@@ -269,12 +269,11 @@ if ($uri === '/api/precios') {
     exit;
 }
 
-// Aviso de inventario al armar PDF/pedidos: /api/stock?codes=A,B → {"A":{"l":"bajo","n":2}}. «n» (cantidad) solo con admin o clave de bodega.
+// Aviso de inventario al armar PDF/pedidos: /api/stock?codes=A,B → {"A":{"l":"bajo","n":2}}. «n» = cantidad exacta (decisión del dueño 2026-12-18: la ve cualquiera en estas pantallas).
 if ($uri === '/api/stock') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     $codes = array_slice(array_values(array_unique(array_filter(array_map('trim', explode(',', (string) ($_GET['codes'] ?? ''))), 'strlen'))), 0, 400);
-    $showN = isAdminLoggedIn() || (isBodegaAllowed() && (bodegaCookieValue() !== '' || ($_GET['det'] ?? '') === '1')); // det=1: Pedido de bodega (ya exige clave si PEDIDOS_CLAVE existe)
     $out = [];
     if ($codes) {
         $st = getDB()->prepare("SELECT p.sku, " . stockSql('p') . " AS st FROM products p WHERE p.sku IN (" . implode(',', array_fill(0, count($codes), '?')) . ")");
@@ -282,7 +281,7 @@ if ($uri === '/api/stock') {
         foreach ($st->fetchAll() as $r) {
             $l = stockLevel($r['st']);
             if ($l === '') continue;
-            $out[$r['sku']] = $showN ? ['l' => $l, 'n' => (int) $r['st']] : ['l' => $l];
+            $out[$r['sku']] = ['l' => $l, 'n' => (int) $r['st']];
         }
     }
     echo json_encode((object) $out, JSON_UNESCAPED_UNICODE);
