@@ -196,8 +196,8 @@
     function drawStock() {
         list.querySelectorAll('.cp-stock').forEach((e) => {
             const s = stockInfo[e.dataset.sk], bad = s && (s.l === 'cero' || s.l === 'bajo');
-            e.hidden = !bad;
-            if (bad) { e.className = 'cp-stock ' + s.l; e.textContent = s.l === 'cero' ? 'Sin stock' : 'Stock bajo' + (s.n != null ? ' (' + s.n + ')' : ''); }
+            e.hidden = !s;
+            if (s) { e.className = 'cp-stock ' + s.l; e.textContent = 'Inventario: ' + (s.n != null ? s.n : (s.l === 'cero' ? '0' : s.l === 'bajo' ? 'bajo' : 'hay')) + (s.l === 'cero' ? ' · sin stock' : s.l === 'bajo' ? ' · bajo' : ''); }
             e.closest('.cp-item').classList.toggle('is-lowstock', !!bad);
         });
         const cero = codesInList.filter((c) => stockInfo[c] && stockInfo[c].l === 'cero');
