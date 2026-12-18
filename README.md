@@ -1,6 +1,6 @@
 # Viewfinder Kino Visor
 
-Centro de contenido para distribuidores. Busca por SKU, consulta fichas de producto, y descarga fotos/videos.
+Centro de contenido para distribuidores. Busca por SKU, consulta fichas de producto y descarga fotos/videos.
 
 ## Requisitos
 
