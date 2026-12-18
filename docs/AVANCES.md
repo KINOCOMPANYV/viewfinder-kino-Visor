@@ -195,6 +195,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
 ## Historial (1 línea por PR)
+- 2026-12-18 (decisión del dueño): la cantidad exacta de inventario se ve para TODOS en Extractor, Catálogo PDF y Pedido de bodega (antes solo admin/bodega); `/api/stock` siempre devuelve `n`. Las tarjetas públicas siguen sin cantidad («In Stock»/«Out stock»).
 - 2026-12-18: Extractor → tabla «Resultado» con columna **INVENTARIO** por código (cantidad; naranja bajo, rojo sin stock, «pide X» si la cantidad supera el stock) y resumen arriba, antes de «Crear con esta lista». Solo en pantalla: no va a Copiar resultado ni a los documentos. Usa `/api/stock`.
 - 2026-12-18: el aviso de inventario ahora muestra SIEMPRE la cantidad por producto («Inventario: 24», naranja si es bajo, rojo si es 0) en Catálogo PDF y Pedido de bodega. La cantidad sale con admin logueado o clave de bodega; el Pedido de bodega la pide con `/api/stock?det=1`. Solo main.
 - 2026-12-18: aviso de inventario al armar Catálogo PDF y Pedido de bodega (solo en pantalla, NO sale en el PDF): etiqueta «Sin stock» (≤0) / «Stock bajo» (1 a `STOCK_BAJO`, por defecto 3) por producto, resumen arriba y botón «Quitar los N sin stock» en el Catálogo PDF; en el pedido de bodega también «pide X» si el pedido supera el stock. `GET /api/stock?codes=` (cantidad exacta solo con admin o clave de bodega). Solo main.
