@@ -3658,3 +3658,7 @@ a.active, .filter-field.on, summary.filter-field.on { background: var(--color-su
 .cp-stockwarn { margin: 0.5rem 0; padding: 0.55rem 0.75rem; border: 1px solid var(--color-warning); border-radius: 8px; font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .pb-stockwarn { margin: 0.5rem 0; padding: 0.55rem 0.75rem; border: 1px solid var(--color-warning); border-radius: 8px; font-size: 0.9rem; }
 .cp-stock.ok, .pb-stock.ok { color: var(--color-text-muted, inherit); background: transparent; font-weight: 600; }
+
+/* 📍 Ubicación en tarjetas (editable sin entrar a la ficha) */
+.card-loc { display: flex; align-items: center; gap: .25rem; font-size: .72rem; color: var(--color-text-muted, #888); margin: .2rem 0; }
+.card-loc-input { flex: 1; min-width: 0; width: 100%; padding: .15rem .35rem; border: 1px solid var(--color-border, #ccc); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
