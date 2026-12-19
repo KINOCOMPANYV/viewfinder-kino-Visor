@@ -330,7 +330,7 @@ function locationField(string $sku, $loc, bool $inSheet): string
         $js = '<script src="/assets/js/location_edit.js?v=' . APP_VERSION . '" data-csrf="' . e(csrfToken()) . '" defer></script>';
     }
     return '<label class="card-loc card-loc-edit">📍 <input type="text" class="card-loc-input" maxlength="100" value="' . e($loc)
-        . '" data-old="' . e($loc) . '" data-code="' . e($sku) . '" placeholder="Ubicación" aria-label="Ubicación de ' . e($sku) . '"></label>' . $js;
+        . '" data-old="' . e($loc) . '" data-code="' . e($sku) . '" placeholder="Ubicación" aria-label="Ubicación de ' . e($sku) . '"><span class="loc-pencil" aria-hidden="true">✏️</span></label>' . $js;
 }
 
 /** Línea de precio para tarjetas y ficha; con $stock (ver stockSql) pone al lado «In Stock» / «Out stock». */
