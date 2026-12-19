@@ -20,24 +20,24 @@ class Orders
         'cancelado' => 'Cancelado',
         'eliminado' => 'Eliminado',
     ];
-    /** Quién puede pasar a cada etapa (dev/admin siempre). Matriz etapa × rol aprobada 2026-11-27 (docs/AVANCES.md). */
+    /** Quién puede pasar a cada etapa (dev/admin siempre). Desde 2026-12-19 solo hay Básico y Admin: el Básico mueve todas las etapas. */
     private const WHO = [
-        'por_alistar' => ['vendedor', 'facturacion'],
-        'en_alistamiento' => ['bodega'],
-        'listo_facturar' => ['bodega'],
-        'facturado' => ['facturacion'],
-        'cancelado' => ['facturacion'], // regla 5: solo Admin o Facturación
+        'por_alistar' => ['basico'],
+        'en_alistamiento' => ['basico'],
+        'listo_facturar' => ['basico'],
+        'facturado' => ['basico'],
+        'cancelado' => ['basico'],
     ];
     /** Acciones dentro del pedido (dev/admin siempre). El servidor las valida en orders_v2.php y warehouse_orders.php. */
     private const CAN = [
-        'alistar' => ['bodega'],              // cantidades, «Alistado», nota, finalizar
-        'desbloquear' => ['facturacion'],     // abrir un producto ya alistado (con su contraseña)
-        'facturar' => ['facturacion'],        // marcar / quitar «Facturado»
-        'descuento' => ['vendedor', 'facturacion'],
+        'alistar' => ['basico'],              // cantidades, «Alistado», nota, finalizar, ubicación
+        'desbloquear' => ['basico'],          // abrir un producto ya alistado (con su contraseña)
+        'facturar' => ['basico'],             // marcar / quitar «Facturado»
+        'descuento' => ['basico'],            // hasta MAX_SELLER_DISCOUNT; más, solo Admin
     ];
     /** Formas de pago (como en KYTE «Ir al pago»). Se guardan en client_orders.pay_method. */
     public const PAY = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'contra_entrega' => 'Contra entrega', 'credito' => 'Crédito', 'otro' => 'Otro'];
-    /** Editar un pedido (productos, cliente, observación, pago): quien lo confirma (Vendedor, Facturación, Admin), solo en «Recibido». */
+    /** Editar un pedido (productos, cliente, observación, pago): quien lo confirma (Básico o Admin), solo en «Recibido». */
     public static function canEdit(string $role, array $o): bool
     {
         return $o['stage'] === 'recibido' && !empty($o['client_order_id']) && self::canMove($role, 'por_alistar');
@@ -83,7 +83,7 @@ class Orders
     }
 
     /** Quién tiene que actuar en cada etapa (texto para la lista). */
-    public const TURN = ['recibido' => 'Vendedor / Facturación', 'por_alistar' => 'Bodega', 'en_alistamiento' => 'Bodega', 'listo_facturar' => 'Facturación'];
+    public const TURN = ['recibido' => 'confirmar', 'por_alistar' => 'alistar', 'en_alistamiento' => 'alistar', 'listo_facturar' => 'facturar'];
 
     /** Siguiente paso que le toca a este rol: ['move'=>etapa,'label'=>…] (botón directo), ['go'=>'#alistar','label'=>…] (abre el pedido) o null. */
     public static function nextAction(string $role, string $stage): ?array
@@ -181,13 +181,13 @@ class Orders
     }
 
     /**
-     * Devuelve el pedido a una etapa anterior (Admin, Dev o Facturación, motivo obligatorio). Si estaba facturado, quita la marca;
+     * Devuelve el pedido a una etapa anterior (Básico o Admin, motivo obligatorio). Si estaba facturado, quita la marca;
      * si vuelve a alistamiento, reabre el checklist de bodega (los productos ya alistados siguen marcados y se desbloquean con clave).
      * Queda en el historial. Devuelve mensaje de error o null.
      */
     public static function revert(PDO $db, int $id, string $to, string $reason, ?array $user, string $role): ?string
     {
-        if (!self::canDelete($role)) return 'Tu perfil no puede devolver pedidos. Lo hace Facturación o Administración.';
+        if (!self::canDelete($role)) return 'Tu perfil no puede devolver pedidos. Lo hace el equipo (Básico o Admin).';
         if (trim($reason) === '') return 'Escribe el motivo para devolver el pedido.';
         $s = $db->prepare('SELECT stage, warehouse_order_id FROM orders WHERE id = ?');
         $s->execute([$id]);
@@ -212,10 +212,10 @@ class Orders
         return null;
     }
 
-    /** Quién puede eliminar un pedido (aunque esté facturado): Admin, Dev y Facturación. */
+    /** Quién puede eliminar o devolver un pedido (aunque esté facturado): Básico y Admin, con la clave de borrado. */
     public static function canDelete(string $role): bool
     {
-        return in_array($role, ['admin', 'dev', 'facturacion'], true);
+        return in_array($role, ['admin', 'dev', 'basico'], true);
     }
 
     /** ¿La clave de borrado (env PEDIDOS_DELETE_PASSWORD) es la correcta? Sin variable, borrar está apagado. */
@@ -233,7 +233,7 @@ class Orders
      */
     public static function softDelete(PDO $db, int $id, string $reason, ?array $user, string $role, bool $byWarehouseId = false): ?string
     {
-        if (!self::canDelete($role)) return 'Tu perfil no puede eliminar pedidos. Lo hace Facturación o Administración.';
+        if (!self::canDelete($role)) return 'Tu perfil no puede eliminar pedidos. Lo hace el equipo (Básico o Admin).';
         if (trim($reason) === '') return 'Escribe el motivo para eliminar el pedido.';
         $st = $db->prepare('SELECT id, stage, warehouse_order_id FROM orders WHERE ' . ($byWarehouseId ? 'warehouse_order_id' : 'id') . ' = ?');
         $st->execute([$id]);
@@ -299,7 +299,7 @@ class Orders
             if (!$o) {
                 $id = self::create($db, ['stage' => 'por_alistar', 'origin' => 'extractor', 'customer_name' => $w['client'], 'warehouse_order_id' => $whId,
                     'items_count' => $w['items_count'], 'created_by' => 'Lista Bodega' . ($user ? ' · ' . ($user['name'] !== '' ? $user['name'] : $user['username']) : ''),
-                    'seller_user_id' => ($role === 'vendedor' && $user) ? (int) $user['id'] : null, 'user' => $user]);
+                    'seller_user_id' => ($role === 'basico' && $user) ? (int) $user['id'] : null, 'user' => $user]);
                 $o = ['id' => $id, 'stage' => 'por_alistar'];
             }
             $to = $w['invoiced_at'] ? 'facturado' : ($w['status'] === 'listo' ? 'listo_facturar' : ((int) $w['checked_count'] > 0 ? 'en_alistamiento' : 'por_alistar'));

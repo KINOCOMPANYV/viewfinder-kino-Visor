@@ -2,7 +2,7 @@
 /**
  * Pedidos bodega (tabla warehouse_orders, migración 035). JSON, solo personal (requireStaff en index.php; vendedor = solo su cartera), POST con X-CSRF-TOKEN.
  * $woAction: 'list' (GET) | 'create' (POST {order}) | 'get' (GET, $woId) | 'save' (POST {lines, who, checked, total, done}, $woId)
- *   | 'delete' (POST {password, reason}, $woId): marca el pedido «Eliminado» (Admin/Dev/Facturación) si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
+ *   | 'delete' (POST {password, reason}, $woId): marca el pedido «Eliminado» (Básico/Admin) si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
  *   | 'invoice' (POST {on}, $woId): marca (on=true) o quita la marca «Facturado» (invoiced_at) de un pedido listo.
  * El checklist y el PDF siguen en el dispositivo (assets/js/warehouse_order.js); aquí solo se guarda el pedido y su avance.
  */
@@ -23,7 +23,7 @@ if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'setloc'], true)
         jsonResponse(['error' => 'Token inválido. Recarga la página.'], 403);
     }
 }
-// Permisos por rol (matriz 2026-11-27): alistar = Bodega/Admin; marcar facturado = Facturación/Admin.
+// Permisos por rol (2026-12-19): alistar y marcar facturado = Básico/Admin (Orders::can).
 require_once __DIR__ . '/../services/Orders.php';
 if ($woAction === 'save' && !Orders::can(currentRole(), 'alistar')) {
     jsonResponse(['error' => 'Tu perfil no puede alistar. Lo hace Bodega o Administración.'], 403);
@@ -32,7 +32,7 @@ if ($woAction === 'setloc' && !Orders::can(currentRole(), 'alistar')) { // escri
     jsonResponse(['error' => 'Tu perfil no puede cambiar ubicaciones. Lo hace Bodega o Administración.'], 403);
 }
 if ($woAction === 'invoice' && !Orders::can(currentRole(), 'facturar')) {
-    jsonResponse(['error' => 'Tu perfil no puede marcar facturado. Lo hace Facturación o Administración.'], 403);
+    jsonResponse(['error' => 'Tu perfil no puede marcar facturado. Lo hace el equipo (Básico o Admin).'], 403);
 }
 session_write_close();
 
@@ -157,7 +157,7 @@ if ($woAction === 'create') {
 }
 
 if ($woAction === 'delete') {
-    // «Borrar» = Eliminado con motivo e historial (Admin, Dev o Facturación + clave); el checklist se oculta, no se destruye.
+    // «Borrar» = Eliminado con motivo e historial (Básico o Admin + clave); el checklist se oculta, no se destruye.
     $err = Orders::deletePasswordOk((string) ($input['password'] ?? ''));
     if ($err) {
         jsonResponse(['error' => $err], str_contains($err, 'apagado') ? 403 : 403);
@@ -207,7 +207,7 @@ if ($woAction === 'save') {
     }
     $done = !empty($input['done']);
     // Candado: un producto ya «Alistado» (o todo el pedido, si está listo) solo cambia con la clave de un usuario
-    // Administrador, Desarrollador o Facturación (el de bodega no puede). La clave llega en `unlock` y se valida aquí.
+    // Básico o Admin (Orders::can 'desbloquear'). La clave llega en `unlock` y se valida aquí.
     $lockSt = $db->prepare('SELECT lines_json, status FROM warehouse_orders WHERE id = ?');
     $lockSt->execute([$woId]);
     $lockRow = $lockSt->fetch(PDO::FETCH_ASSOC);
@@ -259,7 +259,7 @@ if ($woAction === 'save') {
         }
         if (!$ok) {
             sleep(1);
-            jsonResponse(['error' => $pw === '' ? 'Este producto ya está alistado. Solo Administración o Facturación pueden cambiarlo con su contraseña.' : 'Contraseña incorrecta.', 'locked' => true], 403);
+            jsonResponse(['error' => $pw === '' ? 'Este producto ya está alistado. Para cambiarlo, escribe tu contraseña (Básico o Admin).' : 'Contraseña incorrecta.', 'locked' => true], 403);
         }
     }
     // Precios bloqueados: el alistador no los cambia. Se conserva el precio ya guardado (o el original si

@@ -638,11 +638,7 @@ if ($uri === '/api/inventario/subir') {
 }
 
 if ($uri === '/admin/inventario') {
-    if (currentRole() === 'facturacion') {
-        // Facturación solo entra a ajustar existencias a mano (el controlador oculta y bloquea lo demás)
-    } else {
-        requireAdmin();
-    }
+    requireAdmin(); // inventario: solo Admin (el Básico no cambia existencias)
     include __DIR__ . '/src/controllers/admin_inventory.php';
     exit;
 }
