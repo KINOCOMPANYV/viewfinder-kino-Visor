@@ -455,3 +455,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-19 (decisión del dueño): el stock público (In Stock/Out stock, filtros) sale primero del STOCK de la Hoja master (SYS, KYTE y TABLASK la escriben); `sys_stock` solo para productos Solo Drive. Antes `sys_stock` ganaba y el stock KYTE no se veía (C8498L-5). `stockSql()` en `src/helpers.php`.
 - 2026-12-19 Plan agotados visor ↔ KINO CATÁLOGO CONTROL (Google Fotos): `docs/PLAN_AGOTADOS.md`.
 - 2026-12-19 Agotados → Google Fotos, etapas 1 y 2 (PR #271): ver `docs/PLAN_AGOTADOS.md`.
+- 2026-12-19 Agotados «inteligente» (dueño): Admin → Agotados lista lo que el sistema ya sabe (stock 0, con foto) por carpeta, con «Mandar» uno por uno, por carpeta y todos los nuevos por lotes; «volvieron a tener stock» → devolver al álbum. Ojo: `products.stock` es INT NOT NULL DEFAULT 0, así que un STOCK vacío en la hoja cuenta como agotado (igual que «Out stock»).

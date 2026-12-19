@@ -1,8 +1,10 @@
 <?php
 /**
  * Admin — Agotados hacia Google Fotos (GET/POST /admin/agotados). Plan: docs/PLAN_AGOTADOS.md (etapa 1).
- * Pegar códigos → «Ver previo» (cuáles existen en el visor) → «Mandar» (anota en `agotados` y envía a KINO CATÁLOGO CONTROL).
- * POST action=previo | enviar (codes, modo = agotado|disponible) | reintentar. Todos con csrf_token.
+ * El sistema SABE qué está agotado (stock 0 en la Hoja master, con foto): lista por carpeta con «Mandar» uno por uno,
+ * por carpeta, o todos los nuevos por lotes; y «volvieron a tener stock» para devolverlos al álbum (decisión del dueño 2026-12-19).
+ * Aparte, a mano: pegar códigos → «Ver previo» → «Mandar». Todo anota en `agotados` y envía a KINO CATÁLOGO CONTROL.
+ * POST: uno=CÓDIGO | carpeta=ID | todos=1 | devolver=1 | action=previo|enviar|reintentar (con codes, modo). Todos con csrf_token.
  */
 require_once __DIR__ . '/../services/Agotados.php';
 
@@ -19,13 +21,41 @@ try {
 }
 
 if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    @set_time_limit(180);
     $post = $_POST['action'] ?? '';
     $mode = ($_POST['modo'] ?? '') === 'disponible' ? 'disponible' : 'agotado';
     $codes = Agotados::parseCodes($_POST['codes'] ?? '');
+    $sendBatch = function (array $codes, string $action, string $what) use ($db): string {
+        $n = Agotados::queue($db, $codes, $action, 'admin', 'admin', $what);
+        $r = Agotados::flushAll($db, 3, 25);
+        $label = $action === 'agotado' ? 'agotados' : 'disponibles';
+        if ($r['error']) return "Se anotaron {$n} {$label} ({$what}), pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.';
+        $m = "✅ {$n} {$label} ({$what}): enviados {$r['sent']}" . ($r['pending'] ? ", faltan {$r['pending']} (se mandan solos cada 5 min)" : '') . '.';
+        if ($r['not_found']) $m .= ' Sin foto aún en los álbumes: ' . count($r['not_found']) . ' (el robot los quita cuando los aprenda).';
+        return $m;
+    };
     if (!verifyCsrf()) {
         $err = 'Token CSRF inválido. Recarga la página.';
+    } elseif (isset($_POST['uno']) || isset($_POST['carpeta']) || isset($_POST['todos']) || isset($_POST['devolver'])) {
+        if (isset($_POST['devolver'])) {
+            $back = array_column(Agotados::backInStock($db), 'sku');
+            $msg = $back ? $sendBatch($back, 'disponible', 'volvieron a tener stock') : 'No hay productos para devolver.';
+        } elseif (isset($_POST['uno'])) {
+            $one = Agotados::parseCodes((string) $_POST['uno']);
+            $msg = $one ? $sendBatch($one, 'agotado', $one[0]) : 'Código inválido.';
+        } else {
+            $all = Agotados::systemList($db);
+            $pick = [];
+            $fid = isset($_POST['carpeta']) ? (string) $_POST['carpeta'] : null;
+            foreach ($all as $r) {
+                if ($r['state'] !== 'nuevo') continue;
+                if ($fid !== null && (string) ($r['folder_id'] ?? '') !== ($fid === '-' ? '' : $fid)) continue;
+                $pick[] = $r['sku'];
+            }
+            $msg = $pick ? $sendBatch($pick, 'agotado', $fid !== null ? 'carpeta' : 'todos los nuevos') : 'No hay agotados nuevos para mandar.';
+        }
     } elseif ($post === 'reintentar') {
-        $r = Agotados::flush($db, 20);
+        $r = Agotados::flushAll($db, 3, 25);
         $msg = $r['sent'] ? "✅ Se enviaron {$r['sent']} códigos." : ($r['error'] ?: 'No había nada pendiente.');
     } elseif (!in_array($post, ['previo', 'enviar'], true)) {
         $err = 'Acción desconocida.';
@@ -60,6 +90,27 @@ if ($tableOk) {
     $pending = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
 }
 $configured = Agotados::configured();
+$sys = [];
+$byFolder = [];
+$back = [];
+$counts = ['nuevo' => 0, 'pendiente' => 0, 'enviado' => 0, 'error' => 0];
+if ($tableOk) {
+    $folderLabel = [];
+    try {
+        foreach (catalogFolderOptions($db) as $fo) $folderLabel[$fo['id']] = $fo['label'];
+        foreach ($db->query("SELECT file_id, name FROM drive_index WHERE is_folder = 1") as $f) $folderLabel += [$f['file_id'] => $f['name']];
+    } catch (\Throwable $e) { /* sin índice: todo queda en «Sin carpeta» */ }
+    $sys = Agotados::systemList($db);
+    foreach ($sys as $r) {
+        $counts[$r['state']] = ($counts[$r['state']] ?? 0) + 1;
+        $fid = (string) ($r['folder_id'] ?? '');
+        $byFolder[$fid] ??= ['label' => $fid !== '' ? ($folderLabel[$fid] ?? 'Carpeta sin nombre') : 'Sin carpeta', 'rows' => [], 'nuevo' => 0];
+        $byFolder[$fid]['rows'][] = $r;
+        if ($r['state'] === 'nuevo') $byFolder[$fid]['nuevo']++;
+    }
+    uasort($byFolder, fn($a, $b) => $b['nuevo'] <=> $a['nuevo'] ?: strcmp($a['label'], $b['label']));
+    $back = Agotados::backInStock($db);
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -109,9 +160,50 @@ $configured = Agotados::configured();
                 <div class="ag-msg err">Falta conectar con el panel de Google Fotos: pon <b>AGOTADOS_API_URL</b> y <b>AGOTADOS_API_TOKEN</b> en las variables de Railway. Mientras tanto los códigos solo se anotan.</div>
             <?php endif; ?>
 
+            <form method="post" action="/admin/agotados">
+                <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                <section class="ag-card">
+                    <p>
+                        <b>Agotados que el sistema ya conoce</b> (stock 0 en la Hoja master, con foto): <b><?= count($sys) ?></b> en total.
+                        <span class="ag-st-pendiente"><?= (int) $counts['nuevo'] ?> nuevos</span> ·
+                        <span class="ag-st-enviado"><?= (int) $counts['enviado'] ?> ya enviados</span> ·
+                        <span><?= (int) $counts['pendiente'] ?> pendientes</span><?= $counts['error'] ? ' · <span class="ag-st-error">' . (int) $counts['error'] . ' con error</span>' : '' ?>.
+                        Mandar quita la foto de los álbumes de Google Fotos (no se borra). Las tandas son de 500.
+                    </p>
+                    <div class="ag-row">
+                        <?php if ($counts['nuevo']): ?>
+                            <button class="btn btn-primary" type="submit" name="todos" value="1" onclick="return confirm('¿Mandar los <?= (int) $counts['nuevo'] ?> agotados nuevos a Google Fotos, por lotes?\nSe quitan sus fotos de los álbumes (no se borran).')">🚫 Mandar todos los nuevos (<?= (int) $counts['nuevo'] ?>)</button>
+                        <?php else: ?><span class="muted">No hay agotados nuevos por mandar.</span><?php endif; ?>
+                        <?php if ($back): ?>
+                            <button class="btn btn-secondary" type="submit" name="devolver" value="1" onclick="return confirm('¿Devolver a los álbumes los <?= count($back) ?> productos que ya tienen stock otra vez?')">✅ Volvieron a tener stock: devolver <?= count($back) ?></button>
+                        <?php endif; ?>
+                    </div>
+                </section>
+                <?php foreach ($byFolder as $fid => $g): ?>
+                    <details class="ag-card">
+                        <summary style="cursor:pointer;"><b><?= e($g['label']) ?></b> · <?= count($g['rows']) ?> agotados<?= $g['nuevo'] ? ' · <span class="ag-st-pendiente">' . (int) $g['nuevo'] . ' nuevos</span>' : '' ?></summary>
+                        <?php if ($g['nuevo']): ?>
+                            <div class="ag-row"><button class="btn btn-sm btn-primary" type="submit" name="carpeta" value="<?= e($fid === '' ? '-' : $fid) ?>" onclick="return confirm('¿Mandar los <?= (int) $g['nuevo'] ?> agotados nuevos de esta carpeta?')">🚫 Mandar los <?= (int) $g['nuevo'] ?> de esta carpeta</button></div>
+                        <?php endif; ?>
+                        <div style="overflow-x:auto;"><table class="ag-table">
+                            <thead><tr><th>Código</th><th>Nombre</th><th>Estado</th><th></th></tr></thead>
+                            <tbody><?php foreach (array_slice($g['rows'], 0, 300) as $r): ?>
+                                <tr>
+                                    <td class="code"><?= e($r['sku']) ?></td>
+                                    <td><?= e($r['name']) ?></td>
+                                    <td class="<?= $r['state'] === 'enviado' ? 'ag-st-enviado' : ($r['state'] === 'error' ? 'ag-st-error' : 'ag-st-pendiente') ?>"><?= e(['nuevo' => 'nuevo', 'pendiente' => 'pendiente', 'enviado' => '✅ enviado', 'error' => 'error'][$r['state']] ?? $r['state']) ?></td>
+                                    <td><?php if ($r['state'] !== 'enviado'): ?><button class="btn btn-sm btn-secondary" type="submit" name="uno" value="<?= e($r['sku']) ?>">🚫 Mandar</button><?php endif; ?></td>
+                                </tr>
+                            <?php endforeach; ?></tbody>
+                        </table></div>
+                        <?php if (count($g['rows']) > 300): ?><p>Se muestran 300 de <?= count($g['rows']) ?>; «Mandar los de esta carpeta» manda todos los nuevos.</p><?php endif; ?>
+                    </details>
+                <?php endforeach; ?>
+            </form>
+
             <section class="ag-card">
                 <p>
-                    Pega los códigos (uno por línea, o separados por coma o espacio). <b>Agotado</b> quita la foto de los álbumes de Google Fotos;
+                    <b>A mano:</b> pega los códigos (uno por línea, o separados por coma o espacio). <b>Agotado</b> quita la foto de los álbumes de Google Fotos;
                     <b>Disponible</b> la vuelve a poner. Las fotos nunca se borran. Máximo 500 por vez.
                 </p>
                 <form method="post" action="/admin/agotados">

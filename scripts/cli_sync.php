@@ -46,7 +46,7 @@ if ($step === 'carpetas') {
 }
 if ($step === 'agotados') {
     require_once __DIR__ . '/../src/services/Agotados.php';
-    $r = Agotados::flush(getDB(), 20);
+    $r = Agotados::flushAll(getDB(), 10, 25); // hasta 5.000 por vuelta (tandas de 500)
     echo '[' . date('Y-m-d H:i:s') . '] Agotados: ' . json_encode($r, JSON_UNESCAPED_UNICODE) . "\n";
     exit(0);
 }
