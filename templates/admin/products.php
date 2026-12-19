@@ -247,7 +247,7 @@
                                 <td class="c-loc">
                                     <?php if ($p['in_sheet']): ?>
                                         <input type="text" class="form-input loc-input" maxlength="100" value="<?= e((string) $p['location']) ?>" data-code="<?= e($p['sku']) ?>" data-old="<?= e((string) $p['location']) ?>"
-                                               placeholder="Sin ubicación" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveLoc(this)" aria-label="Ubicación de <?= e($p['sku']) ?>">
+                                               placeholder="Sin ubicación" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" oninput="this.classList.remove('loc-ok')" onblur="saveLoc(this)" aria-label="Ubicación de <?= e($p['sku']) ?>"> <span class="loc-pencil" aria-hidden="true">✏️</span>
                                     <?php else: ?>
                                         <span class="cell-muted" title="Solo se guarda para productos de la Hoja master">—</span>
                                     <?php endif; ?>
@@ -290,6 +290,7 @@
 
     <div class="toast-container" id="toast-container"></div>
 
+    <script src="/assets/js/location_edit.js?v=<?= APP_VERSION ?>"></script>
     <script>
         const CSRF = '<?= csrfToken() ?>';
         const FILTERS = <?= json_encode($filters, JSON_UNESCAPED_UNICODE) ?>;
@@ -423,15 +424,8 @@
             if (val === input.dataset.old) { input.value = val; return; }
             input.classList.add('saving');
             try {
-                const resp = await fetch('/pedidos-alistar/api/ubicacion', {
-                    method: 'POST', credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
-                    body: JSON.stringify({ code: input.dataset.code, ubicacion: val }),
-                });
-                const data = await resp.json().catch(() => ({}));
-                if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo guardar la ubicación');
-                input.value = input.dataset.old = data.ubicacion;
-                input.classList.add('saved');
+                input.value = input.dataset.old = await window.kinoSaveLoc(input.dataset.code, val, CSRF);
+                input.classList.add('saved', 'loc-ok');
                 showToast('📍 Ubicación guardada en la Hoja master');
             } catch (e) {
                 input.value = input.dataset.old;

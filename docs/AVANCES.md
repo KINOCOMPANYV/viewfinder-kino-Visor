@@ -196,6 +196,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 
 ## Historial (1 línea por PR)
 - 2026-12-19: 📍 Ubicación editable en cada tarjeta de las grillas (inicio, búsqueda, carpetas); guarda en la Hoja master.
+- 2026-12-19: 📍 todas las ubicaciones editables llevan ✏️ y quedan en verde al guardar; si el token venció (403) se pide uno fresco y se reintenta (`kinoSaveLoc` en `location_edit.js`, `GET /pedidos-alistar/api/ubicacion?token=1`).
 - 2026-12-18 (decisión del dueño): la cantidad exacta de inventario se ve para TODOS en Extractor, Catálogo PDF y Pedido de bodega (antes solo admin/bodega); `/api/stock` siempre devuelve `n`. Las tarjetas públicas siguen sin cantidad («In Stock»/«Out stock»).
 - 2026-12-18: Extractor → tabla «Resultado» con columna **INVENTARIO** por código (cantidad; naranja bajo, rojo sin stock, «pide X» si la cantidad supera el stock) y resumen arriba, antes de «Crear con esta lista». Solo en pantalla: no va a Copiar resultado ni a los documentos. Usa `/api/stock`.
 - 2026-12-18: el aviso de inventario ahora muestra SIEMPRE la cantidad por producto («Inventario: 24», naranja si es bajo, rojo si es 0) en Catálogo PDF y Pedido de bodega. La cantidad sale con admin logueado o clave de bodega; el Pedido de bodega la pide con `/api/stock?det=1`. Solo main.

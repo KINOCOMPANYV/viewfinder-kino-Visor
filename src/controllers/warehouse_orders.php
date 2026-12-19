@@ -18,6 +18,9 @@ const WO_LOCK_TTL = 900; // segundos sin latido para que un bloqueo venza (15 mi
 // Identificador del celular (lo genera el navegador): solo hexadecimal, 40 como máximo
 $woDevice = substr(preg_replace('/[^a-f0-9]/', '', strtolower((string) ($_GET['device'] ?? ''))), 0, 40);
 
+if ($woAction === 'getloc' && isset($_GET['token'])) { // token CSRF fresco de la sesión actual (si la página quedó abierta mucho rato)
+    jsonResponse(['csrf' => csrfToken()]);
+}
 if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'lock', 'unlock', 'setloc'], true)) {
     $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_GET['csrf'] ?? ''); // «Soltar» al cerrar la página usa sendBeacon (sin cabeceras)
     if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrf)) {
