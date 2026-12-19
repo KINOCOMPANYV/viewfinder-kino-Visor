@@ -4,7 +4,7 @@
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
     const meta = {};            // sku → {name, cover, price, stock}
-    const st = { folder: '', q: '', page: 1, pages: 1, todo: false, seq: 0, marca: '', genero: '', stock: false, precio: '', orden: '', facets: false, cats: [] };
+    const st = { folder: '', q: '', page: 1, pages: 1, todo: false, seq: 0, marca: '', cat: '', genero: '', stock: !!window.MO_STAFF /* Vender: «solo con stock» activo de entrada */, precio: '', orden: '', facets: false, cats: [] };
     let timer = 0, discPct = 0, subtotal = 0;
     const finalTotal = (t) => Math.round(t * (1 - discPct / 100));
 
@@ -60,6 +60,7 @@
     function activeChips() {
         const c = [];
         if (st.q) c.push(['q', '«' + st.q + '»']);
+        if (st.cat) c.push(['cat', st.cat]);
         if (st.marca) c.push(['marca', st.marca]);
         if (st.genero) c.push(['genero', st.genero.charAt(0).toUpperCase() + st.genero.slice(1)]);
         if (st.precio) c.push(['precio', optTxt('moPrecio')]);
@@ -73,7 +74,8 @@
         box.innerHTML = c.map((x) => '<button type="button" class="mo-chip" data-chipx="' + x[0] + '" aria-label="Quitar filtro ' + esc(x[1]) + '">' + esc(x[1]) + ' ✕</button>').join('');
     }
     function crumbs(path) {
-        const bits = [st.marca || st.q ? '<a href="#" data-f="">Todas las categorías</a>' : '<span>Todas las categorías</span>'];
+        const bits = [st.marca || st.cat || st.q ? '<a href="#" data-f="">Todas las categorías</a>' : '<span>Todas las categorías</span>'];
+        if (st.cat) bits.push('<span>' + esc(st.cat) + '</span>');
         if (st.marca) bits.push('<span>' + esc(st.marca) + '</span>');
         if (st.q) bits.push('<span>Búsqueda: «' + esc(st.q) + '»</span>');
         $('moCrumbs').innerHTML = bits.join(' › ');
@@ -82,6 +84,8 @@
         const my = ++st.seq;
         const params = new URLSearchParams(); if (st.folder) params.set('carpeta', st.folder); if (st.q) params.set('q', st.q); if (st.todo) params.set('todo', 1); params.set('p', st.page);
         if (st.marca) params.append('marca[]', st.marca);
+        if (st.cat) params.append('cat[]', st.cat);
+        if (window.MO_STAFF) params.set('marcas', 1);
         if (st.genero) params.set('genero', st.genero);
         if (st.stock) params.set('stock', 'con');
         if (st.precio) { const [a, b] = st.precio.split('-'); if (a) params.set('pmin', a); if (b) params.set('pmax', b); }
@@ -95,13 +99,16 @@
         st.pages = j.pages;
         if (j.facets && !st.facets) {
             st.facets = true;
-            $('moMarca').innerHTML = '<option value="">Todas las categorías</option>' + j.facets.brands.map((b) => '<option>' + esc(b) + '</option>').join('');
+            if (window.MO_STAFF) { // Vender: categorías (Hoja master) y marcas en dos filtros separados
+                $('moCat').innerHTML = '<option value="">Todas las categorías</option>' + (j.facets.categories || []).map((b) => '<option>' + esc(b) + '</option>').join('');
+                $('moMarca').innerHTML = '<option value="">Todas las marcas</option>' + j.facets.brands.map((b) => '<option>' + esc(b) + '</option>').join('');
+            } else $('moMarca').innerHTML = '<option value="">Todas las categorías</option>' + j.facets.brands.map((b) => '<option>' + esc(b) + '</option>').join('');
             st.cats = j.facets.cats || [];
             $('moInv').textContent = j.facets.inv || '';
             if (!j.facets.prices) { $('moPrecio').hidden = true; }
         }
         crumbs(j.path); chips();
-        const on = !!(st.marca || st.genero || st.stock || st.precio);
+        const on = !!(st.marca || st.cat || st.genero || st.stock || st.precio);
         $('moClear').hidden = !on;
         if (!append) {
             const showCats = !window.MO_STAFF && !st.marca && !st.q && !on;
@@ -114,7 +121,7 @@
         $('moHint').textContent = catsShown ? 'Elige una categoría o busca por código.'
             : (!j.items.length ? (st.q ? 'Sin resultados para «' + st.q + '».' : 'No hay productos aquí.') + (activeChips().length ? ' Quita un filtro de arriba (✕) para ver más.' : '') : (j.total ? j.total + ' producto' + (j.total === 1 ? '' : 's') : ''));
     }
-    function go(cat) { st.marca = cat || ''; $('moMarca').value = st.marca; st.page = 1; st.q = ''; $('moQ').value = ''; load(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    function go(cat) { st.marca = cat || ''; st.cat = ''; $('moMarca').value = st.marca; if ($('moCat')) $('moCat').value = ''; st.page = 1; st.q = ''; $('moQ').value = ''; load(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
     document.addEventListener('click', (ev) => {
         const f = ev.target.closest('[data-f]'); if (f) { ev.preventDefault(); go(''); return; }
@@ -122,7 +129,7 @@
     });
     $('moChips').addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-chipx]'); if (!b) return; const k = b.dataset.chipx;
-        if (k === 'q') { st.q = ''; $('moQ').value = ''; } else if (k === 'marca') { st.marca = ''; $('moMarca').value = ''; }
+        if (k === 'q') { st.q = ''; $('moQ').value = ''; } else if (k === 'marca') { st.marca = ''; $('moMarca').value = ''; } else if (k === 'cat') { st.cat = ''; $('moCat').value = ''; }
         else if (k === 'genero') { st.genero = ''; $('moGenero').querySelectorAll('.mo-chip').forEach((c) => c.classList.remove('on')); }
         else if (k === 'precio') { st.precio = ''; $('moPrecio').value = ''; } else if (k === 'stock') { st.stock = false; $('moStock').classList.remove('on'); }
         else if (k === 'orden') { st.orden = ''; $('moOrden').value = ''; }
@@ -136,6 +143,7 @@
     });
     // Filtros en vivo: se combinan entre sí y con el buscador y la carpeta
     const refilter = () => { st.page = 1; st.todo = false; load(false); };
+    if ($('moCat')) $('moCat').addEventListener('change', () => { st.cat = $('moCat').value; refilter(); });
     $('moMarca').addEventListener('change', () => { st.marca = $('moMarca').value; refilter(); });
     $('moPrecio').addEventListener('change', () => { st.precio = $('moPrecio').value; refilter(); });
     $('moOrden').addEventListener('change', () => { st.orden = $('moOrden').value; refilter(); });
@@ -147,8 +155,8 @@
         refilter();
     });
     $('moClear').addEventListener('click', () => {
-        Object.assign(st, { marca: '', genero: '', stock: false, precio: '', orden: '' });
-        $('moOrden').value = ''; $('moMarca').value = ''; $('moPrecio').value = ''; $('moStock').classList.remove('on');
+        Object.assign(st, { marca: '', cat: '', genero: '', stock: !!window.MO_STAFF, precio: '', orden: '' });
+        $('moOrden').value = ''; $('moMarca').value = ''; if ($('moCat')) $('moCat').value = ''; $('moPrecio').value = ''; $('moStock').classList.toggle('on', st.stock);
         $('moGenero').querySelectorAll('.mo-chip').forEach((c) => c.classList.remove('on'));
         refilter();
     });

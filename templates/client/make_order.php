@@ -54,7 +54,9 @@ $cartKey = $moEdit ? 'kinoCarritoEdit_' . (int) $moEdit['id'] : ($moStaff ? 'kin
             <?php if (!$moStaff): ?><h1 class="mo-title">🛒 Hacer pedido</h1><?php endif; ?>
             <div class="mo-searchbar"><input type="search" id="moQ" class="mo-input" placeholder="<?= $moStaff ? 'Nombre o código' : 'Buscar por código o nombre (ej. M8363-3)' ?>" autocomplete="off"><?php if ($moStaff): ?><button type="button" class="mo-viewbtn" id="moView" aria-label="Cambiar vista">☰</button><?php endif; ?></div>
             <div class="mo-filters" id="moFilters" aria-label="Filtros">
-                <select id="moMarca" class="mo-sel" aria-label="Categoría"><option value="">Todas las categorías</option></select>
+                <?php if ($moStaff): ?><select id="moCat" class="mo-sel" aria-label="Categoría"><option value="">Todas las categorías</option></select>
+                <select id="moMarca" class="mo-sel" aria-label="Marca"><option value="">Todas las marcas</option></select>
+                <?php else: ?><select id="moMarca" class="mo-sel" aria-label="Categoría"><option value="">Todas las categorías</option></select><?php endif; ?>
                 <span class="mo-chipset" id="moGenero">
                     <button type="button" class="mo-chip" data-g="hombre">Hombre</button>
                     <button type="button" class="mo-chip" data-g="mujer">Mujer</button>
@@ -64,7 +66,7 @@ $cartKey = $moEdit ? 'kinoCarritoEdit_' . (int) $moEdit['id'] : ($moStaff ? 'kin
                     <option value="">Cualquier precio</option><option value="0-50000">Hasta $50.000</option><option value="50000-100000">$50.000 – $100.000</option>
                     <option value="100000-200000">$100.000 – $200.000</option><option value="200000-">Más de $200.000</option>
                 </select>
-                <button type="button" class="mo-chip" id="moStock">Solo con stock</button>
+                <button type="button" class="mo-chip<?= $moStaff ? ' on' : '' ?>" id="moStock">Solo con stock</button>
                 <select id="moOrden" class="mo-sel" aria-label="Ordenar">
                     <option value="">Ordenar: Código A-Z</option><option value="nuevos-desc">Novedades (lo más nuevo)</option><option value="codigo-desc">Código Z-A</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option>
                 </select>
