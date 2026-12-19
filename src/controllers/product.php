@@ -340,7 +340,7 @@ unset($v);
 
                     <!-- Meta info -->
                     <ul class="meta-list">
-                        <?php $locVal = (string) ($product['location'] ?? ''); $locEdit = !empty($product['in_sheet']) && (isAdminLoggedIn() || (bodegaCookieValue() !== '' && isBodegaAllowed())); if ($locEdit || $locVal !== ''): // ubicación: la ve cualquiera; edita solo el personal ?>
+                        <?php $locVal = (string) ($product['location'] ?? ''); $locEdit = !empty($product['in_sheet']) && isBodegaAllowed(); // decisión del dueño 2026-12-19: abierto (sin PEDIDOS_CLAVE edita cualquiera) if ($locEdit || $locVal !== ''): // ubicación: la ve cualquiera; edita solo el personal ?>
                             <li><span>📍 Ubicación</span><span>
                                     <?php if ($locEdit): ?><input type="text" id="locInput" maxlength="100" value="<?= e((string) ($product['location'] ?? '')) ?>" data-old="<?= e((string) ($product['location'] ?? '')) ?>" data-code="<?= e($product['sku']) ?>" placeholder="Sin ubicación" style="width:100%;max-width:14rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit"><?php else: ?><?= e($locVal) ?><?php endif; ?>
                                 </span></li>
