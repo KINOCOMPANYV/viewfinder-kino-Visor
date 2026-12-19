@@ -4,6 +4,7 @@
  * $woAction: 'list' (GET) | 'create' (POST {order}) | 'get' (GET, $woId) | 'save' (POST {lines, who, checked, total, done}, $woId)
  *   | 'delete' (POST {password}, $woId): borra el pedido si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
  *   | 'invoice' (POST {on}, $woId): marca (on=true) o quita la marca «Facturado» (invoiced_at) de un pedido listo.
+ *   | 'agotado' (POST {codes[], action: agotado|disponible, source: alistador|lista, who, order}): anota y envía a Google Fotos (Agotados.php).
  *   | 'lock' / 'unlock': sin efecto (el bloqueo se quitó 2026-12-12; rutas dejadas por compatibilidad).
  * El checklist y el PDF siguen en el dispositivo (assets/js/warehouse_order.js); aquí solo se guarda el pedido y su avance.
  */
@@ -21,7 +22,7 @@ $woDevice = substr(preg_replace('/[^a-f0-9]/', '', strtolower((string) ($_GET['d
 if ($woAction === 'getloc' && isset($_GET['token'])) { // token CSRF fresco de la sesión actual (si la página quedó abierta mucho rato)
     jsonResponse(['csrf' => csrfToken()]);
 }
-if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'lock', 'unlock', 'setloc'], true)) {
+if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'lock', 'unlock', 'setloc', 'agotado'], true)) {
     $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_GET['csrf'] ?? ''); // «Soltar» al cerrar la página usa sendBeacon (sin cabeceras)
     if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrf)) {
         jsonResponse(['error' => 'Token inválido. Recarga la página.'], 403);
@@ -94,6 +95,18 @@ if (!is_array($input)) {
 }
 $cut = fn($v, int $n) => mb_substr(trim((string) ($v ?? '')), 0, $n);
 
+if ($woAction === 'agotado') { // el alistador o una lista manda agotados al robot de Google Fotos (decisión del dueño 2026-12-19: directo, sin confirmar)
+    require_once __DIR__ . '/../services/Agotados.php';
+    $codes = Agotados::parseCodes($input['codes'] ?? []);
+    $act = ($input['action'] ?? '') === 'disponible' ? 'disponible' : 'agotado';
+    $src = ($input['source'] ?? '') === 'lista' ? 'lista' : 'alistador';
+    if (!$codes || count($codes) > 200) {
+        jsonResponse(['error' => 'Manda entre 1 y 200 códigos.'], 400);
+    }
+    Agotados::queue($db, $codes, $act, $src, $cut($input['who'] ?? '', 100), $cut($input['order'] ?? '', 80));
+    $r = Agotados::flush($db, 6);
+    jsonResponse(['ok' => true, 'queued' => count($codes), 'sent' => $r['sent'] > 0, 'error' => $r['error'], 'not_found' => $r['not_found']]);
+}
 if ($woAction === 'setloc') { // POST {code, ubicacion}: escribe en la Hoja master y luego en el visor (si la hoja falla, no se guarda nada)
     $code = trim((string) ($input['code'] ?? ''));
     $loc = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) ($input['ubicacion'] ?? '')));

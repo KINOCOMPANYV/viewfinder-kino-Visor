@@ -15,6 +15,7 @@
  *   php scripts/cli_sync.php rapido     = revisión barata (cada SYNC_QUICK_MINUTES): si el contenido de la hoja cambió, la respalda
  *                                         en Drive y sincroniza hoja + portadas; solo recorre Drive si la API de cambios dice que
  *                                         algo cambió dentro de la carpeta. SheetWriter la lanza también al escribir la hoja.
+ *   php scripts/cli_sync.php agotados   = reintenta enviar a Google Fotos (KINO CATÁLOGO CONTROL) los agotados que quedaron pendientes
  * Ejecuta el MISMO controlador que el botón del admin (con su seguro de "no ocultar medio catálogo").
  * Un proceso por paso: los controladores terminan con exit al responder.
  */
@@ -41,6 +42,12 @@ if ($step === 'carpetas') {
     $s = DriveIndex::refreshFolderState($db);
     $link = $s['product_covers_cleared'] ? DriveIndex::relink($db) : null;
     echo '[' . date('Y-m-d H:i:s') . '] Sincronizar carpetas: ' . json_encode($s + ['relinked' => (bool) $link]) . "\n";
+    exit(0);
+}
+if ($step === 'agotados') {
+    require_once __DIR__ . '/../src/services/Agotados.php';
+    $r = Agotados::flush(getDB(), 20);
+    echo '[' . date('Y-m-d H:i:s') . '] Agotados: ' . json_encode($r, JSON_UNESCAPED_UNICODE) . "\n";
     exit(0);
 }
 if ($step === 'rapido') {

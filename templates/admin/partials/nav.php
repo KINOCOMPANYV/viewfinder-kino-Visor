@@ -13,6 +13,7 @@ $adminNavItems = [
     'precios' => ['/admin/precios', '💲 Precios'],
     'remision' => ['/admin/remision', '🚚 Cotización'],
     'condenados' => ['/admin/condenados', '🚫 Condenados'],
+    'agotados' => ['/admin/agotados', '📸 Agotados'],
     'pedidos' => ['/admin/pedidos', '🗄 Pedidos'],
     'registro' => ['/admin/registro', '🧾 Registro'],
 ];

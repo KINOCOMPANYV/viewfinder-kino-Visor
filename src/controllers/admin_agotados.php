@@ -1,0 +1,176 @@
+<?php
+/**
+ * Admin — Agotados hacia Google Fotos (GET/POST /admin/agotados). Plan: docs/PLAN_AGOTADOS.md (etapa 1).
+ * Pegar códigos → «Ver previo» (cuáles existen en el visor) → «Mandar» (anota en `agotados` y envía a KINO CATÁLOGO CONTROL).
+ * POST action=previo | enviar (codes, modo = agotado|disponible) | reintentar. Todos con csrf_token.
+ */
+require_once __DIR__ . '/../services/Agotados.php';
+
+$db = getDB();
+$msg = null;
+$err = null;
+$preview = null;
+$tableOk = true;
+
+try {
+    $db->query('SELECT 1 FROM agotados LIMIT 1');
+} catch (\PDOException $e) {
+    $tableOk = false;
+}
+
+if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $post = $_POST['action'] ?? '';
+    $mode = ($_POST['modo'] ?? '') === 'disponible' ? 'disponible' : 'agotado';
+    $codes = Agotados::parseCodes($_POST['codes'] ?? '');
+    if (!verifyCsrf()) {
+        $err = 'Token CSRF inválido. Recarga la página.';
+    } elseif ($post === 'reintentar') {
+        $r = Agotados::flush($db, 20);
+        $msg = $r['sent'] ? "✅ Se enviaron {$r['sent']} códigos." : ($r['error'] ?: 'No había nada pendiente.');
+    } elseif (!in_array($post, ['previo', 'enviar'], true)) {
+        $err = 'Acción desconocida.';
+    } elseif (!$codes) {
+        $err = 'Pega al menos un código.';
+    } elseif (count($codes) > 500) {
+        $err = 'Máximo 500 códigos cada vez (pegaste ' . count($codes) . ').';
+    } elseif ($post === 'previo') {
+        $st = $db->prepare('SELECT sku, name, brand FROM products WHERE sku IN (' . implode(',', array_fill(0, count($codes), '?')) . ')');
+        $st->execute($codes);
+        $known = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $known[mb_strtoupper($p['sku'])] = $p;
+        $preview = ['codes' => $codes, 'mode' => $mode, 'known' => $known];
+    } else {
+        $n = Agotados::queue($db, $codes, $mode, 'admin', 'admin');
+        $r = Agotados::flush($db, 20);
+        $msg = $r['sent'] ? "✅ Se mandaron {$n} códigos a Google Fotos ($mode)." : "Se anotaron {$n} códigos, pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.';
+        if ($r['not_found']) $msg .= ' Sin foto en los álbumes (el robot los quitará cuando los aprenda): ' . implode(', ', array_slice($r['not_found'], 0, 30)) . '.';
+    }
+    if ($preview === null) {
+        $_SESSION['agotados_flash'] = [$msg, $err];
+        redirect('/admin/agotados');
+    }
+}
+[$msg, $err] = $_SESSION['agotados_flash'] ?? [$msg, $err];
+unset($_SESSION['agotados_flash']);
+
+$history = [];
+$pending = 0;
+if ($tableOk) {
+    $history = $db->query('SELECT code, action, source, who, status, attempts, response, created_at FROM agotados ORDER BY id DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
+    $pending = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
+}
+$configured = Agotados::configured();
+?>
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agotados · Admin Sistema Kino Company SAS V1</title>
+    <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
+    <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
+    <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
+    <style>
+        .ag-card { background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-lg); padding:1.25rem; margin-bottom:1.25rem; }
+        .ag-card p { color:var(--color-text-muted); font-size:0.85rem; }
+        .ag-card textarea { width:100%; min-height:110px; margin-top:0.6rem; padding:0.6rem; border-radius:var(--radius-sm); border:1px solid var(--color-border); background:var(--color-surface-2); color:inherit; font-family:inherit; }
+        .ag-row { display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center; margin-top:0.75rem; }
+        .ag-msg { padding:0.75rem 1rem; border-radius:var(--radius-sm); margin-bottom:1rem; font-size:0.9rem; }
+        .ag-msg.ok { background:rgba(52,168,83,0.12); border:1px solid rgba(52,168,83,0.4); }
+        .ag-msg.err { background:rgba(248,113,113,0.12); border:1px solid rgba(248,113,113,0.4); color:var(--color-danger); }
+        .ag-table { width:100%; border-collapse:collapse; font-size:0.86rem; }
+        .ag-table th, .ag-table td { padding:0.5rem 0.6rem; border-bottom:1px solid var(--color-border); text-align:left; vertical-align:top; }
+        .ag-table th { color:var(--color-text-muted); font-weight:600; font-size:0.78rem; }
+        .ag-table .code { font-weight:700; white-space:nowrap; }
+        .ag-table .muted { color:var(--color-text-muted); }
+        .ag-st-enviado { color:#34a853; } .ag-st-pendiente { color:#f5a623; } .ag-st-error { color:var(--color-danger); }
+    </style>
+</head>
+
+<body>
+    <header class="header">
+        <div class="container header-inner">
+            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
+            <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
+        </div>
+    </header>
+
+    <main class="container" style="padding-top:2rem; padding-bottom:3rem;">
+        <?php $adminNav = 'agotados'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
+        <h1 style="font-size:1.5rem; margin-bottom:1rem;">📸 Agotados → Google Fotos</h1>
+
+        <?php if ($msg): ?><div class="ag-msg ok"><?= e($msg) ?></div><?php endif; ?>
+        <?php if ($err): ?><div class="ag-msg err"><?= e($err) ?></div><?php endif; ?>
+        <?php if (!$tableOk): ?>
+            <div class="ag-msg err">La tabla aún no existe: falta aplicar la migración 042 (se aplica sola al desplegar).</div>
+        <?php else: ?>
+            <?php if (!$configured): ?>
+                <div class="ag-msg err">Falta conectar con el panel de Google Fotos: pon <b>AGOTADOS_API_URL</b> y <b>AGOTADOS_API_TOKEN</b> en las variables de Railway. Mientras tanto los códigos solo se anotan.</div>
+            <?php endif; ?>
+
+            <section class="ag-card">
+                <p>
+                    Pega los códigos (uno por línea, o separados por coma o espacio). <b>Agotado</b> quita la foto de los álbumes de Google Fotos;
+                    <b>Disponible</b> la vuelve a poner. Las fotos nunca se borran. Máximo 500 por vez.
+                </p>
+                <form method="post" action="/admin/agotados">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <textarea name="codes" placeholder="C9102L&#10;C9099L-2" required><?= e($preview ? implode("\n", $preview['codes']) : '') ?></textarea>
+                    <div class="ag-row">
+                        <label><input type="radio" name="modo" value="agotado" <?= !$preview || $preview['mode'] === 'agotado' ? 'checked' : '' ?>> 🚫 Agotado</label>
+                        <label><input type="radio" name="modo" value="disponible" <?= $preview && $preview['mode'] === 'disponible' ? 'checked' : '' ?>> ✅ Disponible</label>
+                        <button class="btn btn-secondary" type="submit" name="action" value="previo">👁 Ver previo</button>
+                        <?php if ($preview): ?>
+                            <button class="btn btn-primary" type="submit" name="action" value="enviar" onclick="return confirm('¿Mandar <?= count($preview['codes']) ?> códigos como <?= $preview['mode'] ?> a Google Fotos?')">📤 Mandar <?= count($preview['codes']) ?></button>
+                        <?php endif; ?>
+                    </div>
+                </form>
+                <?php if ($preview): $miss = array_filter($preview['codes'], fn($c) => !isset($preview['known'][mb_strtoupper($c)])); ?>
+                    <p style="margin-top:1rem;">
+                        <b><?= count($preview['codes']) - count($miss) ?></b> están en el visor<?= $miss ? ' y <b>' . count($miss) . '</b> no' : '' ?>.
+                        <?php if ($miss): ?>Los que no están igual se mandan (la foto puede existir en Google Fotos): <?= e(implode(', ', array_slice($miss, 0, 40))) ?><?= count($miss) > 40 ? '…' : '' ?>.<?php endif; ?>
+                    </p>
+                    <div style="overflow-x:auto;"><table class="ag-table">
+                        <thead><tr><th>Código</th><th>Nombre</th><th>Marca</th></tr></thead>
+                        <tbody><?php foreach (array_slice($preview['codes'], 0, 100) as $c): $p = $preview['known'][mb_strtoupper($c)] ?? null; ?>
+                            <tr><td class="code"><?= e($c) ?></td><td><?= $p ? e($p['name']) : '<span class="muted">no está en el visor</span>' ?></td><td><?= $p ? e($p['brand']) : '' ?></td></tr>
+                        <?php endforeach; ?></tbody>
+                    </table></div>
+                <?php endif; ?>
+            </section>
+
+            <section class="ag-card">
+                <div class="ag-row" style="margin-top:0;">
+                    <b>Historial (últimos 100)</b>
+                    <?php if ($pending): ?>
+                        <span class="ag-st-pendiente"><?= $pending ?> pendiente<?= $pending === 1 ? '' : 's' ?></span>
+                        <form method="post" action="/admin/agotados" style="margin:0;">
+                            <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                            <button class="btn btn-sm btn-secondary" type="submit" name="action" value="reintentar">🔁 Reintentar ahora</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+                <?php if (!$history): ?>
+                    <p>Aún no se ha mandado nada.</p>
+                <?php else: ?>
+                    <div style="overflow-x:auto;"><table class="ag-table">
+                        <thead><tr><th>Código</th><th>Acción</th><th>Origen</th><th>Estado</th><th>Respuesta del panel</th><th>Fecha</th></tr></thead>
+                        <tbody><?php foreach ($history as $h): ?>
+                            <tr>
+                                <td class="code"><?= e($h['code']) ?></td>
+                                <td><?= $h['action'] === 'agotado' ? '🚫 Agotado' : '✅ Disponible' ?></td>
+                                <td class="muted"><?= e($h['source'] . ($h['who'] && $h['who'] !== $h['source'] ? ' · ' . $h['who'] : '')) ?></td>
+                                <td class="ag-st-<?= e($h['status']) ?>"><?= e($h['status']) ?><?= $h['status'] !== 'enviado' && $h['attempts'] ? ' (' . (int) $h['attempts'] . ')' : '' ?></td>
+                                <td class="muted"><?= e($h['response']) ?></td>
+                                <td class="muted"><?= e(substr((string) $h['created_at'], 0, 16)) ?></td>
+                            </tr>
+                        <?php endforeach; ?></tbody>
+                    </table></div>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
+    </main>
+</body>
+
+</html>

@@ -251,8 +251,24 @@ function drawStkWarn() {
     const bad = outRows().filter((it) => STK[it.code] && (STK[it.code].l === 'cero' || STK[it.code].l === 'bajo'));
     const cero = bad.filter((it) => STK[it.code].l === 'cero').length, w = $('exStockWarn');
     w.hidden = !bad.length;
-    if (bad.length) w.textContent = '📦 Inventario: ' + (cero ? cero + ' sin stock' : '') + (cero && bad.length > cero ? ' y ' : '') + (bad.length > cero ? (bad.length - cero) + ' con stock bajo' : '') + '. Revísalo antes de crear los documentos (este aviso no sale en ellos).';
+    const sb = $('exSendSold'); sb.hidden = !cero; sb.textContent = '🚫 Mandar ' + cero + ' agotado' + (cero === 1 ? '' : 's') + ' a Google Fotos';
+    if (bad.length) $('exStockTxt').textContent = '📦 Inventario: ' + (cero ? cero + ' sin stock' : '') + (cero && bad.length > cero ? ' y ' : '') + (bad.length > cero ? (bad.length - cero) + ' con stock bajo' : '') + '. Revísalo antes de crear los documentos (este aviso no sale en ellos).';
 }
+// Agotados de esta lista → Google Fotos (KINO CATÁLOGO CONTROL; plan docs/PLAN_AGOTADOS.md, etapa 2). Pide confirmar antes.
+$('exSendSold').addEventListener('click', async () => {
+    const codes = [...new Set(outRows().filter((it) => STK[it.code] && STK[it.code].l === 'cero').map((it) => it.code))], m = $('exSoldMsg'), b = $('exSendSold');
+    if (!codes.length || !confirm('¿Mandar ' + codes.length + ' código(s) sin stock como AGOTADOS?\nSe quitan sus fotos de los álbumes de Google Fotos (no se borran):\n' + codes.slice(0, 15).join(', ') + (codes.length > 15 ? '…' : ''))) return;
+    b.disabled = true; m.textContent = 'Mandando…';
+    try {
+        const r = await fetch('/pedidos-alistar/api/agotado', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
+            body: JSON.stringify({ codes, action: 'agotado', source: 'lista', order: (result && result.order && result.order.number) || '' }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+        m.textContent = j.sent ? '✅ ' + codes.length + ' enviados a Google Fotos.' : '⏳ Anotados; ' + (j.error || 'se enviarán en unos minutos') ;
+    } catch (e) { m.textContent = '⚠️ No se mandó (' + (e && e.message ? e.message : e) + ').'; }
+    b.disabled = false;
+});
 async function ensureStk() {
     const need = [...new Set(rows.map((it) => it.code).filter((c) => c && STK[c] === undefined))];
     if (!need.length) return;
