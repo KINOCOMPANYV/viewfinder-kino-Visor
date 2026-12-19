@@ -352,7 +352,7 @@ unset($v);
                     <ul class="meta-list">
                         <?php $locVal = (string) ($product['location'] ?? ''); $locEdit = !empty($product['in_sheet']) && Orders::can(currentRole(), 'alistar'); if ($locEdit || $locVal !== ''): // ubicación: la ve cualquiera; edita solo el personal ?>
                             <li><span>📍 Ubicación</span><span>
-                                    <?php if ($locEdit): ?><input type="text" id="locInput" maxlength="100" value="<?= e((string) ($product['location'] ?? '')) ?>" data-old="<?= e((string) ($product['location'] ?? '')) ?>" data-code="<?= e($product['sku']) ?>" placeholder="Sin ubicación" style="width:100%;max-width:14rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit"><?php else: ?><?= e($locVal) ?><?php endif; ?>
+                                    <?php if ($locEdit): ?><input type="text" id="locInput" maxlength="100" value="<?= e((string) ($product['location'] ?? '')) ?>" data-old="<?= e((string) ($product['location'] ?? '')) ?>" data-code="<?= e($product['sku']) ?>" placeholder="Sin ubicación" style="width:100%;max-width:14rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit"> <span class="loc-pencil" aria-hidden="true">✏️</span><?php else: ?><?= e($locVal) ?><?php endif; ?>
                                 </span></li>
                         <?php endif; ?>
                         <?php if ($product['category']): ?>
@@ -482,20 +482,14 @@ unset($v);
         (function () {
             const inp = document.getElementById('locInput');
             if (!inp) return;
-            const CSRF = '<?= csrfToken() ?>';
+            inp.addEventListener('input', () => inp.classList.remove('loc-ok'));
             const save = async () => {
                 const val = inp.value.trim();
                 if (val === inp.dataset.old) { inp.value = val; return; }
                 inp.disabled = true;
                 try {
-                    const r = await fetch('/pedidos-alistar/api/ubicacion', {
-                        method: 'POST', credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
-                        body: JSON.stringify({ code: inp.dataset.code, ubicacion: val }),
-                    });
-                    const j = await r.json().catch(() => ({}));
-                    if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo guardar la ubicación');
-                    inp.value = inp.dataset.old = j.ubicacion;
+                    inp.value = inp.dataset.old = await window.kinoSaveLoc(inp.dataset.code, val, '<?= csrfToken() ?>');
+                    inp.classList.add('loc-ok');
                     if (window.showToast) showToast('📍 Ubicación guardada en la Hoja master');
                 } catch (e) {
                     inp.value = inp.dataset.old;
@@ -506,6 +500,7 @@ unset($v);
             inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
         })();
     </script>
+    <script src="/assets/js/location_edit.js?v=<?= APP_VERSION ?>"></script>
     <script src="/assets/js/product_page.js?v=<?= APP_VERSION ?>"></script>
     <script src="/assets/js/wa_batch.js?v=<?= APP_VERSION ?>"></script>
 

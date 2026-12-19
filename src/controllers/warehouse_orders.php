@@ -14,6 +14,9 @@ $woAction = $woAction ?? 'list';
 $woId = (int) ($woId ?? 0);
 const WO_MAX_JSON = 2000000; // ~2 MB por pedido
 
+if ($woAction === 'getloc' && isset($_GET['token'])) { // token CSRF fresco de la sesión actual (si la página quedó abierta mucho rato)
+    jsonResponse(['csrf' => csrfToken()]);
+}
 if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'setloc'], true)) {
     $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrf)) {
