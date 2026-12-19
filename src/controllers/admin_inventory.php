@@ -41,6 +41,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
         @set_time_limit(120);
         $parsed = InventoryImport::parseItems(InventoryImport::readFile($up['tmp_name'], $up['name']));
         if (!$parsed['items']) throw new RuntimeException('El archivo no tiene artículos.');
+        if (!acquireSyncLock(getDB())) throw new RuntimeException(SYNC_BUSY_MESSAGE);
         $sheet = InventoryImport::sheetRows(getDB());
         if (!$sheet['rows']) throw new RuntimeException('No hay filas de la Hoja master para comparar.');
         $result = InventoryImport::compare($parsed['items'], $sheet['rows'], !empty($_POST['neg_cero']));
@@ -55,7 +56,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
                 if (($p['PRICE_nuevo'] ?? null) !== null && $p['PRICE_nuevo'] !== $p['PRICE_actual']) $price[$p['SKU']] = $p['PRICE_nuevo'];
                 if ($p['STOCK_nuevo'] !== null && $p['STOCK_nuevo'] !== $p['STOCK_actual']) $stock[$p['SKU']] = $p['STOCK_nuevo'];
             }
-            $result['meta']['hoja'] = sheetWriteNote(fn() => SheetWriter::writeColumns(getDB(), ['PRICE' => $price, 'STOCK' => $stock]));
+            $result['meta']['hoja'] = sheetWriteNote(function () use ($price, $stock) {
+                $db = getDB();
+                $sent = SheetWriter::writeColumns($db, ['PRICE' => $price, 'STOCK' => $stock]);
+                $db->beginTransaction();
+                try {
+                    MasterStock::publish($db, $sent['confirmed']);
+                    $db->commit();
+                } catch (Throwable $e) {
+                    if ($db->inTransaction()) $db->rollBack();
+                    throw $e;
+                }
+                return $sent;
+            });
         }
         if (!is_dir($dir)) @mkdir($dir, 0775, true);
         if (@file_put_contents($file, json_encode($result, JSON_UNESCAPED_UNICODE)) === false) throw new RuntimeException('No se pudo guardar el resultado en storage/inventario.');
@@ -116,7 +129,7 @@ $pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $
         <?php $adminNav = 'inventario'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
         <h1 class="pb-title">📦 Importar inventario SYS</h1>
         <p class="pb-help">Sube el Excel de existencias de <b>SYS</b> (por ejemplo «INVENTARIO GENERAL.xlsx»: Artículo, Exist. unidades, Precio).
-            <b>Al subirlo, el visor guarda al momento el Precio SYS y las existencias</b> de cada código (el Precio SYS es el mayorista: el público ve ese precio × multiplicador, ver 💲 Precios).
+            <b>El visor publica las existencias confirmadas por Master y guarda el Precio SYS</b> de cada código (el Precio SYS es el mayorista: el público ve ese precio × multiplicador, ver 💲 Precios).
             Además <b>escribe en la Hoja master</b> las columnas <b>STOCK</b> y <b>PRICE</b> (= Precio SYS), solo las celdas que cambian
             (la cuenta de Google conectada debe poder editar la hoja). También te da esas columnas para pegarlas a mano, en el mismo orden de filas
             (cruce por código: exacto primero; «M:», «M» y «M-» cuentan igual). El precio que ve el público = Precio SYS × multiplicador (💲 Precios).</p>
@@ -142,7 +155,7 @@ $pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $
                 <?= $n($s['solo_inventario']) ?> códigos de SYS no están en la Hoja master (<?= $n($s['solo_inventario_con_stock']) ?> con existencias distintas de 0) ·
                 duplicados: <?= $n($s['duplicados_inventario']) ?> en SYS, <?= $n($s['duplicados_hoja']) ?> en la Hoja master.
             </p>
-            <?php if (isset($result['meta']['aplicado'])): ?><p class="pb-help" style="color:#7ee2a8">✅ Guardado en el visor: Precio SYS y existencias de <?= $n($result['meta']['aplicado']) ?> productos.</p><?php endif; ?>
+            <?php if (isset($result['meta']['aplicado'])): ?><p class="pb-help" style="color:#7ee2a8">✅ Archivo procesado: datos SYS de <?= $n($result['meta']['aplicado']) ?> productos.</p><?php endif; ?>
             <?php if (!empty($result['meta']['hoja'])): ?><p class="pb-help" style="color:<?= str_starts_with($result['meta']['hoja'], '✅') ? '#7ee2a8' : '#ffb366' ?>"><?= e($result['meta']['hoja']) ?></p><?php endif; ?>
             <?php if (!empty($result['meta']['crear_nota'])): ?><p class="pb-help" style="color:#7ee2a8"><?= e($result['meta']['crear_nota']) ?></p><?php endif; ?>
             <?php if (!empty($result['crear'])): $cr = $result['crear']; $cf = count(array_filter($cr, fn($c) => !empty($c['familia']))); ?>
