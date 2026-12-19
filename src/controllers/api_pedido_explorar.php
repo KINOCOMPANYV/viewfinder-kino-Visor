@@ -111,7 +111,7 @@ if ($wantProducts) {
     // Vender (?plano=1): una sola cuadrícula de productos, sin carpetas ni grupos; POEDAGAR primero (con stock), luego POEDAGAR agotado, luego el resto
     $plano = !empty($_GET['plano']) && !$nuevos && $q === '' && !$flt['marca'] && !$flt['cat'] && $flt['oprecio'] === '' && $flt['ocodigo'] === '';
     $pd = "(UPPER(TRIM(p.category)) = 'POEDAGAR' OR UPPER(TRIM(p.brand)) = 'POEDAGAR')";
-    if ($plano) $order = "($pd AND COALESCE(" . stockSql('p') . ", 1) > 0) DESC, $pd DESC, p.sku ASC";
+    if ($plano) $order = "($pd AND COALESCE(" . stockSql('p') . ", 0) > 0) DESC, $pd DESC, p.sku ASC";
     elseif ($q === '' && !$nuevos) $order = categoryOrderSql($db) . ', ' . $order; // agrupado por categoría (promocionales primero); el precio/código ordena dentro de cada una
     if ($q !== '') {
         $clean = preg_replace('/\.\w{2,4}$/i', '', $q);

@@ -1,11 +1,12 @@
 <?php
 /**
- * KINO (datos SYS) → Shopify Poedagar. Primero VISTA PREVIA (solo lee), después envío con confirmación expresa.
- * Reglas confirmadas: SKU = código · precio = SYS × 2,8 sin IVA · existencias = SYS (0 o negativo → 0, no se despublica)
- * · códigos fuera de SYS y variantes sin SKU no se tocan, solo se listan.
+ * KINO (Master y precios SYS) → Shopify Poedagar. Primero VISTA PREVIA (solo lee), después envío con confirmación expresa.
+ * Reglas confirmadas: SKU = código · precio = SYS × 2,8 sin IVA · existencias = Master − comprometido (0 o negativo → 0, no se despublica)
+ * · códigos fuera de Master y variantes sin SKU no se tocan, solo se listan.
  * Credenciales (variables de Railway): SHOPIFY_SHOP + (SHOPIFY_CLIENT_ID + SHOPIFY_CLIENT_SECRET | SHOPIFY_ACCESS_TOKEN).
  */
 require_once __DIR__ . '/InventoryImport.php';
+require_once __DIR__ . '/MasterStock.php';
 
 class ShopifySync
 {
@@ -50,11 +51,11 @@ class ShopifySync
 
     /**
      * @param array $variants [{id, sku, price, productId, productTitle, inventoryItemId, tracked, stock}] de Shopify
-     * @param array $products filas de products: sku, sys_stock, sys_price, sys_at
+     * @param array $products filas de products: sku, stock, in_sheet, committed, sys_price, sys_at
      */
     public static function buildPlan(array $variants, array $products, float $multiplier): array
     {
-        $plan = ['stock' => [], 'price' => [], 'same' => 0, 'sin_sys' => [], 'sin_sku' => [], 'no_rastreado' => [], 'ambiguos' => [], 'multiplicador' => $multiplier];
+        $plan = ['source' => 'master-v1', 'stock' => [], 'price' => [], 'same' => 0, 'sin_sys' => [], 'sin_sku' => [], 'no_rastreado' => [], 'ambiguos' => [], 'multiplicador' => $multiplier];
         $withSku = [];
         foreach ($variants as $v) {
             if (trim((string) $v['sku']) === '') { $plan['sin_sku'][] = ['titulo' => $v['productTitle'], 'variante' => $v['id']]; continue; }
@@ -67,9 +68,14 @@ class ShopifySync
             $p = $products[$i];
             foreach ($rows as $row) {
                 $v = $row['v'];
-                if ($p['sys_at'] === null || $p['sys_stock'] === null) { $plan['sin_sys'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'nota' => 'Sin dato SYS']; continue; }
+                if (count($rows) !== 1 || trim((string) $v['sku']) !== (string) $p['sku']) {
+                    $plan['ambiguos'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle']];
+                    continue;
+                }
+                $available = availableMasterStock($p);
+                if ($available === null) { $plan['sin_sys'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle'], 'nota' => 'Sin stock confirmado en Master']; continue; }
                 $changed = false;
-                $newStock = max(0, (int) $p['sys_stock']);
+                $newStock = max(0, $available);
                 if (!$v['tracked'] || $v['stock'] === null) {
                     $plan['no_rastreado'][] = ['sku' => $v['sku'], 'titulo' => $v['productTitle']];
                 } elseif ($v['stock'] !== $newStock) {
@@ -91,6 +97,18 @@ class ShopifySync
 
     // ---------- Vista previa y envío ----------
 
+    /** Excluir cambios aún no sincronizados, incluso cuando SYS conserva un dato antiguo. */
+    private function verifiedProducts(): array
+    {
+        $live = MasterStock::live();
+        $products = $this->db->query('SELECT sku, stock, in_sheet, committed, sys_price, sys_at FROM products')->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($products as &$p) {
+            if (!isset($live[$p['sku']]) || $p['stock'] === null || (int) $p['stock'] !== $live[$p['sku']]) $p['stock'] = null;
+        }
+        unset($p);
+        return $products;
+    }
+
     public function latestImport(): ?array
     {
         return $this->db->query("SELECT id, filename, created_at FROM inventory_imports WHERE status IN ('applied','partial') ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -102,7 +120,7 @@ class ShopifySync
         $import = $this->latestImport();
         if (!$import) throw new RuntimeException('Todavía no hay una carga SYS aplicada en KINO.');
         $variants = $this->fetchVariants();
-        $products = $this->db->query('SELECT sku, sys_stock, sys_price, sys_at FROM products')->fetchAll(PDO::FETCH_ASSOC);
+        $products = $this->verifiedProducts();
         $plan = self::buildPlan($variants, $products, self::multiplier());
         $plan['variantes_shopify'] = count($variants);
         $plan['carga'] = ['id' => (int) $import['id'], 'archivo' => $import['filename'], 'fecha' => $import['created_at']];
@@ -137,6 +155,16 @@ class ShopifySync
         $import = $this->latestImport();
         if (!$import || (int) $import['id'] !== (int) $row['import_id']) throw new RuntimeException('Hay una carga SYS más reciente. Genera una vista previa nueva.');
         if (strtotime($row['created_at'] . ' UTC') < time() - 6 * 3600) throw new RuntimeException('La vista previa tiene más de 6 horas. Genera una nueva.');
+        if (($row['plan']['source'] ?? '') !== 'master-v1') throw new RuntimeException('Genera otra vista previa con Master.');
+        $products = array_column($this->verifiedProducts(), null, 'sku');
+        foreach (['stock', 'price'] as $type) {
+            foreach ($row['plan'][$type] as $change) {
+                $available = availableMasterStock($products[$change['sku']] ?? []);
+                if ($available === null || ($type === 'stock' && max(0, $available) !== (int) $change['despues'])) {
+                    throw new RuntimeException('Cambió la disponibilidad en Master o hay pedidos nuevos. Sincroniza y genera otra vista previa.');
+                }
+            }
+        }
         // Marca como enviando para que un doble clic no la repita.
         $claim = $this->db->prepare("UPDATE shopify_pushes SET status = 'sending', sent_by = ? WHERE id = ? AND status = 'preview'");
         $claim->execute([self::who($user), $id]);

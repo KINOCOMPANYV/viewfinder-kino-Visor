@@ -311,6 +311,8 @@ class InventoryImport
             $code = trim(str_replace("\u{00A0}", ' ', (string) ($r[$map['code']] ?? '')));
             if ($code === '') continue;
             $stockRaw = trim((string) ($r[$map['stock']] ?? ''));
+            $units = MasterSheet::stockValue($stockRaw);
+            if ($units === null) throw new RuntimeException('Existencias vacías o inválidas en la fila ' . ($ri + 1) . '. Revisa el archivo antes de actualizar Master.');
             $priceRaw = isset($map['price']) ? trim((string) ($r[$map['price']] ?? '')) : '';
             if ($stockRaw !== '' && !preg_match('/^-?\s*\d[\d\s.,]*$/uD', $stockRaw)) throw new RuntimeException('Existencias inválidas en la fila ' . ($ri + 1) . ' (' . $code . '). Corrige el archivo; no se aplicó ningún cambio.');
             $priceNumber = preg_replace('/(?:COP|\$|\s)/iu', '', $priceRaw);
@@ -319,7 +321,7 @@ class InventoryImport
                 'line' => $ri + 1,
                 'code' => $code,
                 'desc' => isset($map['desc']) ? trim((string) ($r[$map['desc']] ?? '')) : '',
-                'stock' => $stockRaw === '' ? 0 : (int) round(MasterSheet::parseNumber($stockRaw)),
+                'stock' => $units,
                 'price' => $priceRaw === '' ? null : MasterSheet::parseNumber($priceRaw),
             ];
         }
@@ -381,7 +383,7 @@ class InventoryImport
                 'row' => $line,
                 'sku' => trim((string) ($r[$col['SKU']] ?? '')),
                 'name' => trim((string) ($r[$col['NAME'] ?? -1] ?? '')),
-                'stock' => isset($col['STOCK']) && trim((string) ($r[$col['STOCK']] ?? '')) !== '' ? (int) round(MasterSheet::parseNumber((string) $r[$col['STOCK']])) : null,
+                'stock' => isset($col['STOCK']) && trim((string) ($r[$col['STOCK']] ?? '')) !== '' ? MasterSheet::stockValue((string) $r[$col['STOCK']]) : null,
                 'price' => isset($col['PRICE']) && trim((string) ($r[$col['PRICE']] ?? '')) !== '' ? MasterSheet::parseNumber((string) $r[$col['PRICE']]) : null,
             ];
         }

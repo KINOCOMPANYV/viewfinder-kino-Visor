@@ -14,6 +14,7 @@ require BASE_DIR . '/src/services/InventoryImport.php';
 $_SESSION = ['admin_logged_in' => true, 'csrf_token' => str_repeat('a', 64)];
 function renderInventory(bool $older = false, bool $empty = false): string
 {
+    $canSys = true; $msReady = false;
     $ready = true; $error = $flash = null; $legacy = false;
     $catalog = ['total' => 3629, 'con_stock' => 2486, 'con_sys' => 3502];
     $syncDates = ['drive' => ['last_ok_at' => '2026-11-28 14:00:00']];

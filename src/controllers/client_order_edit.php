@@ -12,7 +12,7 @@ if (!is_array($in) || !hash_equals($_SESSION['csrf_token'] ?? '', (string) ($in[
 $id = (int) ($in['id'] ?? 0);
 $token = (string) ($in['token'] ?? '');
 $db = getDB();
-$q = $db->prepare("SELECT c.*, o.id AS core_id, o.number, o.stage FROM client_orders c JOIN orders o ON o.client_order_id = c.id WHERE c.id = ?");
+$q = $db->prepare("SELECT c.*, o.id AS core_id, o.number, o.stage, o.origin FROM client_orders c JOIN orders o ON o.client_order_id = c.id WHERE c.id = ?");
 $q->execute([$id]);
 $row = $q->fetch(PDO::FETCH_ASSOC);
 if (!$row || $row['edit_token'] === null || !preg_match('/^[a-f0-9]{32}$/', $token) || !hash_equals((string) $row['edit_token'], $token)) {
@@ -36,12 +36,18 @@ foreach ((array) $in['items'] as $x) {
 }
 if (!$want || count($want) > 100) jsonResponse(['error' => $want ? 'Máximo 100 referencias por pedido.' : 'Agrega al menos un producto.'], 422);
 $ph = implode(',', array_fill(0, count($want), '?'));
-$st = $db->prepare("SELECT sku, name, price_suggested FROM products WHERE archived = 0 AND cover_image_url > '' AND sku IN ($ph)");
+$st = $db->prepare("SELECT sku, name, price_suggested, " . stockSql() . " AS available FROM products WHERE archived = 0 AND cover_image_url > '' AND sku IN ($ph)");
 $st->execute(array_keys($want));
 $found = [];
 foreach ($st->fetchAll() as $r) $found[$r['sku']] = $r;
 $missing = array_values(array_diff(array_keys($want), array_keys($found)));
 if ($missing) jsonResponse(['error' => 'Estos códigos ya no están en el catálogo: ' . implode(', ', array_slice($missing, 0, 5)) . '.'], 422);
+if ($row['origin'] === 'tienda') {
+    foreach ($want as $sku => $qty) {
+        $units = $found[$sku]['available'];
+        if ($units === null || $qty > (int) $units) jsonResponse(['error' => "Revisa la disponibilidad de $sku antes de guardar."], 422);
+    }
+}
 $total = 0;
 foreach ($want as $sku => $qty) $total += $qty * (float) $found[$sku]['price_suggested'];
 $note = mb_substr(trim((string) ($in['note'] ?? $row['note'])), 0, 500, 'UTF-8');

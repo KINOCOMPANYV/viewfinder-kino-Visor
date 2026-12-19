@@ -14,7 +14,7 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
 
     <?php if ($msReady): ?>
         <section class="inv-panel inv-manual" id="manual" aria-labelledby="inv-manual-title">
-        <header class="inv-panel-head"><span class="inv-eyebrow">AJUSTE MANUAL</span><h2 id="inv-manual-title">Editar existencias a mano</h2><p>Un producto o un lote por filtro. Cada cambio queda guardado con quién y cuándo. La próxima carga SYS vuelve a poner el valor de SYS. «Comprometido» = unidades de pedidos facturados que SYS aún no refleja; disponible = SYS − comprometido.</p></header>
+        <header class="inv-panel-head"><span class="inv-eyebrow">AJUSTE MANUAL</span><h2 id="inv-manual-title">Editar existencias a mano</h2><p>Un producto o un lote por filtro. Cada cambio queda guardado con quién y cuándo. Se guarda primero en Master. Disponible = Master menos las unidades facturadas pendientes de conciliación.</p></header>
         <form method="get" class="inv-report-tools" action="/admin/inventario#manual">
             <label>Buscar<input type="search" name="ms_q" value="<?= e($msFilters['q']) ?>" placeholder="Código, nombre o marca"></label>
             <label>Categoría<select name="ms_cat"><option value="">Todas</option><?php foreach ($msCats as $c): ?><option value="<?= e($c['category']) ?>" <?= $c['category'] === $msFilters['categoria'] ? 'selected' : '' ?>><?= e($c['category']) ?> (<?= (int) $c['n'] ?>)</option><?php endforeach; ?></select></label>
@@ -59,25 +59,25 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
         <a href="#manual"><b>↑</b> Lista de productos</a>
     </nav>
     <section class="inv-intro" aria-labelledby="inv-intro-title">
-        <div><span class="inv-eyebrow">CENTRO DE INVENTARIO</span><h2 id="inv-intro-title">Del archivo SYS a todo KINO.</h2><p>Actualiza existencias y precios para Productos, Vender y el catálogo desde un solo lugar.</p></div>
+        <div><span class="inv-eyebrow">CENTRO DE INVENTARIO</span><h2 id="inv-intro-title">Inventario de la Hoja Master.</h2><p>Actualiza existencias y precios para Productos, Vender y el catálogo desde un solo lugar.</p></div>
         <div class="inv-actions"><a class="v2-btn" href="/admin/productos">Ver productos</a><a class="v2-chip" href="/tienda" target="_blank" rel="noopener">Abrir tienda ↗</a></div>
     </section>
 
     <section class="inv-connections" aria-label="Estado de las conexiones">
         <article class="inv-connection"><span class="inv-step">01 · ORIGEN</span><h3>SYS</h3><b><?= $latest ? 'Archivo recibido' : 'Sin cargas registradas' ?></b><p><?= $latest ? e($date($latest['created_at'])) : 'Importa el Excel o CSV de inventario.' ?></p><span class="inv-tag">Excel / CSV</span></article>
         <article class="inv-connection"><span class="inv-step">02 · INVENTARIO</span><h3>KINO</h3><b><?= $number($catalog['con_sys']) ?> referencias con SYS</b><p><?= $number($catalog['con_stock']) ?> con stock · <?= $number($catalog['total']) ?> productos</p><span class="inv-tag inv-tag--ok">Una fuente para el catálogo</span></article>
-        <article class="inv-connection"><span class="inv-step">03 · RESPALDO DE DATOS</span><h3>Hoja master</h3><b><?= e($sheetLabels[$sheetState] ?? 'Sin cargas registradas') ?></b><p><?= $sheetState === 'ok' ? 'Stock y precio enviados para la última carga.' : 'Puedes reintentar un envío sin volver a cargar el archivo.' ?></p><a href="<?= $latestId ? e('/admin/inventario?carga=' . $latestId . '#resultado') : '/admin/hoja' ?>">Ver detalle →</a></article>
+        <article class="inv-connection"><span class="inv-step">03 · FUENTE OFICIAL</span><h3>Hoja master</h3><b><?= e($sheetLabels[$sheetState] ?? 'Sin cargas registradas') ?></b><p><?= $sheetState === 'ok' ? 'Stock y precio enviados para la última carga.' : 'Puedes reintentar un envío sin volver a cargar el archivo.' ?></p><a href="<?= $latestId ? e('/admin/inventario?carga=' . $latestId . '#resultado') : '/admin/hoja' ?>">Ver detalle →</a></article>
         <article class="inv-connection"><span class="inv-step">04 · FOTOGRAFÍAS</span><h3>Google Drive</h3><b><?= !empty($syncDates['drive']['last_ok_at']) ? 'Índice de fotos disponible' : 'Pendiente de comprobar' ?></b><p><?= e($date($syncDates['drive']['last_ok_at'] ?? null)) ?></p><a href="/admin/sync">Sincronizar fotos →</a></article>
     </section>
 
     <div class="inv-workspace">
         <section class="inv-panel" id="cargar" aria-labelledby="inv-upload-title">
-            <header class="inv-panel-head"><span class="inv-eyebrow">ACTUALIZAR</span><h2 id="inv-upload-title">Carga el inventario de SYS</h2><p>KINO publica el stock y recalcula los precios al terminar la carga.</p></header>
+            <header class="inv-panel-head"><span class="inv-eyebrow">ACTUALIZAR</span><h2 id="inv-upload-title">Carga el inventario de SYS</h2><p>KINO publica las existencias después de confirmarlas en Master.</p></header>
             <form method="post" enctype="multipart/form-data" class="inv-upload" data-inventory-form>
                 <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="importar">
                 <label class="inv-file" for="invFile"><span class="inv-file-icon" aria-hidden="true">↑</span><b>Seleccionar archivo de inventario</b><span>XLSX o CSV · máximo 20 MB</span><input id="invFile" name="archivo" type="file" accept=".xlsx,.csv,.txt" required <?= $ready ? '' : 'disabled' ?> aria-describedby="invFileHelp"></label>
                 <p class="inv-help" id="invFileHelp">Columnas: Artículo o Código, Existencias y Precio. También se acepta Descripción.</p>
-                <p class="inv-help">Siempre se envía también a la Hoja master (solo celdas que cambian). Si Google falla, KINO conserva la actualización y queda un envío pendiente.</p>
+                <p class="inv-help">Siempre se envía también a la Hoja master (solo celdas que cambian). Si Google falla, se conserva el último inventario confirmado y queda un envío pendiente.</p>
                 <label class="inv-option"><input type="checkbox" name="neg_cero" value="1" checked><span><b>Tratar existencias negativas como cero</b><small>Las referencias que no aparecen en el archivo conservan su inventario.</small></span></label>
                 <button type="submit" class="v2-btn inv-submit" <?= $ready ? '' : 'disabled' ?>>Actualizar inventario</button>
                 <p class="inv-progress" data-inventory-progress role="status" aria-live="polite" hidden>Actualizando inventario. Espera el resultado antes de cerrar esta página…</p>
@@ -99,7 +99,7 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
     <?php if ($result): ?>
     <section class="inv-panel inv-result" id="resultado" aria-labelledby="inv-result-title">
         <header class="inv-panel-head inv-result-head"><div><span class="inv-eyebrow"><?= $legacy ? 'REPORTE ANTERIOR' : 'RESULTADO DE LA CARGA #' . (int) $batch['id'] ?></span><h2 id="inv-result-title"><?= e($result['meta']['archivo'] ?? 'Inventario SYS') ?></h2><p><?= $legacy ? 'Reporte conservado del flujo anterior. Las nuevas cargas se guardan en el historial.' : e($date($batch['created_at'])) . ' · ' . e($batch['user_name']) ?></p></div><div class="inv-actions"><a class="v2-chip" href="<?= e($link(['descargar' => 'reporte'])) ?>">Descargar reporte</a></div></header>
-        <div class="inv-stats"><div><b><?= $number($summary['articulos'] ?? 0) ?></b><span>filas en SYS</span></div><div><b><?= $number($result['meta']['aplicado'] ?? 0) ?></b><span>productos actualizados en KINO</span></div><div><b><?= $number(count($result['crear'] ?? [])) ?></b><span>referencias nuevas por revisar</span></div><div><b><?= $number($warnings) ?></b><span>conflictos por corregir</span></div></div>
+        <div class="inv-stats"><div><b><?= $number($summary['articulos'] ?? 0) ?></b><span>filas en SYS</span></div><div><b><?= $number($result['meta']['aplicado'] ?? 0) ?></b><span>productos procesados de SYS</span></div><div><b><?= $number(count($result['crear'] ?? [])) ?></b><span>referencias nuevas por revisar</span></div><div><b><?= $number($warnings) ?></b><span>conflictos por corregir</span></div></div>
         <div class="inv-result-body">
             <?php if ($batch && $batch['status'] === 'failed'): ?><div class="inv-notice inv-notice--error"><b>Esta carga no se aplicó.</b><p><?= e($batch['error_message']) ?> El inventario anterior se conserva.</p></div><?php endif; ?>
             <?php if ($batch && in_array($batch['status'], ['applied', 'partial'], true)): ?><div class="inv-delivery"><div><b><?= e($sheetLabels[$batch['sheet_status']] ?? 'Pendiente') ?> · Hoja master</b><p><?= e($result['meta']['hoja'] ?? '') ?></p></div>
@@ -122,9 +122,9 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
             </details>
             <?php if (!empty($result['cuadre'])): $cu = $result['cuadre']; $bad = count(array_filter($cu, fn($c) => (int) ($c['diferencia'] ?? 0) !== 0)); ?>
             <details class="inv-report" <?= $bad ? 'open' : '' ?>><summary>Cuadre de pedidos facturados <span><?= $number(count($cu)) ?> códigos · <?= $number($bad) ?> con diferencia</span></summary>
-                <p class="inv-help">Compara cuánto bajó SYS con lo que KINO tenía comprometido por pedidos facturados. Diferencia 0 = cuadra. Positiva = SYS bajó de más (otras ventas). Negativa = SYS bajó menos: quizá falta facturar ese pedido en SYS. Los compromisos de esta carga ya se liberaron.</p>
-                <table class="inv-table"><thead><tr><th scope="col">Código</th><th scope="col">SYS antes</th><th scope="col">SYS nuevo</th><th scope="col">Comprometido</th><th scope="col">Diferencia</th><th scope="col">Pedidos</th></tr></thead><tbody>
-                <?php foreach (array_slice($cu, 0, 100) as $c): ?><tr><td data-label="Código"><b><?= e($c['codigo']) ?></b><small><?= e($c['nombre']) ?></small></td><td data-label="SYS antes"><?= $c['sys_antes'] === null ? '—' : (int) $c['sys_antes'] ?></td><td data-label="SYS nuevo"><?= $c['sys_nuevo'] === null ? '—' : (int) $c['sys_nuevo'] ?></td><td data-label="Comprometido"><?= (int) $c['comprometido'] ?></td><td data-label="Diferencia"><b><?= $c['diferencia'] === null ? '—' : (int) $c['diferencia'] ?></b></td><td data-label="Pedidos"><?= e($c['pedidos']) ?></td></tr><?php endforeach; ?>
+                <p class="inv-help">Compara cuánto bajó Master con lo que KINO tenía comprometido por pedidos facturados. Diferencia 0 = cuadra. Positiva = SYS bajó de más (otras ventas). Negativa = SYS bajó menos: quizá falta facturar ese pedido en SYS. Los compromisos de esta carga ya se liberaron.</p>
+                <table class="inv-table"><thead><tr><th scope="col">Código</th><th scope="col">Master antes</th><th scope="col">Master nuevo</th><th scope="col">Comprometido</th><th scope="col">Diferencia</th><th scope="col">Pedidos</th></tr></thead><tbody>
+                <?php foreach (array_slice($cu, 0, 100) as $c): ?><tr><td data-label="Código"><b><?= e($c['codigo']) ?></b><small><?= e($c['nombre']) ?></small></td><td data-label="Master antes"><?= $c['sys_antes'] === null ? '—' : (int) $c['sys_antes'] ?></td><td data-label="Master nuevo"><?= $c['sys_nuevo'] === null ? '—' : (int) $c['sys_nuevo'] ?></td><td data-label="Comprometido"><?= (int) $c['comprometido'] ?></td><td data-label="Diferencia"><b><?= $c['diferencia'] === null ? '—' : (int) $c['diferencia'] ?></b></td><td data-label="Pedidos"><?= e($c['pedidos']) ?></td></tr><?php endforeach; ?>
                 </tbody></table>
                 <?php if (count($cu) > 100): ?><p class="inv-help">Se muestran 100; el reporte descargable trae todos (pestaña «Cuadre pedidos»).</p><?php endif; ?>
             </details>
@@ -133,7 +133,7 @@ $warnings = (int) ($summary['conflictos'] ?? 0);
         </div>
     </section>
     <?php endif; ?>
-    <p class="inv-footer">SYS es la fuente de existencias. Los pedidos todavía no reservan ni descuentan inventario.</p>
+    <p class="inv-footer">Solo Master confirma existencias. Una celda vacía queda por verificar.</p>
     <?php endif; ?>
 </div>
 <script src="<?= e(assetVersion('/assets/js/inventory.js')) ?>" defer></script>

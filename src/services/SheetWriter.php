@@ -9,6 +9,7 @@
  */
 require_once __DIR__ . '/GoogleDriveService.php';
 require_once __DIR__ . '/InventoryImport.php';
+require_once __DIR__ . '/MasterStock.php';
 
 /** Texto del resultado de escribir en la Hoja master (para meta['hoja']) */
 function sheetWriteNote(callable $write): string
@@ -19,7 +20,7 @@ function sheetWriteNote(callable $write): string
         foreach ($r['columnas'] as $col => $n) $parts[] = "{$n} en {$col}";
         return '✅ Hoja master actualizada: ' . ($r['celdas'] ? implode(', ', $parts) : 'ya estaba igual, nada que cambiar') . '.';
     } catch (\Throwable $e) {
-        return '⚠️ No se pudo escribir en la Hoja master: ' . $e->getMessage() . '. El visor sí quedó actualizado; puedes pegar la columna a mano.';
+        return '⚠️ No se pudo escribir en la Hoja master: ' . $e->getMessage() . '. Verifica la hoja y vuelve a sincronizar antes de publicar existencias.';
     }
 }
 
@@ -32,7 +33,7 @@ class SheetWriter
      * @return array{celdas:int, columnas: array<string,int>} celdas cambiadas por columna
      * @throws RuntimeException con el motivo en español
      */
-    public static function writeColumns(PDO $db, array $columns): array
+    public static function writeColumns(PDO $db, array $columns, ?array $expectedStock = null): array
     {
         $sheetId = env('GOOGLE_SHEET_ID', '');
         if ($sheetId === '') throw new RuntimeException('falta GOOGLE_SHEET_ID en Railway');
@@ -44,17 +45,31 @@ class SheetWriter
         $gid = env('GOOGLE_SHEET_GID', '');
         $title = null;
         foreach ($meta['sheets'] ?? [] as $s) {
-            if ($title === null || ($gid !== '' && (string) $s['properties']['sheetId'] === $gid)) $title = $s['properties']['title'];
+            if ($gid === '' || (string) $s['properties']['sheetId'] === $gid) $title = $s['properties']['title'];
             if ($gid === '' || (string) $s['properties']['sheetId'] === $gid) break;
         }
         if ($title === null) throw new RuntimeException('no encontré la pestaña de la Hoja master');
         $tab = "'" . str_replace("'", "''", $title) . "'";
 
         $vals = self::call('GET', self::API . rawurlencode($sheetId) . '/values/' . rawurlencode($tab . '!A1:ZZ') . '?valueRenderOption=UNFORMATTED_VALUE', $token)['values'] ?? [];
+        $target = $columns['STOCK'] ?? [];
+        if ($expectedStock !== null) MasterStock::validate($vals, $expectedStock);
         $head = array_map(fn($h) => strtoupper(trim((string) $h)), $vals[0] ?? []);
         $skuCol = array_search('SKU', $head, true);
         if ($skuCol === false) throw new RuntimeException('la Hoja master no tiene columna SKU');
 
+        if ($target) {
+            $seen = [];
+            foreach (array_slice($vals, 1) as $row) {
+                $sku = trim((string) ($row[$skuCol] ?? ''));
+                if (!isset($target[$sku])) continue;
+                if (isset($seen[$sku])) throw new RuntimeException("SKU duplicado en Master: $sku");
+                $seen[$sku] = true;
+            }
+            if (array_diff_key($target, $seen) || count(array_keys($head, 'STOCK', true)) !== 1 || count(array_keys($head, 'SKU', true)) !== 1) {
+                throw new RuntimeException('Revisa los SKU y columnas de Master antes de guardar.');
+            }
+        }
         $data = [];
         $count = [];
         foreach ($columns as $header => $values) {
@@ -81,7 +96,13 @@ class SheetWriter
             self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token,
                 ['valueInputOption' => 'RAW', 'data' => $chunk]);
         }
-        return ['celdas' => count($data), 'columnas' => $count];
+        if ($target) {
+            if ($data) {
+                $vals = self::call('GET', self::API . rawurlencode($sheetId) . '/values/' . rawurlencode($tab . '!A1:ZZ') . '?valueRenderOption=UNFORMATTED_VALUE', $token)['values'] ?? [];
+            }
+            MasterStock::validate($vals, $target);
+        }
+        return ['celdas' => count($data), 'columnas' => $count, 'confirmed' => $target];
     }
 
     /**
@@ -99,7 +120,7 @@ class SheetWriter
         $gid = env('GOOGLE_SHEET_GID', '');
         $title = null;
         foreach ($meta['sheets'] ?? [] as $s) {
-            if ($title === null || ($gid !== '' && (string) $s['properties']['sheetId'] === $gid)) $title = $s['properties']['title'];
+            if ($gid === '' || (string) $s['properties']['sheetId'] === $gid) $title = $s['properties']['title'];
             if ($gid === '' || (string) $s['properties']['sheetId'] === $gid) break;
         }
         if ($title === null) throw new RuntimeException('no encontré la pestaña de la Hoja master');
@@ -142,7 +163,7 @@ class SheetWriter
             $line = array_fill(0, $width, '');
             $line[$idx['SKU']] = $r['code'];
             if ($idx['NAME'] !== false) $line[$idx['NAME']] = $r['desc'];
-            if ($idx['STOCK'] !== false && ($r['stock'] ?? 0) !== null) $line[$idx['STOCK']] = (int) ($r['stock'] ?? 0); // stock null = dejar vacío (SYS manda)
+            if ($idx['STOCK'] !== false && isset($r['stock'])) $line[$idx['STOCK']] = (int) $r['stock'];
             if ($idx['PRICE'] !== false && ($r['price'] ?? 0) > 0) $line[$idx['PRICE']] = $r['price'] + 0;
             $fk = InventoryImport::familyKey($r['code']);
             if ($fk !== '' && isset($fam[$fk])) {
