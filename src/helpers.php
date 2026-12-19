@@ -315,6 +315,24 @@ function stockTag($stock): string
     return (int) $stock > 0 ? '<span class="stock-tag in">Disponible</span>' : '<span class="stock-tag out">Agotado</span>';
 }
 
+/** 📍 Ubicación en la tarjeta: todos la ven; solo Bodega/Admin la edita ahí mismo (guarda en la Hoja master). Va FUERA del enlace de la tarjeta. */
+function locationField(string $sku, $loc, bool $inSheet): string
+{
+    static $scriptDone = false;
+    $loc = (string) $loc;
+    require_once __DIR__ . '/services/Orders.php';
+    $edit = $inSheet && Orders::can(currentRole(), 'alistar');
+    if (!$edit && $loc === '') return '';
+    if (!$edit) return '<div class="card-loc">📍 ' . e($loc) . '</div>';
+    $js = '';
+    if (!$scriptDone) {
+        $scriptDone = true;
+        $js = '<script src="/assets/js/location_edit.js?v=' . APP_VERSION . '" data-csrf="' . e(csrfToken()) . '" defer></script>';
+    }
+    return '<label class="card-loc card-loc-edit">📍 <input type="text" class="card-loc-input" maxlength="100" value="' . e($loc)
+        . '" data-old="' . e($loc) . '" data-code="' . e($sku) . '" placeholder="Ubicación" aria-label="Ubicación de ' . e($sku) . '"></label>' . $js;
+}
+
 /** Línea de precio para tarjetas y ficha; con $stock (ver stockSql) pone al lado «In Stock» / «Out stock». */
 function priceTag($price, string $class = 'card-price', $stock = null): string
 {
