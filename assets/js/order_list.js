@@ -155,7 +155,7 @@
     if (discFromEx) { discFromEx = false; delete data.discountCols; try { sessionStorage.setItem('kinoPedido', JSON.stringify(data)); } catch (e) { /* sin almacenamiento */ } }
     const savePrefs = () => { try { localStorage.setItem(T().pref, JSON.stringify(show)); } catch (e) { /* sin almacenamiento */ } };
     // Valor que se usa: el del PDF; si falta y hay conteo (y se eligió usarlo), el conteo con «(contado)»
-    const valueOf = (f) => f.key === 'discAmt' ? (discOn() ? '-' + money(discAmt()) : null) : f.disc ? discTotal() : has(f.v) ? String(f.v) : (show.useCount && f.count != null ? f.count + ' (contado)' : null);
+    const valueOf = (f) => f.key === 'discAmt' ? (discOn() ? '-' + money(discAmt()) : null) : f.disc ? discTotal() : has(f.v) ? String(f.v) : (show.useCount && f.count != null ? String(f.count) : null);
     // Columnas de la tabla; Producto, Precio y Total solo si el PDF los trae (la cotización en tabla sí; el recibo, precio)
     const allCols = [
         { key: 'cN', label: 'N.º', min: 8 },
@@ -223,7 +223,7 @@
                 (has(v) ? esc(v) : (f.key === 'number' ? '—' : '<b class="ol-miss">⚠ ' + MISSING + '</b>')) + '</label>';
         }).join('');
         $('olOpts').innerHTML = '<label><input type="checkbox" id="olSort"' + (sortByCode ? ' checked' : '') + '> Ordenar por código (A→Z, 1→9)</label>' +
-            '<label><input type="checkbox" data-k="review"' + (show.review ? ' checked' : '') + '> Recuadro «Revisar» con avisos</label>' +
+            '<label><input type="checkbox" data-k="review"' + (show.review ? ' checked' : '') + '> Mostrar avisos para revisar (solo en pantalla)</label>' +
             '<label><input type="checkbox" data-k="names"' + (show.names !== false ? ' checked' : '') + '> Nombre del producto encima del código</label>' +
             '<div class="ol-cols"><b>Columnas de la tabla:</b> ' + allCols.filter((c) => !c.disc || discPctCols()).map((c) => '<label><input type="checkbox" data-k="' + c.key + '"' + (show[c.key] ? ' checked' : '') + '> ' + esc(colLabel(c)) + '</label>').join('') +
             '</div>' +
@@ -233,7 +233,7 @@
     function drawWarn() {
         const warnBox = $('olWarn');
         warnBox.hidden = !problems.length;
-        warnBox.innerHTML = problems.length ? '<strong>Revisar</strong><ul>' + problems.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>' : '';
+        warnBox.innerHTML = problems.length ? '<strong>⚠️ Avisos para revisar</strong> <small>(solo se ven aquí en pantalla; no salen en el PDF)</small><ul>' + problems.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>' : '';
     }
     drawOrder();
     const resetPdf = (why) => { if (pdfFile) { pdfFile = null; $('olShare').hidden = true; $('olDown').hidden = true; $('olNameRow').hidden = true; $('olMake').textContent = PREVIEW; msg(why); } };
@@ -404,10 +404,14 @@
             const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
             const C1 = T().c1, C2 = T().c2, rem = type === 'remision';
             const logos = rem ? await loadLogos() : [];
-            const footLines = rem ? (REM.footer || []).filter(has) : [];
+            // Pie de la Cotización: pequeño, solo en la última página, sin correo y con enlace a WhatsApp
+            const PHONE_RE = /\+?\d[\d\s]{8,}\d/;
+            const waNum = (((REM.footer || []).join(' ').match(PHONE_RE) || [''])[0]).replace(/\D/g, '');
+            const footLines = rem ? (REM.footer || []).filter((t) => has(t) && !/@/.test(t)).map((t) => t.replace(PHONE_RE, '').replace(/\s*·?\s*Contacto:?\s*$/i, '').replace(/\s*·\s*$/, '').trim()).filter(has) : [];
+            if (rem && waNum) footLines.push('WhatsApp: +' + waNum.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3 $4'));
             const brands = rem && has(REM.brands) ? REM.brands : '';
             const nFoot = footLines.length + (brands ? 1 : 0);
-            const W = 210, H = 297, M = 12, BAND = rem ? 20 : 16, FOOT = rem && nFoot ? 8 + nFoot * 3.7 : 13, TH = 8.5;
+            const W = 210, H = 297, M = 12, BAND = rem ? 20 : 16, FOOT = rem && nFoot ? 8 + nFoot * 3.1 : 13, TH = 8.5;
             const LINE = rem ? [185, 185, 185] : [40, 40, 40]; // bordes de la tabla
             // Columnas elegidas. Si caben en media hoja: dos tablas lado a lado (~26 por página); si no, una a todo el ancho.
             const cols = pickedCols();
@@ -498,7 +502,9 @@
 
             // Encabezado del pedido (primera página)
             newPage();
-            const cells = fields.filter(([, , key]) => key !== 'number');
+            const SMALL_KEYS = rem ? ['address', 'city', 'phone'] : [];
+            const cells = fields.filter(([, , key]) => key !== 'number' && !SMALL_KEYS.includes(key));
+            const smallInfo = fields.filter(([, v, key]) => SMALL_KEYS.includes(key) && val(v)).map(([k, v]) => k + ': ' + val(v)).join('  ·  ');
             const per = cells.length > 6 ? 3 : 2, colW = (W - 2 * M) / per, RH = per === 3 ? 14 : 13; // con muchos datos (remisión), 3 por fila
             cells.forEach(([k, v], i) => {
                 const x = M + (i % per) * colW, yy = y + Math.floor(i / per) * RH;
@@ -515,7 +521,8 @@
                 for (let c = 1; c < per; c++) doc.line(M + c * colW - 4, y, M + c * colW - 4, y + Math.ceil(cells.length / per) * RH - 2);
             }
             if (cells.length) y += Math.ceil(cells.length / per) * RH + 2;
-            if (problems.length) {
+            if (smallInfo) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY); doc.text(doc.splitTextToSize(smallInfo, W - 2 * M).slice(0, 2), M, y + 1); y += 4 + (doc.splitTextToSize(smallInfo, W - 2 * M).slice(0, 2).length - 1) * 3.2; }
+            if (false) { // los avisos «Revisar» solo se ven en pantalla, nunca en el PDF
                 doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
                 const ls = problems.slice(0, 6).flatMap((p) => doc.splitTextToSize('• ' + clean(p), W - 2 * M - 6)).slice(0, 8);
                 const h = 6 + ls.length * 3.8;
@@ -652,15 +659,21 @@
             const footL = clean([show.number && order.number, show.client && order.client, show.date && order.date].filter(has).join(' · '));
             for (let p = 1; p <= pages; p++) {
                 doc.setPage(p);
-                if (rem && nFoot) { // pie de la plantilla: dirección (negrita), contacto, correo y marcas
-                    const fy = H - FOOT + 3;
-                    doc.setDrawColor(...C2); doc.setLineWidth(0.5); doc.line(M, fy, W - M, fy);
-                    let ly = fy + 4.6;
-                    footLines.forEach((t, i) => {
-                        doc.setFont('helvetica', i === 0 ? 'bold' : 'normal'); doc.setFontSize(8.5); doc.setTextColor(...INK);
-                        doc.text(doc.splitTextToSize(clean(t), W - 2 * M - 16)[0], M, ly); ly += 3.7;
-                    });
-                    if (brands) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(doc.splitTextToSize(clean(brands), W - 2 * M - 16)[0], M, ly); }
+                if (rem && nFoot) { // pie de la plantilla (solo última página): dirección, marcas y WhatsApp con enlace; sin correo
+                    if (p === pages) {
+                        const fy = H - FOOT + 3;
+                        doc.setDrawColor(...C2); doc.setLineWidth(0.4); doc.line(M, fy, W - M, fy);
+                        let ly = fy + 4;
+                        footLines.forEach((t, i) => {
+                            const wa = waNum && i === footLines.length - 1;
+                            doc.setFont('helvetica', i === 0 ? 'bold' : 'normal'); doc.setFontSize(7); doc.setTextColor(...(wa ? [20, 120, 60] : INK));
+                            const tx = doc.splitTextToSize(clean(t), W - 2 * M - 16)[0];
+                            doc.text(tx, M, ly);
+                            if (wa) doc.link(M, ly - 3, doc.getTextWidth(tx), 4, { url: 'https://wa.me/' + waNum });
+                            ly += 3.1;
+                        });
+                        if (brands) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...GREY); doc.text(doc.splitTextToSize(clean(brands), W - 2 * M - 16)[0], M, ly); }
+                    }
                     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...INK);
                     doc.text(`${p}/${pages}`, W - M, H - 5.5, { align: 'right' });
                     continue;
