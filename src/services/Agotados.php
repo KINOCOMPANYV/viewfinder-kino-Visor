@@ -41,10 +41,17 @@ final class Agotados
         $n = 0;
         $del = $db->prepare("DELETE FROM agotados WHERE code = ? AND status = 'pendiente'");
         $ins = $db->prepare('INSERT INTO agotados (code, action, source, who, order_ref) VALUES (?,?,?,?,?)');
-        foreach (self::parseCodes($codes) as $c) {
-            $del->execute([$c]);
-            $ins->execute([$c, $action, mb_substr($source, 0, 20), mb_substr($who, 0, 100), mb_substr($ref, 0, 80)]);
-            $n++;
+        $tx = !$db->inTransaction() && $db->beginTransaction(); // miles de códigos: una sola transacción es mucho más rápido
+        try {
+            foreach (self::parseCodes($codes) as $c) {
+                $del->execute([$c]);
+                $ins->execute([$c, $action, mb_substr($source, 0, 20), mb_substr($who, 0, 100), mb_substr($ref, 0, 80)]);
+                $n++;
+            }
+            if ($tx) $db->commit();
+        } catch (\Throwable $e) {
+            if ($tx && $db->inTransaction()) $db->rollBack();
+            throw $e;
         }
         return $n;
     }
@@ -105,5 +112,69 @@ final class Agotados
         $res['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
         $res['error'] = $msg;
         return $res;
+    }
+
+    /**
+     * Lo que el SISTEMA sabe que está agotado: productos con foto cuyo stock (Hoja master; «Solo Drive» usa SYS) es 0 o negativo.
+     * Cada fila: sku, name, brand, stock, folder_id, state = nuevo | pendiente | enviado | error.
+     * (Stock vacío = sin dato: no cuenta como agotado.)
+     * @return array<int, array<string, mixed>>
+     */
+    public static function systemList(PDO $db): array
+    {
+        $rows = $db->query(
+            "SELECT sku, name, brand, " . stockSql() . " AS stock,
+                    (SELECT d.parent_id FROM drive_index d WHERE d.matched_sku = products.sku AND d.is_folder = 0 ORDER BY d.is_hidden LIMIT 1) AS folder_id
+             FROM products
+             WHERE cover_image_url > '' AND (" . stockSql() . ") IS NOT NULL AND (" . stockSql() . ") <= 0
+             ORDER BY sku"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $last = self::lastStates($db);
+        foreach ($rows as &$r) {
+            $l = $last[mb_strtoupper($r['sku'])] ?? null;
+            $r['state'] = $l && $l['action'] === 'agotado' ? ($l['status'] === 'enviado' ? 'enviado' : $l['status']) : 'nuevo';
+        }
+        return $rows;
+    }
+
+    /** Último movimiento de cada código: [CÓDIGO => ['action' => ..., 'status' => ...]]. */
+    public static function lastStates(PDO $db): array
+    {
+        $out = [];
+        $q = $db->query('SELECT a.code, a.action, a.status FROM agotados a JOIN (SELECT code, MAX(id) mid FROM agotados GROUP BY code) m ON a.id = m.mid');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out[mb_strtoupper($r['code'])] = $r;
+        return $out;
+    }
+
+    /** Códigos que ya se mandaron como agotados pero el sistema ya tiene stock otra vez (hay que devolverlos al álbum). */
+    public static function backInStock(PDO $db): array
+    {
+        $sent = [];
+        foreach (self::lastStates($db) as $code => $l) {
+            if ($l['action'] === 'agotado' && $l['status'] === 'enviado') $sent[] = $code;
+        }
+        $out = [];
+        foreach (array_chunk($sent, 500) as $part) {
+            $st = $db->prepare("SELECT sku, name FROM products WHERE sku IN (" . implode(',', array_fill(0, count($part), '?')) . ") AND (" . stockSql() . ") > 0");
+            $st->execute($part);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[] = $r;
+        }
+        return $out;
+    }
+
+    /** Envía todo lo pendiente en varias tandas (hasta $rounds de 500). Devuelve el último resultado con totales. */
+    public static function flushAll(PDO $db, int $rounds = 3, int $timeout = 25): array
+    {
+        $tot = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'error' => '', 'not_found' => []];
+        for ($i = 0; $i < $rounds; $i++) {
+            $r = self::flush($db, $timeout);
+            $tot['sent'] += $r['sent'];
+            $tot['failed'] += $r['failed'];
+            $tot['not_found'] = array_merge($tot['not_found'], $r['not_found']);
+            if ($r['error']) { $tot['error'] = $r['error']; break; }
+            if ($r['sent'] === 0) break;
+        }
+        $tot['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
+        return $tot;
     }
 }
