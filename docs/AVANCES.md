@@ -517,3 +517,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - Ubicación pasa a recuadro grande arriba a la derecha de la tarjeta con «Ubicación – Editar» (2026-12-14, diseño pedido por el dueño); se quitó el campo de abajo.
 - PDF/«Enviar fotos»: si la portada del código es un video y no hay foto enlazada, se usa la miniatura del video en vez de «Foto no disponible» (2026-12-15, JR1948G-2/5; `catalog_send.php`).
 - 2026-12-15 v2: Admin → Productos (/admin/productos y v1 /admin/products): «📍 Ubicación» editable bajo el código (mismo guardado que Pedidos bodega, solo productos de la Hoja master); apagar «Catálogo» pide «¿Seguro que quieres quitar este producto del catálogo?»; `/pedidos-alistar/api/ubicacion` ahora exige sesión de personal (antes leía sin sesión).
+- Ubicación editable en la ficha del producto (2026-12-19): campo «📍 Ubicación» solo para quien alista (Bodega/Admin); guarda en la Hoja master (columna UBICACION) y el visor.
