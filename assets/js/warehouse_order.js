@@ -285,13 +285,14 @@
     };
     // Ubicación en bodega (columna UBICACION de la Hoja master): se lee del visor y se edita aquí.
     const LOC = {}; // código → texto ('' = vacía) · undefined = aún sin pedir · null = pidiéndola · false = no se pudo (sin señal)
+    const LOCOK = {}; // códigos cuya ubicación se guardó en esta sesión: se ven en verde
     function locHtml(l) { // recuadro arriba a la derecha: valor grande + «Ubicación – Editar» (el campo aparece al tocar Editar)
         const v = LOC[l.code], ok = typeof v === 'string', can = SID && !ro && ok;
         const shown = ok ? (v || '') : '';
-        return '<div class="pb-lbox"><div class="pb-lval' + (shown ? '' : ' empty') + '" data-id="' + l.id + '">' +
+        return '<div class="pb-lbox"><div class="pb-lval' + (shown ? '' : ' empty') + (LOCOK[l.code] ? ' loc-ok' : '') + '" data-id="' + l.id + '">' +
             (shown ? esc(shown) : (v === false ? 'Sin señal' : ok ? 'Ubicación vacía' : '…')) + '</div>' +
             '<input type="text" class="pb-locin" maxlength="100" value="' + esc(shown) + '" placeholder="Ubicación vacía" aria-label="Ubicación" data-act="loc" data-id="' + l.id + '" hidden>' +
-            (can ? '<button type="button" class="pb-ledit" data-act="locedit" data-id="' + l.id + '">Ubicación – Editar</button>' : '') +
+            (can ? '<button type="button" class="pb-ledit" data-act="locedit" data-id="' + l.id + '">✏️ Ubicación – Editar</button>' : '') +
             '<span class="pb-help pb-locmsg" aria-live="polite"></span></div>';
     }
     // Aviso de inventario (solo en pantalla): código → {l:'cero'|'bajo'|'ok', n?}
@@ -356,15 +357,8 @@
         if (val === LOC[l.code]) return;
         msgEl.textContent = 'Guardando…'; input.disabled = true;
         try {
-            const r = await fetch('/pedidos-alistar/api/ubicacion', {
-                method: 'POST', credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
-                body: JSON.stringify({ code: l.code, ubicacion: val }),
-            });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
-            LOC[l.code] = j.ubicacion;
-            drawLocs(); msgEl = null;
+            LOC[l.code] = await window.kinoSaveLoc(l.code, val, window.CS_CSRF || '');
+            LOCOK[l.code] = true; drawLocs(); msgEl = null;
         } catch (e) { input.value = LOC[l.code] || ''; msgEl.textContent = '⚠️ No se guardó: ' + (e && e.message ? e.message : e); }
         if (input.isConnected) input.disabled = false;
     }
