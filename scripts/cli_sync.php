@@ -12,8 +12,9 @@
  *                                         las PEDIDOS_BACKUP_HOUR (22) hora Colombia; `pedidos ya` = ahora mismo
  *   php scripts/cli_sync.php respaldobd = copia completa de MySQL (.sql.gz) en Google Drive, una vez al día desde
  *                                         las BACKUP_DB_HOUR (3) hora Colombia; `respaldobd ya` = ahora mismo
- *   php scripts/cli_sync.php rapido     = revisión barata (cada SYNC_QUICK_MINUTES): solo sincroniza la hoja si su contenido cambió
- *                                         y solo recorre Drive si la API de cambios dice que algo cambió dentro de la carpeta
+ *   php scripts/cli_sync.php rapido     = revisión barata (cada SYNC_QUICK_MINUTES): si el contenido de la hoja cambió, la respalda
+ *                                         en Drive y sincroniza hoja + portadas; solo recorre Drive si la API de cambios dice que
+ *                                         algo cambió dentro de la carpeta. SheetWriter la lanza también al escribir la hoja.
  * Ejecuta el MISMO controlador que el botón del admin (con su seguro de "no ocultar medio catálogo").
  * Un proceso por paso: los controladores terminan con exit al responder.
  */
@@ -45,6 +46,7 @@ if ($step === 'carpetas') {
 if ($step === 'rapido') {
     require_once __DIR__ . '/../src/services/MasterSheet.php';
     require_once __DIR__ . '/../src/services/GoogleDriveService.php';
+    require_once __DIR__ . '/../src/services/SheetBackup.php';
     $db = getDB();
     $log = fn(string $m) => print('[' . date('Y-m-d H:i:s') . '] Revisión rápida: ' . $m . "\n");
     // Ejecuta un paso completo en otro proceso y dice si terminó bien (mira sync_status; ocupado = no cuenta)
@@ -60,15 +62,32 @@ if ($step === 'rapido') {
         catch (\Throwable $e) { return ''; }
     };
 
-    // 1) Hoja: misma huella que la última sincronizada → no hacer nada
-    try {
-        $hash = md5(MasterSheet::fetchCsv());
-        if ($hash !== $setting('sheet_csv_hash')) {
-            $log('la hoja cambió, sincronizando…');
-            if ($runStep('hoja', 'hoja')) $setting('sheet_csv_hash', $hash);
+    // Una sola revisión rápida a la vez (la del ciclo de 10 min o la que lanza SheetWriter al escribir la hoja)
+    try { if (!$db->query("SELECT GET_LOCK('vf_rapido', 0)")->fetchColumn()) exit(0); } catch (\Throwable $e) { /* sin candado, sigue */ }
+
+    // 1) Hoja: misma huella que la última sincronizada → no hacer nada. Si cambió: respaldo en Drive, hoja y portadas
+    //    (decisión del dueño 2026-12-19). Si mientras tanto el visor volvió a escribir la hoja, se repite (máx. 3).
+    $coversDone = false;
+    for ($round = 0; $round < 3; $round++) {
+        $started = time();
+        try {
+            $csv = MasterSheet::fetchCsv();
+            $hash = md5($csv);
+            if ($hash !== $setting('sheet_csv_hash')) {
+                $log('la hoja cambió, respaldando y sincronizando…');
+                try { SheetBackup::save($db, $csv, 'cambio'); } catch (\Throwable $e) { $log('respaldo de la hoja falló (' . $e->getMessage() . ')'); }
+                if ($runStep('hoja', 'hoja')) {
+                    $setting('sheet_csv_hash', $hash);
+                    $log('hoja lista, ahora portadas…');
+                    $coversDone = $runStep('portadas', 'drive');
+                }
+            }
+        } catch (\Throwable $e) {
+            $log('hoja no disponible (' . $e->getMessage() . ')');
+            break;
         }
-    } catch (\Throwable $e) {
-        $log('hoja no disponible (' . $e->getMessage() . ')');
+        if ((int) $setting('sheet_sync_pending') < $started) break; // nadie escribió la hoja durante esta vuelta
+        sleep(5); // la exportación CSV de Google tarda unos segundos en mostrar lo recién escrito
     }
 
     // 2) Drive: ¿cambió algo dentro de la carpeta raíz?
@@ -93,7 +112,7 @@ if ($step === 'rapido') {
             if (isset($known[$p])) { $relevant++; break; }
         }
     }
-    if ($relevant === 0) {
+    if ($relevant === 0 || $coversDone) { // portadas ya corrió por el cambio de la hoja: cubre esto también
         $setting('drive_changes_token', $res['next']);
         exit(0); // nada que ver con nuestra carpeta
     }
