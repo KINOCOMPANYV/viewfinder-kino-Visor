@@ -142,7 +142,11 @@ class MasterSheet
         }
 
         $rows = [];
-        $duplicates = [];
+        if (count(array_keys($colMap, 'stock', true)) !== 1) {
+            fclose($handle);
+            throw new RuntimeException('Master debe tener una única columna STOCK. Se conserva la última sincronización.');
+        }
+        $original = $duplicates = [];
         $skipped = 0;
         for ($line = 2; ($r = fgetcsv($handle)) !== false; $line++) {
             $raw = [];
@@ -157,12 +161,18 @@ class MasterSheet
                 if (array_filter($raw)) $skipped++;
                 continue;
             }
+            $key = mb_strtoupper($sku);
+            if (isset($original[$key]) && $original[$key] !== $sku) {
+                throw new RuntimeException('Master contiene códigos que solo se diferencian por mayúsculas. Revisa ' . $sku);
+            }
+            $original[$key] = $sku;
             if (isset($rows[$sku])) {
                 $duplicates[$sku] = ($duplicates[$sku] ?? 1) + 1;
             }
             $rows[$sku] = self::normalizeRow($raw, $line);
         }
         fclose($handle);
+        foreach ($duplicates as $sku => $_) $rows[$sku]['stock'] = null;
         $priceFrom = self::fillMissingPrices($rows);
 
         return ['rows' => $rows, 'duplicates' => $duplicates, 'price_from' => $priceFrom, 'columns' => array_values(array_unique($colMap)), 'skipped' => $skipped,
@@ -304,7 +314,7 @@ class MasterSheet
             // Decisión del dueño 2026-11-24: el precio público sale de SYS × multiplicador (recomputePublicPrices), no de PRICE_SUGGESTED
             'price_suggested' => 0.0,
             'price_wholesale' => self::parseNumber($raw['price_wholesale'] ?? ''),
-            'stock' => (int) self::parseNumber($raw['stock'] ?? ''),
+            'stock' => self::stockValue($raw['stock'] ?? ''),
             'description' => $raw['description'] ?? '',
             'brand' => mb_substr($raw['brand'] ?? '', 0, 100),
             'case_material' => mb_substr($raw['case_material'] ?? '', 0, 150),
@@ -313,6 +323,15 @@ class MasterSheet
             'sheet_row' => $line,
             'location' => isset($raw['location']) ? mb_substr($raw['location'], 0, 100) : null, // null = la hoja no tiene la columna
         ];
+    }
+
+    /** Nunca convertir una celda vacía, fraccionaria o con error de fórmula en agotado. */
+    public static function stockValue(string $raw): ?int
+    {
+        $raw = trim($raw);
+        if ($raw === '' || !preg_match('/^-?(?:\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,]0{1,2})?$/D', $raw)) return null;
+        $value = self::parseNumber($raw);
+        return $value >= -2147483648 && $value <= 2147483647 && floor($value) === $value ? (int) $value : null;
     }
 
     private static function rowHash(array $row): string
