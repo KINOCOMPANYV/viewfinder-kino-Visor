@@ -362,6 +362,27 @@
         } catch (e) { input.value = LOC[l.code] || ''; msgEl.textContent = '⚠️ No se guardó: ' + (e && e.message ? e.message : e); }
         if (input.isConnected) input.disabled = false;
     }
+    // Agotados → Google Fotos (KINO CATÁLOGO CONTROL, decisión del dueño 2026-12-19: directo, sin confirmar del admin)
+    const SOLD = {}; // códigos mandados como agotados en esta sesión
+    async function sendSold(l, action) {
+        const code = l.code;
+        if (action === 'agotado' && !confirm('¿Marcar ' + code + ' como AGOTADO?\nSe quita su foto de los álbumes de Google Fotos (la foto no se borra) y la cantidad queda en 0.')) return;
+        msg('Mandando ' + code + '…');
+        try {
+            const r = await fetch('/pedidos-alistar/api/agotado', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
+                body: JSON.stringify({ codes: [code], action, source: 'alistador', who: who.trim(), order: String(order.number || SID || '') }),
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+            if (action === 'agotado') { SOLD[code] = true; l.qty = 0; if (!/agotado/i.test(l.note)) l.note = (l.note ? l.note + ' · ' : '') + 'Agotado'; }
+            else { delete SOLD[code]; l.note = l.note.replace(/(\s·\s)?Agotado/i, '').trim(); }
+            msg((action === 'agotado' ? '🚫 ' : '↩ ') + code + (j.sent ? ' enviado a Google Fotos.' : ' anotado; ' + (j.error || 'se enviará en unos minutos') + ''));
+            $('pbMsg').dataset.keep = '1'; setTimeout(() => { delete $('pbMsg').dataset.keep; }, 6000);
+            refresh();
+        } catch (e) { msg('⚠️ No se mandó ' + code + ': ' + (e && e.message ? e.message : e)); }
+    }
     function itemHtml(l) {
         const st = status(l), s = sub(l);
         const ph = l.photo === undefined ? '<div class="pb-ph none">Buscando…</div>' : l.photo
@@ -381,7 +402,9 @@
             '<span class="pb-sub">' + (s == null ? 'Sin precio' : money(s)) + '</span></div>' +
             '<div class="pb-ctl"><textarea class="pb-note" rows="1" maxlength="1000" placeholder="Nota (opcional)" data-act="note" data-id="' + l.id + '">' + esc(l.note) + '</textarea>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button>' +
-            '<button type="button" class="btn btn-sm btn-secondary" data-act="addbelow" data-id="' + l.id + '">➕ Agregar producto</button></div>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-act="addbelow" data-id="' + l.id + '">➕ Agregar producto</button>' +
+            (SOLD[l.code] ? '<button type="button" class="btn btn-sm btn-secondary" data-act="avail" data-id="' + l.id + '" title="Vuelve la foto a Google Fotos">↩ Disponible de nuevo</button>'
+                : '<button type="button" class="btn btn-sm btn-secondary" data-act="sold" data-id="' + l.id + '" title="Quita la foto de Google Fotos">🚫 Agotado</button>') + '</div>' +
             '<div class="pb-sw" id="ab' + l.id + '" hidden></div>' +
             '<div class="pb-sw" id="sw' + l.id + '" hidden></div></div>';
     }
@@ -461,6 +484,8 @@
         const l = byId(b.dataset.id); if (!l) return;
         const act = b.dataset.act;
         if (act === 'locedit') { const bx = b.closest('.pb-lbox'), inp = bx.querySelector('.pb-locin'); bx.querySelector('.pb-lval').hidden = true; b.hidden = true; inp.hidden = false; inp.focus(); inp.select(); return; }
+        if (act === 'sold') { sendSold(l, 'agotado'); return; }
+        if (act === 'avail') { sendSold(l, 'disponible'); return; }
         if (act === 'plus') { l.qty++; refresh(); }
         else if (act === 'minus') { l.qty = Math.max(0, l.qty - 1); refresh(); }
         else if (act === 'undo') { Object.assign(l, { code: l.base.code, name: l.base.name, price: l.base.price, photo: l.base.photo }); refresh(); }

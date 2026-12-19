@@ -195,7 +195,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - Plan de mejoras para distribuidores (`docs/PLAN_MEJORAS.md`): etapas A-C hechas, D-I en el PR #42 (el dueño pidió hacerlas seguidas y fusionar al final; respaldo del main en la rama `respaldo-2026-11-10`). J (app instalable) sigue pausada.
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
-- **Agotados ↔ Google Fotos** (`docs/PLAN_AGOTADOS.md`, 2026-12-19): plan en 4 etapas, esperando OK del dueño.
+- **Agotados ↔ Google Fotos** (`docs/PLAN_AGOTADOS.md`, 2026-12-19): dueño aprobó etapas 1 y 2 «agotar directo» (PR #271). Hecho: bandeja `agotados` (migración 042) + `Agotados.php`, Admin → 📸 Agotados, botón «🚫 Agotado» en Pedidos bodega, «Mandar N agotados» en el Extractor, reintento cada 5 min. **Falta**: poner `AGOTADOS_API_URL` y `AGOTADOS_API_TOKEN` (= KINO_API_TOKEN del panel) en Railway y probar con el álbum de prueba. Etapas 3 y 4 pendientes.
 
 ## Historial (1 línea por PR)
 - 2026-12-19: Hoja master → respaldo CSV en Drive + sync hoja y portadas automático al cambiar (`SheetBackup`, `cli_sync.php rapido`, `SheetWriter`).
@@ -454,3 +454,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - PDF de Cotización (2026-12-19): sin la palabra «(contado)» en ítems/unidades; avisos «Revisar» solo en pantalla (más claros) y ya no salen en el PDF; NIT/dirección/ciudad/teléfono en una línea pequeña arriba; pie pequeño solo en la última página, sin correo y con enlace a WhatsApp (wa.me del teléfono del pie). Sin probar en navegador: revisar un PDF real tras el deploy.
 - 2026-12-19 (decisión del dueño): el stock público (In Stock/Out stock, filtros) sale primero del STOCK de la Hoja master (SYS, KYTE y TABLASK la escriben); `sys_stock` solo para productos Solo Drive. Antes `sys_stock` ganaba y el stock KYTE no se veía (C8498L-5). `stockSql()` en `src/helpers.php`.
 - 2026-12-19 Plan agotados visor ↔ KINO CATÁLOGO CONTROL (Google Fotos): `docs/PLAN_AGOTADOS.md`.
+- 2026-12-19 Agotados → Google Fotos, etapas 1 y 2 (PR #271): ver `docs/PLAN_AGOTADOS.md`.

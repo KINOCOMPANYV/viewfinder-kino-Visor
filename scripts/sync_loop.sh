@@ -9,6 +9,7 @@ sleep 20 # dejar que Apache arranque primero
 # nuevas (la primera vez, todo el catálogo en varias vueltas); sin pendientes termina en un segundo.
 ( while true; do
     php scripts/cli_sync.php imagenes 2>&1 | cut -c1-2000
+    php scripts/cli_sync.php agotados 2>&1 | cut -c1-500   # reintenta los agotados pendientes hacia Google Fotos (sin pendientes no hace nada)
     sleep 300
 done ) &
 # Revisión rápida: solo sincroniza si la hoja o Drive cambiaron (barata si no hay nada). SYNC_QUICK_MINUTES=0 la apaga.

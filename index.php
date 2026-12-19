@@ -390,6 +390,11 @@ if ($uri === '/pedidos-alistar/api' && $method === 'POST') {
     $woAction = 'create';
     include __DIR__ . '/src/controllers/warehouse_orders.php';
 }
+if ($uri === '/pedidos-alistar/api/agotado' && $method === 'POST') { // alistador / listas: manda agotados a Google Fotos
+    checkRateLimit(60);
+    $woAction = 'agotado';
+    include __DIR__ . '/src/controllers/warehouse_orders.php';
+}
 if ($uri === '/pedidos-alistar/api/ubicacion') { // antes de la ruta /api/{id}
     if ($method === 'POST') { checkRateLimit(60); $woAction = 'setloc'; } else { $woAction = 'getloc'; }
     include __DIR__ . '/src/controllers/warehouse_orders.php';
@@ -495,6 +500,12 @@ if ($uri === '/admin/registro') {
 if ($uri === '/admin/pedidos') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_orders_backup.php';
+    exit;
+}
+
+if ($uri === '/admin/agotados') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_agotados.php';
     exit;
 }
 

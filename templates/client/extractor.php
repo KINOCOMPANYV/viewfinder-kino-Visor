@@ -179,7 +179,7 @@
                     <span id="exVpMsg" class="ex-help" style="margin:0" aria-live="polite"></span>
                     <span id="exCopyMsg" class="ex-help" style="margin:0" aria-live="polite"></span>
                 </div>
-                <p class="pb-stockwarn" id="exStockWarn" hidden></p>
+                <p class="pb-stockwarn" id="exStockWarn" hidden><span id="exStockTxt"></span> <button type="button" class="btn btn-sm btn-secondary" id="exSendSold" hidden></button> <span id="exSoldMsg" aria-live="polite"></span></p>
                 <div class="ex-table-wrap">
                     <table class="ex-table ex-hide-disc" id="exTable">
                         <thead><tr>

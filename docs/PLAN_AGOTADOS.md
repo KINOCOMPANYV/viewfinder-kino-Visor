@@ -1,6 +1,6 @@
 # Plan: Agotados visor ↔ Google Fotos (KINO CATÁLOGO CONTROL)
 
-Estado: **propuesta, esperando OK del dueño** (2026-12-19). Se trabaja en `main` (producción); v2 después.
+Estado: dueño aprobó **etapas 1 y 2, agotar directo** (2026-12-19); implementadas en el PR #271. Etapas 3 y 4 pendientes. Se trabaja en `main` (producción); v2 después.
 
 ## Qué hay hoy
 - **Visor (este repo)**: Hoja master con STOCK, Pedidos bodega (alistar en celular), Admin.
