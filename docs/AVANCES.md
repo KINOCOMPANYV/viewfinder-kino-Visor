@@ -195,6 +195,8 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - Plan de mejoras para distribuidores (`docs/PLAN_MEJORAS.md`): etapas A-C hechas, D-I en el PR #42 (el dueño pidió hacerlas seguidas y fusionar al final; respaldo del main en la rama `respaldo-2026-11-10`). J (app instalable) sigue pausada.
   Reemplaza las etapas 5 (app instalable, pausada) y 6 (búsqueda) del plan UX.
 
+- **Agotados ↔ Google Fotos** (`docs/PLAN_AGOTADOS.md`, 2026-12-19): plan en 4 etapas, esperando OK del dueño.
+
 ## Historial (1 línea por PR)
 - 2026-12-19: Hoja master → respaldo CSV en Drive + sync hoja y portadas automático al cambiar (`SheetBackup`, `cli_sync.php rapido`, `SheetWriter`).
 - 2026-12-19: 📍 Ubicación editable en cada tarjeta de las grillas (inicio, búsqueda, carpetas); guarda en la Hoja master.
@@ -451,3 +453,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-19 (decisión del dueño): la ubicación en la ficha la ve cualquiera y la edita quien pase isBodegaAllowed() (sin PEDIDOS_CLAVE = cualquiera). v2: solo Bodega/Admin.
 - PDF de Cotización (2026-12-19): sin la palabra «(contado)» en ítems/unidades; avisos «Revisar» solo en pantalla (más claros) y ya no salen en el PDF; NIT/dirección/ciudad/teléfono en una línea pequeña arriba; pie pequeño solo en la última página, sin correo y con enlace a WhatsApp (wa.me del teléfono del pie). Sin probar en navegador: revisar un PDF real tras el deploy.
 - 2026-12-19 (decisión del dueño): el stock público (In Stock/Out stock, filtros) sale primero del STOCK de la Hoja master (SYS, KYTE y TABLASK la escriben); `sys_stock` solo para productos Solo Drive. Antes `sys_stock` ganaba y el stock KYTE no se veía (C8498L-5). `stockSql()` en `src/helpers.php`.
+- 2026-12-19 Plan agotados visor ↔ KINO CATÁLOGO CONTROL (Google Fotos): `docs/PLAN_AGOTADOS.md`.
