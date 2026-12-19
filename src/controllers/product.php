@@ -340,9 +340,9 @@ unset($v);
 
                     <!-- Meta info -->
                     <ul class="meta-list">
-                        <?php if (!empty($product['in_sheet']) && (isAdminLoggedIn() || (bodegaCookieValue() !== '' && isBodegaAllowed()))): // ubicación: solo admin o equipo con clave de bodega ?>
+                        <?php $locVal = (string) ($product['location'] ?? ''); $locEdit = !empty($product['in_sheet']) && (isAdminLoggedIn() || (bodegaCookieValue() !== '' && isBodegaAllowed())); if ($locEdit || $locVal !== ''): // ubicación: la ve cualquiera; edita solo el personal ?>
                             <li><span>📍 Ubicación</span><span>
-                                    <input type="text" id="locInput" maxlength="100" value="<?= e((string) ($product['location'] ?? '')) ?>" data-old="<?= e((string) ($product['location'] ?? '')) ?>" data-code="<?= e($product['sku']) ?>" placeholder="Sin ubicación" style="width:100%;max-width:14rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit">
+                                    <?php if ($locEdit): ?><input type="text" id="locInput" maxlength="100" value="<?= e((string) ($product['location'] ?? '')) ?>" data-old="<?= e((string) ($product['location'] ?? '')) ?>" data-code="<?= e($product['sku']) ?>" placeholder="Sin ubicación" style="width:100%;max-width:14rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit"><?php else: ?><?= e($locVal) ?><?php endif; ?>
                                 </span></li>
                         <?php endif; ?>
                         <?php if ($product['category']): ?>
