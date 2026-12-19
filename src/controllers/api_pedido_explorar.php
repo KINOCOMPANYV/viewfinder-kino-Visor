@@ -17,6 +17,7 @@ $page = max(1, min(200, (int) ($_GET['p'] ?? 1)));
 $per = 24;
 $tienda = !empty($_GET['tienda']); // /tienda: solo con stock, marcas permitidas, categorías y promocionales primero
 $catMode = $tienda || !empty($_GET['cats']); // navegar por categoría (tienda y Vender comparten esto); sin ?tienda no aplica stock ni marcas permitidas
+$sepMarcas = !empty($_GET['marcas']); // Vender: categoría y marca son dos filtros distintos (?cat[]= y ?marca[]=)
 if ($catMode) $folderId = '';
 
 $mapRow = function (array $r): array {
@@ -45,7 +46,7 @@ if (isset($_GET['skus'])) {
 // Filtros inteligentes (los mismos del visor): marca[], genero, pmin/pmax, stock=con|sin, oprecio=asc|desc, ocodigo=asc|desc
 $flt = catalogFiltersFromRequest($_GET);
 $genero = in_array($_GET['genero'] ?? '', ['hombre', 'mujer', 'unisex'], true) ? $_GET['genero'] : '';
-$filtersOn = $flt['marca'] || $flt['pmin'] !== null || $flt['pmax'] !== null || $flt['stock'] !== '' || $genero !== '';
+$filtersOn = $flt['marca'] || $flt['cat'] || $flt['pmin'] !== null || $flt['pmax'] !== null || $flt['stock'] !== '' || $genero !== '';
 $out = ['path' => [], 'folders' => [], 'items' => [], 'total' => 0, 'page' => $page, 'pages' => 1, 'folder' => $folderId, 'q' => $q, 'filters' => $filtersOn];
 if (!empty($_GET['facets'])) { // opciones de los filtros (se piden una vez al abrir la página)
     $o = searchFilterOptions($db);
@@ -59,6 +60,10 @@ if (!empty($_GET['facets'])) { // opciones de los filtros (se piden una vez al a
         $bn = array_column($bs->fetchAll(PDO::FETCH_NUM), 0);
         if ($allowed) $bn = array_values(array_filter($bn, fn($n) => in_array($n, $allowed, true)));
         $out['facets']['brands'] = $bn;
+        if ($sepMarcas) { // categorías = las de la Hoja master; marcas = solo marcas reales
+            $out['facets']['categories'] = $bn;
+            $out['facets']['brands'] = $o['brands'] ?? [];
+        }
         $promo = promoCategories($db);
         $cs = $db->prepare("SELECT p.category AS name, COUNT(*) AS n, MIN(p.cover_image_url) AS cover FROM products p WHERE TRIM(p.category) <> ''" . $tr . ' GROUP BY p.category');
         $cs->execute($tp);
@@ -90,7 +95,7 @@ if ($q === '' && !$filtersOn && !$catMode) {
 }
 
 if ($wantProducts) {
-    $f = ['marca' => $catMode ? [] : $flt['marca'], 'cat' => $catMode ? ($flt['marca'] ?: $flt['cat']) : [], 'carpeta' => $folderId !== '' ? [$folderId] : [], 'pmin' => $flt['pmin'], 'pmax' => $flt['pmax'], 'foto' => true, 'contiene' => '', 'stock' => $flt['stock']];
+    $f = ['marca' => ($catMode && !$sepMarcas) ? [] : $flt['marca'], 'cat' => $catMode ? ($sepMarcas ? $flt['cat'] : ($flt['marca'] ?: $flt['cat'])) : [], 'carpeta' => $folderId !== '' ? [$folderId] : [], 'pmin' => $flt['pmin'], 'pmax' => $flt['pmax'], 'foto' => true, 'contiene' => '', 'stock' => $flt['stock']];
     [$sql, $params] = catalogFilterSql($db, $f);
     if ($genero !== '') { $sql .= ' AND p.gender = ?'; $params[] = $genero; }
     if ($tienda) { [$tr, $tp] = tiendaRulesSql(); $sql .= $tr; $params = array_merge($params, $tp); }
@@ -104,7 +109,7 @@ if ($wantProducts) {
         $order = "$seen IS NULL, $seen DESC, p.sku ASC";
     }
     // Vender (?plano=1): una sola cuadrícula de productos, sin carpetas ni grupos; POEDAGAR primero (con stock), luego POEDAGAR agotado, luego el resto
-    $plano = !empty($_GET['plano']) && !$nuevos && $q === '' && !$flt['marca'] && $flt['oprecio'] === '' && $flt['ocodigo'] === '';
+    $plano = !empty($_GET['plano']) && !$nuevos && $q === '' && !$flt['marca'] && !$flt['cat'] && $flt['oprecio'] === '' && $flt['ocodigo'] === '';
     $pd = "(UPPER(TRIM(p.category)) = 'POEDAGAR' OR UPPER(TRIM(p.brand)) = 'POEDAGAR')";
     if ($plano) $order = "($pd AND COALESCE(" . stockSql('p') . ", 1) > 0) DESC, $pd DESC, p.sku ASC";
     elseif ($q === '' && !$nuevos) $order = categoryOrderSql($db) . ', ' . $order; // agrupado por categoría (promocionales primero); el precio/código ordena dentro de cada una
