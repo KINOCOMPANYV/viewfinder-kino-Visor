@@ -17,8 +17,11 @@ function fixture(): PDO
 {
     $db = new InventoryTestPDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
     $GLOBALS['inventoryTestDb'] = $db;
+    $db->sqliteCreateFunction('UTC_TIMESTAMP', fn() => gmdate('Y-m-d H:i:s'));
+    $db->exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, number TEXT)');
+    $db->exec('CREATE TABLE stock_commits (order_id INTEGER, sku TEXT, qty INTEGER, status TEXT, created_at TEXT, reason TEXT, released_at TEXT)');
     $db->exec('CREATE TABLE products (id INTEGER PRIMARY KEY, sku TEXT UNIQUE, sys_price NUMERIC, sys_stock INTEGER, sys_at TEXT,
-        in_sheet INTEGER DEFAULT 1, stock INTEGER DEFAULT 1, price_wholesale NUMERIC DEFAULT 100, price_suggested NUMERIC DEFAULT 200,
+        in_sheet INTEGER DEFAULT 1, name TEXT, committed INTEGER DEFAULT 0, sheet_hash TEXT, stock INTEGER DEFAULT 1, price_wholesale NUMERIC DEFAULT 100, price_suggested NUMERIC DEFAULT 200,
         price_sheet NUMERIC DEFAULT 200, price_manual INTEGER DEFAULT 0)');
     $db->exec("CREATE TABLE app_settings (name TEXT PRIMARY KEY, value TEXT); INSERT INTO app_settings VALUES ('price_multiplier', '2')");
     $db->exec('CREATE TABLE inventory_imports (id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT, source_hash TEXT, user_id INTEGER,
@@ -49,7 +52,7 @@ function expectError(callable $run, string $message): void
 }
 
 $db = fixture();
-$sync = new InventorySync($db, fn() => sheet(), fn($db, $columns) => ['celdas' => count($columns['STOCK']) + count($columns['PRICE'])]);
+$sync = new InventorySync($db, fn() => sheet(), fn($db, $columns) => ['confirmed' => $columns['STOCK'], 'celdas' => count($columns['STOCK']) + count($columns['PRICE'])]);
 $id = $sync->import(parsed([item('M8291-1', 7, 300)]), 'SYS.xlsx', str_repeat('a', 64), true, true, ['id' => 4, 'name' => 'Operador']);
 $p = $db->query('SELECT * FROM products WHERE id = 1')->fetch();
 check((int) $p['sys_stock'] === 7 && (float) $p['sys_price'] === 300.0 && (float) $p['price_suggested'] === 600.0, 'Una carga publica stock, precio SYS y precio público juntos');
@@ -80,12 +83,17 @@ $db = fixture(); $calls = 0; $reads = 0; $lastColumns = [];
 $sync = new InventorySync($db, function () use (&$reads) { $reads++; return sheet(); }, function ($db, $columns) use (&$calls, &$lastColumns) {
     $calls++; $lastColumns = $columns;
     if ($calls === 1) throw new RuntimeException('Google no disponible');
-    return ['celdas' => 2];
+    return ['celdas' => 2, 'confirmed' => $columns['STOCK']];
 });
+$db->exec("UPDATE products SET committed = 1;
+    INSERT INTO stock_commits VALUES (1,'M:8291-1',1,'activo','2020-01-01',NULL,NULL),(2,'NO:610-1',1,'activo','2020-01-01',NULL,NULL),(3,'M:8291-1',1,'activo','2099-01-01',NULL,NULL)");
 $id = $sync->import(parsed([item('M8291-1', 6, 100)]), 'SYS.csv', str_repeat('b', 64), true, true, ['username' => 'admin']);
 check($sync->load($id)['status'] === 'partial' && (int) $db->query('SELECT sys_stock FROM products WHERE id = 1')->fetchColumn() === 6, 'Si Google falla, KINO actualizado y envío pendiente sobreviven');
+check((int) $db->query('SELECT stock FROM products WHERE id=1')->fetchColumn() === 1 && (int) $db->query("SELECT COUNT(*) FROM stock_commits WHERE status='activo'")->fetchColumn() === 3, 'Sin confirmación se conserva Master y todos los compromisos');
 $sync->retrySheet($id);
-check($sync->load($id)['sheet_status'] === 'ok' && count($sync->history()) === 1 && $reads === 1, 'Reintentar envía la carga persistida sin releer archivo ni duplicar historial');
+check((int) $db->query('SELECT stock FROM products WHERE id=1')->fetchColumn() === 6 && $db->query("SELECT order_id FROM stock_commits WHERE status='activo' ORDER BY order_id")->fetchAll(PDO::FETCH_COLUMN) === [2,3], 'Solo liberar el SKU confirmado y anterior al corte');
+check((int) $db->query('SELECT ' . stockSql() . ' FROM products WHERE id=1')->fetchColumn() === 5, 'Se descuenta una sola vez el compromiso posterior');
+check($sync->load($id)['sheet_status'] === 'ok' && count($sync->history()) === 1 && $reads === 2, 'Reintentar envía la carga persistida sin releer archivo ni duplicar historial');
 check(isset($lastColumns['PRICE']['M:8291-1']) && !isset($lastColumns['STOCK']['NO610-1']), 'El reintento usa todos los valores de SYS y no toca referencias ausentes');
 $sync->import(parsed([item('M8291-1', 15)]), 'SYS_nuevo.csv', str_repeat('c', 64), true, false, ['username' => 'admin']);
 expectError(fn() => $sync->retrySheet($id), 'Una carga antigua no sobrescribe la Hoja master tras otra actualización');
@@ -117,11 +125,11 @@ try {
 
 // Alerta de inventario sin actualizar y archivo repetido (agente)
 $db = fixture();
-$sync = new InventorySync($db, fn() => sheet(), fn($db, $columns) => ['celdas' => 0]);
+$sync = new InventorySync($db, fn() => sheet(), fn($db, $columns) => ['confirmed' => $columns['STOCK'], 'celdas' => 0]);
 $now = strtotime('2026-11-28 12:00:00 UTC');
 $f = $sync->freshness(60, $now);
 check($f['stale'] && $f['minutes'] === null && $f['last'] === null, 'Sin ninguna carga, el inventario se considera sin actualizar');
-$id = $sync->import(parsed([item('M8291-1', 5, 300)]), 'SYS.xlsx', str_repeat('b', 64), true, false, ['username' => 'Agente SYS']);
+$id = $sync->import(parsed([item('M8291-1', 5, 300)]), 'SYS.xlsx', str_repeat('b', 64), true, true, ['username' => 'Agente SYS']);
 $db->exec("UPDATE inventory_imports SET completed_at = '2026-11-28 11:30:00' WHERE id = $id");
 $f = $sync->freshness(60, $now);
 check(!$f['stale'] && $f['minutes'] === 30, 'Una carga de hace 30 minutos no genera alerta');

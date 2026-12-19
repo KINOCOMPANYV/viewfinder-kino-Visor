@@ -45,13 +45,14 @@ if ($missing) {
     jsonResponse(['error' => 'Estos códigos ya no están en el catálogo: ' . implode(', ', array_slice($missing, 0, 5)) . '. Quítalos e intenta de nuevo.'], 422);
 }
 
-// Stock disponible (SYS − comprometido): la tienda no deja pedir más de lo que hay; el personal recibe un aviso (`short`).
+// Stock disponible (Master − comprometido): la tienda no deja pedir más de lo que hay; el personal recibe un aviso (`short`).
 $stk = $db->prepare('SELECT sku, ' . stockSql() . " AS d FROM products WHERE sku IN ($ph)");
 $stk->execute(array_keys($want));
 $avail = $stk->fetchAll(PDO::FETCH_KEY_PAIR);
 $short = [];
 foreach ($want as $sku => $qty) {
     $d = $avail[$sku] ?? null;
+    if ($isShop && $d === null) jsonResponse(['error' => "Disponibilidad de $sku pendiente de confirmar. Consulta al vendedor."], 422);
     if ($d !== null && $qty > (int) $d) $short[$sku] = max(0, (int) $d);
 }
 if ($isShop && $short) {

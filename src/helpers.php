@@ -290,22 +290,23 @@ function priceText($price): string
     return $p > 0 ? '$' . number_format($p, 0, ',', '.') : 'Sin precio en tabla';
 }
 
-/**
- * SQL de las existencias que ve el público: Stock SYS (última subida en 📦 Inventario) y, si no hay,
- * la columna STOCK de la Hoja master. NULL = sin dato (producto Solo Drive sin SYS) → no se muestra nada.
- */
-function stockSql(string $alias = ''): string
-{
-    $a = $alias !== '' ? $alias . '.' : '';
-    // Disponible = existencias SYS − comprometido (pedidos facturados que SYS aún no refleja; etapa 4)
-    return '(' . stockBaseSql($alias) . " - COALESCE({$a}committed, 0))";
-}
-
-/** Existencias SYS sin descontar lo comprometido (lo que se edita a mano y lo que envía SYS). */
+/** Solo una fila vigente de Master puede aportar stock. NULL se conserva. */
 function stockBaseSql(string $alias = ''): string
 {
     $a = $alias !== '' ? $alias . '.' : '';
-    return "COALESCE({$a}sys_stock, CASE WHEN {$a}in_sheet = 1 THEN {$a}stock END)";
+    return "CASE WHEN {$a}in_sheet = 1 THEN {$a}stock END";
+}
+
+function stockSql(string $alias = ''): string
+{
+    $a = $alias !== '' ? $alias . '.' : '';
+    return '(' . stockBaseSql($alias) . " - COALESCE({$a}committed, 0))";
+}
+
+function availableMasterStock(array $product): ?int
+{
+    if (empty($product['in_sheet']) || !isset($product['stock'])) return null;
+    return (int) $product['stock'] - (int) ($product['committed'] ?? 0);
 }
 
 /** «In Stock» en verde (más de 0), «Out stock» en rojo (0 o negativo); sin dato = nada. Sin cantidad por ahora (decisión del dueño 2026-11-20). */
