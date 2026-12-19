@@ -58,7 +58,7 @@ if ($q === '' && !$isMultiCode) {
     $total = $countStmt->fetchColumn();
 
     $stmt = $db->prepare(
-        "SELECT p.sku, p.name, p.category, p.gender, p.price_suggested, " . stockSql('p') . " AS stock_now, p.cover_image_url, p.parent_sku
+        "SELECT p.sku, p.name, p.category, p.gender, p.price_suggested, " . stockSql('p') . " AS stock_now, p.location, p.in_sheet, p.cover_image_url, p.parent_sku
          FROM products p WHERE $where
          ORDER BY p.name ASC"
     );
@@ -96,7 +96,7 @@ if ($q === '' && !$isMultiCode) {
     $total = $countStmt->fetchColumn();
 
     $stmt = $db->prepare(
-        "SELECT sku, name, category, gender, price_suggested, " . stockSql() . " AS stock_now, cover_image_url, parent_sku 
+        "SELECT sku, name, category, gender, price_suggested, " . stockSql() . " AS stock_now, location, in_sheet, cover_image_url, parent_sku 
          FROM products p
          WHERE $whereMulti
          GROUP BY sku
@@ -143,7 +143,7 @@ if ($q === '' && !$isMultiCode) {
     $exactPh = implode(',', array_fill(0, count($forms), '?'));
     $startsSql = implode(' OR ', array_fill(0, count($forms), skuSearchSql('p.sku') . ' LIKE ?'));
     $stmt = $db->prepare(
-        "SELECT p.sku, p.name, p.category, p.gender, p.price_suggested, " . stockSql('p') . " AS stock_now, p.cover_image_url, p.parent_sku 
+        "SELECT p.sku, p.name, p.category, p.gender, p.price_suggested, " . stockSql('p') . " AS stock_now, p.location, p.in_sheet, p.cover_image_url, p.parent_sku 
          FROM products p
          WHERE $whereSimple
          GROUP BY p.sku
@@ -167,7 +167,7 @@ if (empty($allMatches) && !$isMultiCode && $q !== '') {
     $filePhotos = photosByFileName($db, $q);
     if ($filePhotos) {
         $stmt = $db->prepare(
-            "SELECT p.sku, p.name, p.category, p.gender, p.price_suggested, " . stockSql('p') . " AS stock_now, p.cover_image_url, p.parent_sku
+            "SELECT p.sku, p.name, p.category, p.gender, p.price_suggested, " . stockSql('p') . " AS stock_now, p.location, p.in_sheet, p.cover_image_url, p.parent_sku
              FROM products p
              WHERE p.archived = 0 AND p.cover_image_url > ''
                AND p.sku IN (" . implode(',', array_fill(0, count($filePhotos), '?')) . ")" . $filterSql . "
@@ -444,6 +444,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
                                     <div class="card-name"><?= e($p['name']) ?></div>
                                     <?= priceTag($p['price_suggested'] ?? null, 'card-price', $p['stock_now'] ?? null) ?>
                                 </a>
+                                <?= locationField($p['sku'], $p['location'] ?? '', !empty($p['in_sheet'])) ?>
                                 <?php if ($p['category']): ?>
                                     <div class="card-meta"><span><?= e($p['category']) ?></span></div>
                                 <?php endif; ?>
