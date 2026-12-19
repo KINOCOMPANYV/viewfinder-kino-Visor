@@ -523,3 +523,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - Ubicación editable en la ficha del producto (2026-12-19): campo «📍 Ubicación» solo para quien alista (Bodega/Admin); guarda en la Hoja master (columna UBICACION) y el visor.
 - 2026-12-19 v2: roles simplificados a Básico y Admin (migración 056 pasa vendedor/bodega/facturación a `basico`); Inventario solo Admin; «Qué puede hacer» en cada usuario.
 - Vender: filtros Categoría y Marca separados + «Solo con stock» activo de entrada (2026-12-19, v2). `/api/pedido/explorar?marcas=1` devuelve `facets.categories` (Hoja master) y `facets.brands` (marcas reales) y acepta `cat[]` y `marca[]` a la vez; la tienda y /hacer-pedido siguen como antes (un solo filtro = categorías).
+- 2026-12-19 v2: Admin → Usuarios «🗑 Borrar» cuenta (con confirmación; sus clientes y pedidos abiertos quedan sin vendedor).
