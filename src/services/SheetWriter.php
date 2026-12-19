@@ -6,9 +6,11 @@
  *
  * Solo cambia celdas cuyo valor es distinto; busca cada código en la columna SKU de la hoja en vivo (no por número de
  * fila), así una fila movida no recibe el valor de otra. Nunca agrega filas ni columnas.
+ * Antes de escribir guarda la hoja completa en Drive (SheetBackup) y después lanza el sync (hoja → portadas).
  */
 require_once __DIR__ . '/GoogleDriveService.php';
 require_once __DIR__ . '/InventoryImport.php';
+require_once __DIR__ . '/SheetBackup.php';
 
 /** Texto del resultado de escribir en la Hoja master (para meta['hoja']) */
 function sheetWriteNote(callable $write): string
@@ -77,10 +79,19 @@ class SheetWriter
                 $count[$header]++;
             }
         }
+        if (!$data) return ['celdas' => 0, 'columnas' => $count];
+        // Respaldo antes de escribir. Cambios grandes (archivos SYS/KYTE): obligatorio, sin respaldo no se escribe.
+        // Cambios de 1-5 celdas (Ubicación): como mucho uno cada 10 min y, si Drive falla, se escribe igual.
+        if (count($data) > 5) {
+            SheetBackup::save($db, SheetBackup::rowsToCsv($vals), 'antes-de-' . implode('-', array_keys($columns)));
+        } elseif (SheetBackup::age($db) > 600) {
+            try { SheetBackup::save($db, SheetBackup::rowsToCsv($vals), 'antes-de-' . implode('-', array_keys($columns))); } catch (\Throwable $e) { /* no frenar una Ubicación */ }
+        }
         foreach (array_chunk($data, 2000) as $chunk) {
             self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token,
                 ['valueInputOption' => 'RAW', 'data' => $chunk]);
         }
+        SheetBackup::requestSync($db);
         return ['celdas' => count($data), 'columnas' => $count];
     }
 
@@ -162,9 +173,11 @@ class SheetWriter
             }
             $new[] = $line;
         }
+        if ($new) SheetBackup::save($db, SheetBackup::rowsToCsv($vals), 'antes-de-crear-filas'); // sin respaldo no se agregan filas
         foreach (array_chunk($new, 1000) as $chunk) {
             self::call('POST', self::API . rawurlencode($sheetId) . '/values/' . rawurlencode($tab . '!A1') . ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', $token, ['values' => $chunk]);
         }
+        if ($new) SheetBackup::requestSync($db);
         return ['creados' => count($new), 'existentes' => $exist, 'con_familia' => $conFam, 'por_carpeta' => $porCarpeta, 'sin_familia' => $sinFam];
     }
 
