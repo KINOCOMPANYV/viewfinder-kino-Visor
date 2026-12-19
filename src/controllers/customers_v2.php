@@ -30,12 +30,12 @@ if (str_starts_with(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: ''
     }
     jsonResponse($out);
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST') { // asignar vendedor (Admin/Facturación)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { // asignar vendedor (Básico/Admin)
     $cid = (int) ($_POST['id'] ?? 0);
     if (!verifyCsrf()) {
         $_SESSION['orders_flash'] = ['err', 'Token inválido.'];
-    } elseif (!in_array($role, ['admin', 'dev', 'facturacion'], true)) {
-        $_SESSION['orders_flash'] = ['err', 'Solo Administración o Facturación cambia vendedor o cartera.'];
+    } elseif (!isStaff()) {
+        $_SESSION['orders_flash'] = ['err', 'Solo el equipo cambia vendedor o cartera.'];
     } elseif (($_POST['action'] ?? 'seller') === 'balance') {
         $bal = (float) preg_replace('/\D+/', '', explode(',', (string) ($_POST['balance'] ?? ''))[0]); // pesos enteros ("1.250.000" o "1250000")
         $since = (string) ($_POST['debt_since'] ?? '');
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') { // asignar vendedor (Admin/Facturac
         $_SESSION['orders_flash'] = ['ok', $bal > 0 ? 'Cartera guardada: debe ' . priceText($bal) . '.' : 'Cartera guardada: al día.'];
     } else {
         $sid = (int) ($_POST['seller'] ?? 0);
-        $ok = $sid === 0 || $db->query("SELECT COUNT(*) FROM users WHERE id = $sid AND role = 'vendedor' AND is_active = 1")->fetchColumn();
+        $ok = $sid === 0 || $db->query("SELECT COUNT(*) FROM users WHERE id = $sid AND role IN ('basico', 'admin') AND is_active = 1")->fetchColumn();
         if ($ok) {
             $db->prepare('UPDATE customers SET seller_user_id = ? WHERE id = ?')->execute([$sid ?: null, $cid]);
             $db->prepare("UPDATE orders SET seller_user_id = ? WHERE customer_id = ? AND stage NOT IN ('facturado','cancelado','eliminado')")->execute([$sid ?: null, $cid]);
@@ -57,9 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') { // asignar vendedor (Admin/Facturac
     $back = (string) ($_POST['back'] ?? '');
     redirect('/clientes' . (in_array($back, ['debe', '20', '40'], true) ? '?cartera=' . $back : ''));
 }
-$canAssign = in_array($role, ['admin', 'dev', 'facturacion'], true);
+$canAssign = isStaff();
 $sellers = [];
-try { $sellers = $db->query("SELECT id, COALESCE(NULLIF(name,''), username) AS n FROM users WHERE role = 'vendedor' AND is_active = 1 ORDER BY n")->fetchAll(PDO::FETCH_KEY_PAIR); } catch (\Throwable $e) {}
+try { $sellers = $db->query("SELECT id, COALESCE(NULLIF(name,''), username) AS n FROM users WHERE role IN ('basico', 'admin') AND is_active = 1 ORDER BY n")->fetchAll(PDO::FETCH_KEY_PAIR); } catch (\Throwable $e) {}
 $where = $role === 'vendedor' && $me ? ['c.seller_user_id = ' . (int) $me['id']] : ['1=1'];
 $args = [];
 $cartera = in_array($_GET['cartera'] ?? '', ['debe', '20', '40'], true) ? $_GET['cartera'] : '';

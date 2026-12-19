@@ -134,7 +134,7 @@ if (isset(Orders::PAY[$payF])) { $where[] = 'o.client_order_id IN (SELECT id FRO
 $selF = (int) ($_GET['vendedor'] ?? 0);
 if ($selF > 0 && $role !== 'vendedor') { $where[] = 'o.seller_user_id = ?'; $args[] = $selF; } else $selF = 0;
 $sellers = [];
-if ($role !== 'vendedor') { try { $sellers = $db->query("SELECT id, COALESCE(NULLIF(name, ''), username) AS n FROM users WHERE role = 'vendedor' AND is_active = 1 ORDER BY n")->fetchAll(PDO::FETCH_KEY_PAIR); } catch (\Throwable $e) {} }
+if ($role !== 'vendedor') { try { $sellers = $db->query("SELECT id, COALESCE(NULLIF(name, ''), username) AS n FROM users WHERE role IN ('basico', 'admin') AND is_active = 1 ORDER BY n")->fetchAll(PDO::FETCH_KEY_PAIR); } catch (\Throwable $e) {} }
 if ($q !== '') {
     $where[] = '(o.number LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ?)';
     $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';

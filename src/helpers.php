@@ -177,7 +177,7 @@ function currentRole(): string
 }
 
 /**
- * Verifica si hay un admin autenticado (Administrador o Desarrollador).
+ * Verifica si hay un admin autenticado (Admin o Admin principal).
  */
 function isAdminLoggedIn(): bool
 {
@@ -1709,10 +1709,10 @@ function icon(string $name, string $class = ''): string
     return '<svg class="ico ico-' . $name . ($class !== '' ? ' ' . $class : '') . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $paths[$name] . '</svg>';
 }
 
-/** ¿Hay una cuenta del personal (vendedor, facturación, bodega, admin, dev) en la sesión? Los clientes y el público no. */
+/** ¿Hay una cuenta del personal (Básico o Admin) en la sesión? Los clientes y el público no. */
 function isStaff(): bool
 {
-    return in_array(currentRole(), ['vendedor', 'facturacion', 'bodega', 'admin', 'dev'], true);
+    return in_array(currentRole(), ['basico', 'admin', 'dev'], true);
 }
 
 /** Herramientas internas de pedidos (Extractor, Lista Bodega, Pedidos bodega): solo el personal; el público va al login. */

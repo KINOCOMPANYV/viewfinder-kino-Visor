@@ -14,7 +14,7 @@ $ready = $sync->ready();
 $error = null;
 $flash = $_SESSION['inventory_flash'] ?? null;
 unset($_SESSION['inventory_flash']);
-// Admin y Dev ven todo; Facturación solo ajusta existencias a mano (nada de cargas SYS ni envíos).
+// Solo Admin entra aquí (index.php): el Básico no cambia inventario.
 $canSys = isAdminLoggedIn();
 $msReady = ManualStock::ready($db);
 $msFilters = [

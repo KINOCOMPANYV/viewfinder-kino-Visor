@@ -81,7 +81,7 @@
         <form id="woDlgForm" method="dialog">
             <strong style="font-size:1.1rem;">🗑 ¿Borrar este pedido?</strong>
             <p id="woDlgTxt" class="wo-sub" style="margin:0.4rem 0 0;"></p>
-            <p class="wo-sub" style="margin:0.3rem 0 0;">Queda en el historial como «Eliminado» (Admin, Dev o Facturación). Escribe el motivo y la contraseña.</p>
+            <p class="wo-sub" style="margin:0.3rem 0 0;">Queda en el historial como «Eliminado» (Básico o Admin). Escribe el motivo y la contraseña.</p>
             <input id="woDlgReason" style="letter-spacing:normal;font-size:1rem" type="text" maxlength="200" autocomplete="off" placeholder="Motivo (obligatorio)" required>
             <input id="woDlgPass" type="password" inputmode="numeric" autocomplete="off" placeholder="Contraseña" required>
             <div id="woDlgErr"></div>

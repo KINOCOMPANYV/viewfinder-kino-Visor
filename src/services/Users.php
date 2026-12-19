@@ -1,19 +1,42 @@
 <?php
 /**
- * Usuarios y roles (v2, módulo 1). Tabla `users` (migración 039).
- * Niveles del plan: cliente 1 · facturacion 2 · bodega 3 · admin 4 · dev 5; vendedor es un perfil comercial aparte (rango 1).
- * Regla de gestión: quien gestiona solo puede tocar cuentas de rango MENOR al suyo (admin → hasta bodega; dev → todas).
+ * Usuarios y roles (v2). Tabla `users` (migración 039).
+ * Desde 2026-12-19 (decisión del dueño) solo hay dos niveles de equipo: Básico y Admin (migración 056 pasó
+ * Vendedor, Bodega y Facturación a Básico). «dev» es la cuenta de las variables de entorno: Admin que además gestiona Admins.
+ * Regla de gestión: quien gestiona solo puede tocar cuentas de rango MENOR al suyo.
  */
 class Users
 {
     public const ROLES = [
-        'cliente'     => ['Cliente (nivel 1)', 1],
-        'vendedor'    => ['Vendedor (perfil comercial)', 1],
-        'facturacion' => ['Facturación (nivel 2)', 2],
-        'bodega'      => ['Gestor de bodega (nivel 3)', 3],
-        'admin'       => ['Administrador (nivel 4)', 4],
-        'dev'         => ['Desarrollador (nivel 5)', 5],
+        'cliente' => ['Cliente', 1],
+        'basico'  => ['Básico', 2],
+        'admin'   => ['Admin', 4],
+        'dev'     => ['Admin principal', 5],
     ];
+
+    /** Lista que se muestra en cada usuario: [texto, ¿puede?]. Debe coincidir con lo que el servidor valida. */
+    public const PERMISOS = [
+        ['Vender, crear y editar pedidos', true],
+        ['Confirmar, alistar, facturar, quitar facturado y cancelar pedidos', true],
+        ['Ver todos los clientes y pedidos; asignar vendedor y cartera', true],
+        ['Editar la ubicación y desbloquear productos alistados', true],
+        ['Eliminar o devolver pedidos (con la clave de borrado)', true],
+        ['Extractor, Manifiestos, catálogo y tienda', true],
+        ['Descuentos hasta 10 %', true],
+        ['Descuentos de más de 10 %', false],
+        ['Cambiar inventario (stock a mano, subir SYS o KYTE)', false],
+        ['Cambiar precios', false],
+        ['Crear o borrar productos; activar o desactivar productos', false],
+        ['Usuarios, Configuraciones, Sincronizar, respaldos y Shopify', false],
+    ];
+
+    /** @return array<int,array{0:string,1:bool}> */
+    public static function permissions(string $role): array
+    {
+        $admin = in_array($role, ['admin', 'dev'], true);
+        if (!$admin && $role !== 'basico') return [];
+        return array_map(fn($p) => [$p[0], $admin || $p[1]], self::PERMISOS);
+    }
 
     public static function rank(string $role): int
     {
