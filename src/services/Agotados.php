@@ -72,6 +72,27 @@ final class Agotados
             $res['error'] = 'Falta conectar con Google Fotos (variables AGOTADOS_API_URL y AGOTADOS_API_TOKEN en Railway).';
             return $res;
         }
+        require_once __DIR__ . '/MasterStock.php';
+        try {
+            $live = MasterStock::live();
+        } catch (Throwable $e) {
+            $res['error'] = 'No se pudo validar Master. Los envíos quedan pendientes.';
+            $res['pending'] = count($rows);
+            return $res;
+        }
+        $skip = $db->prepare("UPDATE agotados SET status = 'error', response = 'Revisar Master: sin dato o disponibilidad cambiada' WHERE id = ? AND status = 'pendiente'");
+        foreach ($rows as $i => $row) {
+            $units = $live[$row['code']] ?? null;
+            if ($units === null || ($units <= 0) !== ($row['action'] === 'agotado')) {
+                $skip->execute([$row['id']]);
+                unset($rows[$i]);
+                $res['failed']++;
+            }
+        }
+        if (!$rows) {
+            $res['error'] = 'Lote sin coincidencias vigentes en Master. Revisa el historial.';
+            return $res;
+        }
         $body = ['agotados' => [], 'disponibles' => []];
         foreach ($rows as $r) $body[$r['action'] === 'agotado' ? 'agotados' : 'disponibles'][] = $r['code'];
         $ids = array_column($rows, 'id');
@@ -108,14 +129,14 @@ final class Agotados
             : ($http ? "El panel respondió $http." : 'No se pudo conectar con el panel' . ($cerr ? " ($cerr)" : '') . '.'));
         $db->exec("UPDATE agotados SET attempts = attempts + 1, response = " . $db->quote(mb_substr($msg, 0, 400)) . " WHERE id IN ($in)");
         $db->exec("UPDATE agotados SET status = 'error' WHERE id IN ($in) AND attempts >= " . self::MAX_ATTEMPTS);
-        $res['failed'] = count($ids);
+        $res['failed'] += count($ids);
         $res['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
         $res['error'] = $msg;
         return $res;
     }
 
     /**
-     * Lo que el SISTEMA sabe que está agotado: productos con foto cuyo stock (Hoja master; «Solo Drive» usa SYS) es 0 o negativo.
+     * Lo que el SISTEMA sabe que está agotado: productos con foto cuyo stock (solo Hoja Master) es 0 o negativo.
      * Cada fila: sku, name, brand, stock, folder_id, state = nuevo | pendiente | enviado | error.
      * (Stock vacío = sin dato: no cuenta como agotado.)
      * @return array<int, array<string, mixed>>

@@ -41,8 +41,12 @@ if (!is_array($skus) || empty($skus)) {
 }
 $skus = array_slice(array_values(array_unique(array_filter(array_map('trim', $skus)))), 0, 100);
 
+// Leer después de obtener el bloqueo para no volver a publicar una copia anterior.
+$db = getDB();
+if (!acquireSyncLock($db, 120)) jsonResponse(['error' => SYNC_BUSY_MESSAGE], 423);
 try {
     $sheet = MasterSheet::parse(MasterSheet::fetchCsv(20));
+    if (!$sheet['rows']) throw new RuntimeException('Hoja Master vacía. Se conserva el inventario.');
 } catch (RuntimeException $e) {
     http_response_code(502);
     echo json_encode(['error' => $e->getMessage()]);
@@ -51,8 +55,6 @@ try {
 
 [$rows, $notInSheet] = MasterSheet::matchSkus($sheet['rows'], $skus);
 
-$db = getDB();
-acquireSyncLock($db, 120); // espera al sync en curso (si pasa el tiempo, sigue igual: no perder el cambio)
 try {
     $stats = MasterSheet::upsert($db, $rows);
     if ($notInSheet) {

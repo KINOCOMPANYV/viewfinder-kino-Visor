@@ -20,7 +20,7 @@ class PriceImport
         'conflicto' => ['Precios repetidos distintos', 'Varias filas del archivo caen en el mismo código con precios distintos.', 'No se cambia: corregir el archivo y volver a subirlo.'],
         'sospechoso' => ['Cambio grande', 'El precio nuevo es menos de la mitad o más del doble del actual.', 'No se cambia (puede ser un error de digitación): si es correcto, ponerlo a mano en la Hoja master.'],
         'falta_hoja' => ['Falta en Hoja master', 'El código del archivo no existe en la Hoja master.', 'Si se vende, agregarlo a la Hoja master.'],
-        'disc_stock' => ['KYTE ≠ SYS en stock', 'El stock del archivo KYTE es distinto al Stock SYS (última subida de Inventario).', 'No se cambia nada: corregir en KYTE o en SYS y volver a subir. SYS manda.'],
+        'disc_stock' => ['KYTE ≠ Master en stock', 'El stock del archivo KYTE es distinto al stock de la Hoja Master.', 'Verifica el SKU en Master antes de corregir KYTE.'],
         'disc_precio' => ['KYTE ≠ SYS en precio', 'El precio KYTE es distinto a Precio SYS × multiplicador (lo que ve el público).', 'No se cambia nada: corregir en KYTE o en SYS y volver a subir. SYS manda.'],
         'falta_archivo' => ['Falta en el archivo', 'Está en la Hoja master pero no en el archivo.', 'Se deja el precio que tenía.'],
     ];
@@ -187,14 +187,14 @@ class PriceImport
     }
 
     /**
-     * KYTE contra SYS (solo informa, no cambia nada): stock y precio del archivo KYTE frente a lo que SYS dejó en el visor
-     * (products.sys_stock y sys_price × multiplicador). SYS manda; la corrección la hace una persona y vuelve a subir.
+     * KYTE contra stock de Master y precio de SYS (solo informa).
+     * La corrección se hace en la fuente correspondiente.
      * @return array<int, array> filas de reporte (tipos disc_stock / disc_precio)
      */
     public static function discrepancias(PDO $db, array $items): array
     {
         $by = $byExact = [];
-        foreach ($db->query("SELECT sku, name, sys_stock, sys_price FROM products WHERE sys_at IS NOT NULL") as $p) {
+        foreach ($db->query("SELECT sku, name, stock, sys_price FROM products WHERE in_sheet = 1") as $p) {
             $byExact[InventoryImport::exactKey($p['sku'])] ??= $p;
             $by[InventoryImport::looseKey($p['sku'])] ??= $p;
         }
@@ -203,9 +203,9 @@ class PriceImport
         foreach ($items as $it) {
             $p = $byExact[InventoryImport::exactKey($it['code'])] ?? $by[InventoryImport::looseKey($it['code'])] ?? null;
             if (!$p) continue;
-            if ($it['stock'] !== null && $p['sys_stock'] !== null && max(0, $it['stock']) !== max(0, (int) $p['sys_stock'])) {
+            if ($it['stock'] !== null && $p['stock'] !== null && max(0, $it['stock']) !== max(0, (int) $p['stock'])) {
                 $out[] = ['tipo' => 'disc_stock', 'codigo_archivo' => $it['code'], 'codigo_hoja' => $p['sku'], 'nombre' => $it['name'],
-                    'precio_hoja' => null, 'precio_archivo' => null, 'nota' => 'Stock KYTE ' . $it['stock'] . ' · Stock SYS ' . (int) $p['sys_stock']];
+                    'precio_hoja' => null, 'precio_archivo' => null, 'nota' => 'Stock KYTE ' . $it['stock'] . ' · Stock Master ' . (int) $p['stock']];
             }
             $esperado = $p['sys_price'] > 0 ? round($p['sys_price'] * $mult) : 0;
             if ($esperado > 0 && $it['price'] > 0 && abs($it['price'] - $esperado) > 0.5) {

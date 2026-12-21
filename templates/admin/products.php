@@ -149,7 +149,7 @@
                     <option value="<?= e($ov) ?>" <?= $filters['ocodigo'] === $ov ? 'selected' : '' ?>><?= e($ol) ?></option>
                 <?php endforeach; ?>
             </select>
-            <select name="stock" class="form-input" onchange="this.form.submit()" title="Stock SYS o STOCK de la Hoja master">
+            <select name="stock" class="form-input" onchange="this.form.submit()" title="Disponibilidad según Master">
                 <?php foreach (['' => 'Stock: todos', 'con' => 'Con stock', 'sin' => 'Sin stock (0)'] as $ov => $ol): ?>
                     <option value="<?= e($ov) ?>" <?= $filters['stock'] === $ov ? 'selected' : '' ?>><?= e($ol) ?></option>
                 <?php endforeach; ?>
@@ -223,7 +223,7 @@
                                 </td>
                                 <td class="c-name">
                                     <?= e($p['name']) ?>
-                                    <div class="cell-muted only-mobile"><?= e(implode(' · ', array_filter([$p['brand'], $p['color'], 'Stock ' . (int) $p['stock']]))) ?></div>
+                                    <div class="cell-muted only-mobile"><?= e(implode(' · ', array_filter([$p['brand'], $p['color'], 'Stock ' . ($p['stock'] === null ? 'Por verificar' : (int) $p['stock'])]))) ?></div>
                                 </td>
                                 <td class="cell-muted c-meta"><?= e($p['brand']) ?: '—' ?></td>
                                 <td class="cell-muted c-meta"><?= e($p['color']) ?: '—' ?></td>
@@ -243,7 +243,7 @@
                                         <?php endif; ?>
                                     </div>
                                 </td>
-                                <td class="cell-muted c-meta"><?= (int) $p['stock'] ?></td>
+                                <td class="cell-muted c-meta"><?= ($p['stock'] === null ? 'Por verificar' : (int) $p['stock']) ?></td>
                                 <td class="c-loc">
                                     <?php if ($p['in_sheet']): ?>
                                         <input type="text" class="form-input loc-input" maxlength="100" value="<?= e((string) $p['location']) ?>" data-code="<?= e($p['sku']) ?>" data-old="<?= e((string) $p['location']) ?>"

@@ -285,14 +285,22 @@ function priceText($price): string
     return $p > 0 ? '$' . number_format($p, 0, ',', '.') : 'Sin precio en tabla';
 }
 
-/**
- * SQL de las existencias que ve el público: la columna STOCK de la Hoja master (SYS, KYTE y TABLASK la escriben, es la más reciente)
- * y, si el producto no está en la hoja (Solo Drive), el Stock SYS guardado. NULL = sin dato → no se muestra nada.
- */
-function stockSql(string $alias = ''): string
+/** Solo una fila vigente de Master puede aportar stock. NULL se conserva. */
+function stockBaseSql(string $alias = ''): string
 {
     $a = $alias !== '' ? $alias . '.' : '';
-    return "CASE WHEN {$a}in_sheet = 1 THEN {$a}stock ELSE {$a}sys_stock END";
+    return "CASE WHEN {$a}in_sheet = 1 THEN {$a}stock END";
+}
+
+function stockSql(string $alias = ''): string
+{
+    return stockBaseSql($alias);
+}
+
+function availableMasterStock(array $product): ?int
+{
+    if (empty($product['in_sheet']) || !isset($product['stock'])) return null;
+    return (int) $product['stock'];
 }
 
 /** «In Stock» en verde (más de 0), «Out stock» en rojo (0 o negativo); sin dato = nada. Sin cantidad por ahora (decisión del dueño 2026-11-20). */
