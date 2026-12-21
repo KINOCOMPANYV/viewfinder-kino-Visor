@@ -37,15 +37,14 @@ flowchart LR
 
 | Fase | Trabajo | Estado 21 dic | Sale cuando |
 |---|---|---|---|
-| 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Por aprobar | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
+| 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada y probada en copia; **falta fusionar y probar con la hoja real** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
 | 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Pendiente | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
 | 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | Pendiente | Un solo emisor por destino durante un día supervisado |
 | 4 | Consolidar inventario «Master manda» (#273 primero en modo comparar) y automatizaciones | Pendiente | Dos ciclos sin diferencias inexplicadas |
 
 **Notas técnicas verificadas**
 - Las migraciones se registran por **nombre de archivo** (`migrate.php`): `042_shopify_pushes.sql` no choca con `042_agotados.sql`. Igual se renumera al unir #251/#252 (no está aplicada).
-- La subida SYS actual guarda el stock en el visor **antes** de escribir la hoja (`src/controllers/admin_inventory.php`). La fase 1 invierte ese orden.
-- `products.stock` es `INT NOT NULL DEFAULT 0`: hoy un STOCK vacío en la hoja se ve como agotado (rompe la regla 2). Se corrige en la fase 1.
+- Fase 1: la carga es comparar → aplicar → releer la hoja → visor (`src/services/InventoryLoad.php`); STOCK vacío queda `NULL` (migración 043). Detalle en `docs/AUDITORIA_FASE1.md`.
 - Hasta la fase 1, las cargas KYTE/SYS que Claude hace a mano en la Hoja master y Shopify siguen solo con OK del dueño y respaldo.
 
 ## 4. Para después
@@ -58,6 +57,7 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 |---|---|---|---|---|
 | 19 dic | 0 | Respaldos de Railway, Hoja master y 63 pedidos. Restauración sin ensayar. | Railway + Drive | Ensayar restauración en copia |
 | 21 dic | 0 | Corrección de mayúsculas: 6.983 leídos, 0 altas y 0 bajas falsas en 4 ciclos | PR #275 | Mantener como prueba de regresión |
-| 21 dic | — | Plan simplificado a v1.1 (KYTE actualiza stock vía visor; 4 fases) | Este PR | Aprobar fase 1 |
+| 21 dic | — | Plan simplificado a v1.1 (KYTE actualiza stock vía visor; 4 fases) | PR #277 | Aprobar fase 1 |
+| 21 dic | 1 | Carga SYS/KYTE con vista previa, historial y reversión. Probada en base aislada y hoja simulada (copia). | PR #277 · `docs/AUDITORIA_FASE1.md` | Revisar, fusionar y probar una carga real |
 
 Plantilla de fila: fecha · fase · PR · qué se cargó (SYS/KYTE, corte) · SKU confirmados / bloqueados · prueba y evidencia · seguir o revertir.

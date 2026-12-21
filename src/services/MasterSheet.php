@@ -328,7 +328,7 @@ class MasterSheet
             // Decisión del dueño 2026-11-24: el precio público sale de SYS × multiplicador (recomputePublicPrices), no de PRICE_SUGGESTED
             'price_suggested' => 0.0,
             'price_wholesale' => self::parseNumber($raw['price_wholesale'] ?? ''),
-            'stock' => (int) self::parseNumber($raw['stock'] ?? ''),
+            'stock' => self::stockValue($raw['stock'] ?? ''),
             'description' => $raw['description'] ?? '',
             'brand' => mb_substr($raw['brand'] ?? '', 0, 100),
             'case_material' => mb_substr($raw['case_material'] ?? '', 0, 150),
@@ -337,6 +337,15 @@ class MasterSheet
             'sheet_row' => $line,
             'location' => isset($raw['location']) ? mb_substr($raw['location'], 0, 100) : null, // null = la hoja no tiene la columna
         ];
+    }
+
+    /** Existencias de una celda: entero o null («Por revisar»). Vacío, fracción o error de fórmula nunca son 0. */
+    public static function stockValue(string $raw): ?int
+    {
+        $raw = trim($raw);
+        if ($raw === '' || !preg_match('/^-?(?:\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,]0+)?$/D', $raw)) return null;
+        $value = self::parseNumber($raw);
+        return abs($value) <= 2147483647 && floor($value) === (float) $value ? (int) $value : null;
     }
 
     private static function rowHash(array $row): string

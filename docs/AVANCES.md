@@ -198,6 +198,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - **Agotados ↔ Google Fotos** (`docs/PLAN_AGOTADOS.md`, 2026-12-19): dueño aprobó etapas 1 y 2 «agotar directo» (PR #271). Hecho: bandeja `agotados` (migración 042) + `Agotados.php`, Admin → 📸 Agotados, botón «🚫 Agotado» en Pedidos bodega, «Mandar N agotados» en el Extractor, reintento cada 5 min. **Falta**: poner `AGOTADOS_API_URL` y `AGOTADOS_API_TOKEN` (= KINO_API_TOKEN del panel) en Railway y probar con el álbum de prueba. Etapas 3 y 4 pendientes.
 
 ## Historial (1 línea por PR)
+- 2026-12-21: Plan fase 1 — Admin → Inventario acepta SYS y KYTE con vista previa, fecha de corte, historial y reversión; escribe la Hoja master, la relee y luego el visor; STOCK vacío = sin dato (migración 043). `docs/AUDITORIA_FASE1.md`.
 - 2026-12-21: Plan de unificación v1.1 (`docs/PLAN_UNIFICACION_KINO.md`): Hoja master manda; solo el visor main escribe; SYS y KYTE (stock) entran por el visor; 4 fases; documento compartido Claude/Codex.
 - 2026-12-19: Hoja master → respaldo CSV en Drive + sync hoja y portadas automático al cambiar (`SheetBackup`, `cli_sync.php rapido`, `SheetWriter`).
 - 2026-12-19: 📍 Ubicación editable en cada tarjeta de las grillas (inicio, búsqueda, carpetas); guarda en la Hoja master.
