@@ -164,6 +164,10 @@ class MasterSheet
             throw new RuntimeException('No se encontró la columna "SKU" en la hoja. Columnas: ' . implode(', ', $header));
         }
 
+        if (count(array_keys($colMap, 'stock', true)) > 1) {
+            fclose($handle);
+            throw new RuntimeException('La hoja tiene más de una columna STOCK. Se conserva la última sincronización.');
+        }
         $rows = [];
         $duplicates = [];
         $skipped = 0;
@@ -186,6 +190,7 @@ class MasterSheet
             $rows[$sku] = self::normalizeRow($raw, $line);
         }
         fclose($handle);
+        foreach ($duplicates as $sku => $_) $rows[$sku]['stock'] = null; // repetido: no se adivina su stock
         $priceFrom = self::fillMissingPrices($rows);
 
         return ['rows' => $rows, 'duplicates' => $duplicates, 'price_from' => $priceFrom, 'columns' => array_values(array_unique($colMap)), 'skipped' => $skipped,

@@ -41,6 +41,9 @@ if (!is_array($skus) || empty($skus)) {
 }
 $skus = array_slice(array_values(array_unique(array_filter(array_map('trim', $skus)))), 0, 100);
 
+// El candado va ANTES de leer: si no, una copia vieja podría pisar una carga de inventario recién aplicada
+$db = getDB();
+if (!acquireSyncLock($db, 120)) { http_response_code(423); echo json_encode(['error' => SYNC_BUSY_MESSAGE]); exit; }
 try {
     $sheet = MasterSheet::parse(MasterSheet::fetchCsv(20));
 } catch (RuntimeException $e) {
@@ -51,8 +54,6 @@ try {
 
 [$rows, $notInSheet] = MasterSheet::matchSkus($sheet['rows'], $skus);
 
-$db = getDB();
-acquireSyncLock($db, 120); // espera al sync en curso (si pasa el tiempo, sigue igual: no perder el cambio)
 try {
     $stats = MasterSheet::upsert($db, $rows);
     if ($notInSheet) {

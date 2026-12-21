@@ -115,7 +115,7 @@ final class Agotados
     }
 
     /**
-     * Lo que el SISTEMA sabe que está agotado: productos con foto cuyo stock (Hoja master; «Solo Drive» usa SYS) es 0 o negativo.
+     * Lo que el SISTEMA sabe que está agotado: productos con foto cuyo stock (solo Hoja master) es 0 o negativo.
      * Cada fila: sku, name, brand, stock, folder_id, state = nuevo | pendiente | enviado | error.
      * (Stock vacío = sin dato: no cuenta como agotado.)
      * @return array<int, array<string, mixed>>

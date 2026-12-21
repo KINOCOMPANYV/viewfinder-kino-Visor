@@ -9,6 +9,7 @@ Reemplaza la v1.0 (PR #276). Documento de avance **compartido entre Claude y Cod
 - **Solo el visor de producción (main)** escribe la Hoja master y publica a los canales (catálogo, Shopify, Google Fotos).
 - **SYS y KYTE alimentan la Hoja master a través del visor**: primero se compara (vista previa), luego se aprueba, se escribe y se relee para confirmar.
 - **KYTE actualiza stock; sus precios solo se comparan** (no escribe precio).
+- **Fase 1: ninguna carga cambia precios** (tampoco SYS).
 - Si SYS y KYTE traen stock distinto para la misma referencia, gana el **corte más reciente**. Si no se puede saber, la referencia queda **«Por revisar»** y no se toca.
 - **V2** es la futura evolución modular de main. Mientras tanto no escribe en la Hoja master ni en Shopify reales.
 
@@ -37,7 +38,7 @@ flowchart LR
 
 | Fase | Trabajo | Estado 21 dic | Sale cuando |
 |---|---|---|---|
-| 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada y probada en copia; **falta fusionar y probar con la hoja real** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
+| 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada, con los 8 hallazgos de Codex corregidos; **falta probar contra Google real, fusionar y hacer la primera carga** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
 | 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Pendiente | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
 | 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | Pendiente | Un solo emisor por destino durante un día supervisado |
 | 4 | Consolidar inventario «Master manda» (#273 primero en modo comparar) y automatizaciones | Pendiente | Dos ciclos sin diferencias inexplicadas |
@@ -49,6 +50,8 @@ flowchart LR
 
 ## 4. Para después
 
+**Pendientes de la fase 1:** prueba contra la API real de Google y MySQL de Railway · carga de precios SYS (hoy ninguna pantalla los actualiza) · deshacer filas creadas con «Crear».
+
 Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) · colas complejas · automatizaciones que todavía no hacen falta.
 
 ## 5. Registro
@@ -58,6 +61,7 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 | 19 dic | 0 | Respaldos de Railway, Hoja master y 63 pedidos. Restauración sin ensayar. | Railway + Drive | Ensayar restauración en copia |
 | 21 dic | 0 | Corrección de mayúsculas: 6.983 leídos, 0 altas y 0 bajas falsas en 4 ciclos | PR #275 | Mantener como prueba de regresión |
 | 21 dic | — | Plan simplificado a v1.1 (KYTE actualiza stock vía visor; 4 fases) | PR #277 | Aprobar fase 1 |
+| 21 dic | 1 | Auditoría de Codex: 8 hallazgos corregidos, con pruebas de regresión | `docs/AUDITORIA_FASE1.md` | Probar con copia conectada a Google |
 | 21 dic | 1 | Carga SYS/KYTE con vista previa, historial y reversión. Probada en base aislada y hoja simulada (copia). | PR #277 · `docs/AUDITORIA_FASE1.md` | Revisar, fusionar y probar una carga real |
 
 Plantilla de fila: fecha · fase · PR · qué se cargó (SYS/KYTE, corte) · SKU confirmados / bloqueados · prueba y evidencia · seguir o revertir.

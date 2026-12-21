@@ -286,13 +286,13 @@ function priceText($price): string
 }
 
 /**
- * SQL de las existencias que ve el público: la columna STOCK de la Hoja master (SYS, KYTE y TABLASK la escriben, es la más reciente)
- * y, si el producto no está en la hoja (Solo Drive), el Stock SYS guardado. NULL = sin dato → no se muestra nada.
+ * SQL de las existencias: SOLO la columna STOCK de la Hoja master (plan de unificación, 2026-12-21). Los productos que no
+ * están en la hoja (Solo Drive) no muestran stock. NULL = sin dato → no se muestra nada.
  */
 function stockSql(string $alias = ''): string
 {
     $a = $alias !== '' ? $alias . '.' : '';
-    return "CASE WHEN {$a}in_sheet = 1 THEN {$a}stock ELSE {$a}sys_stock END";
+    return "CASE WHEN {$a}in_sheet = 1 THEN {$a}stock END";
 }
 
 /** «In Stock» en verde (más de 0), «Out stock» en rojo (0 o negativo); sin dato = nada. Sin cantidad por ahora (decisión del dueño 2026-11-20). */

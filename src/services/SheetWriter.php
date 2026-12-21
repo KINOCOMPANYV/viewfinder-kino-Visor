@@ -33,7 +33,7 @@ class SheetWriter
     public static ?Closure $transport = null;
 
     /** Pestaña y valores actuales de la Hoja master. @return array{token:string, id:string, tab:string, values:array} */
-    public static function read(PDO $db): array
+    public static function read(PDO $db, string $render = 'UNFORMATTED_VALUE'): array
     {
         $sheetId = env('GOOGLE_SHEET_ID', '');
         if ($sheetId === '' && !self::$transport) throw new RuntimeException('falta GOOGLE_SHEET_ID en Railway');
@@ -49,8 +49,38 @@ class SheetWriter
         }
         if ($title === null) throw new RuntimeException('no encontré la pestaña de la Hoja master');
         $tab = "'" . str_replace("'", "''", $title) . "'";
-        $values = self::call('GET', self::API . rawurlencode($sheetId) . '/values/' . rawurlencode($tab . '!A1:ZZ') . '?valueRenderOption=UNFORMATTED_VALUE', $token)['values'] ?? [];
+        $values = self::call('GET', self::API . rawurlencode($sheetId) . '/values/' . rawurlencode($tab . '!A1:ZZ') . '?valueRenderOption=' . $render, $token)['values'] ?? [];
         return ['token' => $token, 'id' => $sheetId, 'tab' => $tab, 'values' => $values];
+    }
+
+    /**
+     * Escritura con comprobación (cargas de inventario): lee, comprueba, respalda, vuelve a leer y comprobar, y escribe.
+     * $build(values) devuelve ['diffs' => string[], 'cells' => [[fila, columna, valor]]] (índices desde 0).
+     * $strict: si hay diferencias no se escribe nada. $before() deja constancia antes de la última lectura; $undo() la quita
+     * si esa lectura encuentra diferencias. Sin respaldo en Drive no se escribe, aunque sea una sola celda.
+     * Sheets no tiene escritura condicional: queda la fracción de segundo entre la última lectura y el envío.
+     * @return array{diffs: string[], cells: int}
+     */
+    public static function writeChecked(PDO $db, callable $build, string $reason, bool $strict, callable $before, callable $undo): array
+    {
+        $first = self::read($db, 'FORMULA');
+        $plan = $build($first['values']);
+        if ($strict && $plan['diffs']) return ['diffs' => $plan['diffs'], 'cells' => 0];
+        if ($plan['cells']) {
+            if (self::$transport) (self::$transport)('BACKUP', $reason, null);
+            else SheetBackup::save($db, SheetBackup::rowsToCsv($first['values']), $reason); // lanza si Drive falla
+        }
+        $before();
+        // Última lectura pegada al envío: nada lento entre las dos
+        ['token' => $token, 'id' => $sheetId, 'tab' => $tab, 'values' => $values] = self::read($db, 'FORMULA');
+        $plan = $build($values);
+        if ($strict && $plan['diffs']) { $undo(); return ['diffs' => $plan['diffs'], 'cells' => 0]; }
+        $data = array_map(fn($c) => ['range' => $tab . '!' . self::colLetter($c[1]) . ($c[0] + 1), 'values' => [[$c[2]]]], $plan['cells']);
+        foreach (array_chunk($data, 2000) as $chunk) {
+            self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token, ['valueInputOption' => 'RAW', 'data' => $chunk]);
+        }
+        if ($data && !self::$transport) SheetBackup::requestSync($db);
+        return ['diffs' => $plan['diffs'], 'cells' => count($data)];
     }
 
     /**
