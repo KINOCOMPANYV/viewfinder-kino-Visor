@@ -27,6 +27,10 @@ try {
     if (!$sync->ready()) jsonResponse(['ok' => false, 'error' => 'Falta aplicar la migración 047.'], 503);
     $hash = hash_file('sha256', $up['tmp_name']);
     if ($hash === $sync->latestAppliedHash()) {
+        $last = $sync->load($sync->latestAppliedId());
+        if (($last['sheet_status'] ?? '') !== 'ok') {
+            jsonResponse(['ok' => false, 'duplicado' => true, 'error' => 'Carga previa pendiente de Master. Reintenta desde Inventario.'], 409);
+        }
         jsonResponse(['ok' => true, 'duplicado' => true, 'mensaje' => 'Es el mismo archivo de la última carga: no se procesó. Falta exportar uno nuevo de SYS.']);
     }
     $parsed = InventoryImport::parseItems(InventoryImport::readFile($up['tmp_name'], $up['name']));
@@ -34,8 +38,11 @@ try {
     if (count($parsed['items']) < $min) {
         jsonResponse(['ok' => false, 'error' => 'El archivo trae ' . count($parsed['items']) . " filas; se esperan al menos $min. No se cargó (¿exportación con filtro o incompleta?)."], 422);
     }
-    $id = $sync->import($parsed, $up['name'], $hash, true, !empty($_GET['hoja']), ['username' => 'Agente SYS', 'name' => 'Agente SYS']);
+    $id = $sync->import($parsed, $up['name'], $hash, true, true, ['username' => 'Agente SYS', 'name' => 'Agente SYS']);
     $row = $sync->load($id);
+    if (($row['sheet_status'] ?? '') !== 'ok') {
+        jsonResponse(['ok' => false, 'carga' => $id, 'error' => 'Master pendiente. Reintenta desde Inventario.'], 502);
+    }
     jsonResponse(['ok' => true, 'carga' => $id, 'estado' => $row['status'] ?? '', 'aplicados' => (int) ($row['applied_count'] ?? 0), 'filas' => count($parsed['items'])]);
 } catch (RuntimeException $e) {
     jsonResponse(['ok' => false, 'error' => $e->getMessage(), 'ocupado' => $e->getMessage() === SYNC_BUSY_MESSAGE], $e->getMessage() === SYNC_BUSY_MESSAGE ? 423 : 400);

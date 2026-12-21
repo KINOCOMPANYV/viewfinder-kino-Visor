@@ -1,5 +1,5 @@
 <?php
-/** SYS → KINO → Hoja master. Historial en MySQL y reintentos sin volver a importar el archivo. */
+/** SYS → Hoja Master → KINO. Historial en MySQL y reintentos sin volver a importar el archivo. */
 require_once __DIR__ . '/InventoryImport.php';
 require_once __DIR__ . '/MasterSheet.php';
 require_once __DIR__ . '/SheetWriter.php';
@@ -60,7 +60,7 @@ class InventorySync
     {
         $max = $maxMinutes ?? max(1, (int) env('INVENTORY_STALE_MINUTES', '60'));
         if (!$this->ready()) return ['last' => null, 'minutes' => null, 'max' => $max, 'stale' => false];
-        $last = $this->db->query("SELECT MAX(completed_at) FROM inventory_imports WHERE status IN ('applied', 'partial')")->fetchColumn() ?: null;
+        $last = $this->db->query("SELECT MAX(completed_at) FROM inventory_imports WHERE status = 'applied' AND sheet_status = 'ok'")->fetchColumn() ?: null;
         $ts = $last ? strtotime($last . ' UTC') : false;
         if ($ts === false) return ['last' => null, 'minutes' => null, 'max' => $max, 'stale' => true];
         $minutes = max(0, intdiv(($now ?? time()) - $ts, 60));
@@ -125,7 +125,7 @@ class InventorySync
             $columns = self::sheetColumns($sheetResult);
             $result['meta'] = ['archivo' => mb_substr(basename(str_replace('\\', '/', $filename)), 0, 180),
                 'fecha' => gmdate('Y-m-d H:i:s'), 'columnas' => $parsed['columns'], 'fuente_hoja' => $sheet['source'],
-                'neg_cero' => $negativeToZero, 'hoja' => $sendSheet ? 'Pendiente de enviar a la Hoja master.' : 'No solicitado: KINO se actualiza directamente.',
+                'neg_cero' => $negativeToZero, 'hoja' => $sendSheet ? 'Pendiente de enviar a la Hoja master.' : 'Solo informe SYS. Se conserva el stock de Master.',
                 'filas_no_aplicadas' => count($parsed['items']) - count($safe)];
             $importAt = gmdate('Y-m-d H:i:s');
             $json = self::json($result);
@@ -136,12 +136,8 @@ class InventorySync
             $id = (int) $this->db->lastInsertId();
             try {
                 $this->db->beginTransaction();
-                require_once __DIR__ . '/StockCommit.php';
-                $snap = StockCommit::snapshot($this->db, $importAt);
                 $count = InventoryImport::applyToVisor($this->db, $safe, $negativeToZero);
                 $result['meta']['aplicado'] = $count;
-                if ($snap) $result['cuadre'] = StockCommit::reconcile($this->db, $snap);
-                $result['meta']['comprometido_liberado'] = StockCommit::releaseForImport($this->db, $importAt);
                 $this->save($id, $result, 'applied', $sendSheet ? 'pending' : 'not_requested', '', $count);
                 $this->db->commit();
                 recordSyncStatus($this->db, 'inventario', true, "SYS: $count productos actualizados en KINO. Archivo: " . $result['meta']['archivo']);
@@ -185,11 +181,36 @@ class InventorySync
         $result = $row['result'];
         try {
             $columns = json_decode($row['sheet_columns_json'], true, 512, JSON_THROW_ON_ERROR);
+            if ($row['sheet_status'] === 'failed') {
+                // El intento anterior puede haber alcanzado Google solo en parte.
+                $live = ($this->sheetReader)($this->db);
+                if (str_starts_with($live['source'], 'copia de la BD')) throw new RuntimeException('No se pudo verificar Master en vivo.');
+                $actual = array_column($live['rows'], 'stock', 'sku');
+                foreach ($result['paste'] as $item) {
+                    $sku = $item['SKU'];
+                    if (!isset($columns['STOCK'][$sku])) continue;
+                    if (!array_key_exists($sku, $actual) || !in_array($actual[$sku], [$item['STOCK_actual'], $columns['STOCK'][$sku]], true)) {
+                        throw new RuntimeException('Master cambió desde la carga. Revisa las diferencias e importa un archivo actualizado.');
+                    }
+                }
+            }
             $sent = ($this->sheetWriter)($this->db, $columns);
+            $confirmed = $sent['confirmed'] ?? [];
+            if ($confirmed !== ($columns['STOCK'] ?? [])) throw new RuntimeException('Falta confirmar las existencias en Master.');
+            require_once __DIR__ . '/StockCommit.php';
+            $this->db->beginTransaction();
+            $cutoff = $row['created_at'];
+            $snap = array_intersect_key(StockCommit::snapshot($this->db, $cutoff), $confirmed);
+            MasterStock::publish($this->db, $confirmed);
+            if ($snap) $result['cuadre'] = StockCommit::reconcile($this->db, $snap);
+            $result['meta']['comprometido_liberado'] = StockCommit::releaseForImport($this->db, $cutoff, array_keys($confirmed));
             $result['meta']['hoja'] = 'Hoja master actualizada: ' . (int) $sent['celdas'] . ' celdas. KINO y la hoja están al día para esta carga.';
             $this->save($id, $result, 'applied', 'ok', '', (int) $row['applied_count']);
+            $this->db->commit();
         } catch (Throwable $e) {
-            $result['meta']['hoja'] = 'KINO actualizado. Pendiente Hoja master: ' . mb_substr($e->getMessage(), 0, 700);
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            recordSyncStatus($this->db, 'inventario', false, 'Pendiente confirmar Master #' . $id);
+            $result['meta']['hoja'] = 'Existencias sin confirmar. Revisa Master: ' . mb_substr($e->getMessage(), 0, 700);
             $this->save($id, $result, 'partial', 'failed', mb_substr($e->getMessage(), 0, 1000), (int) $row['applied_count']);
             if (class_exists('ErrorLog')) ErrorLog::record('php', 'inventario_hoja', $e->getMessage(), __FILE__, __LINE__);
         }
