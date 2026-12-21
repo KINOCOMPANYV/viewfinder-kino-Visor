@@ -1,7 +1,7 @@
 <?php
 /**
  * Admin — Usuarios (GET/POST /admin/usuarios). v2 módulo 1.
- * POST action=create | role | active | password, con csrf_token. Solo se gestionan cuentas de rango menor al propio
+ * POST action=create | role | active | delete | password, con csrf_token. Solo se gestionan cuentas de rango menor al propio
  * (Users::manageable); el Admin principal del entorno (ADMIN_USER) no es una cuenta de esta tabla.
  * Cada fila muestra «Qué puede hacer» (Users::permissions).
  */
@@ -47,6 +47,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'role' && in_array((string) ($_POST['role'] ?? ''), $allowed, true)) {
         $db->prepare("UPDATE users SET role = ? WHERE id = ?")->execute([$_POST['role'], $id]);
         $msg = '✅ Perfil de «' . $target['username'] . '» cambiado.';
+    } elseif ($action === 'delete') {
+        // Borrar de verdad: sus clientes y pedidos abiertos quedan sin vendedor (para reasignarlos); el historial conserva los nombres.
+        $db->beginTransaction();
+        try {
+            $db->prepare("UPDATE customers SET seller_user_id = NULL WHERE seller_user_id = ?")->execute([$id]);
+            $db->prepare("UPDATE orders SET seller_user_id = NULL WHERE seller_user_id = ? AND stage NOT IN ('facturado','cancelado','eliminado')")->execute([$id]);
+            $db->prepare("DELETE FROM users WHERE id = ?")->execute([$id]);
+            $db->commit();
+            $msg = '✅ Cuenta «' . $target['username'] . '» borrada.';
+        } catch (\Throwable $e) {
+            $db->rollBack();
+            $err = 'No se pudo borrar: ' . $e->getMessage();
+        }
     } elseif ($action === 'active') {
         $on = !empty($_POST['on']) ? 1 : 0;
         $db->prepare("UPDATE users SET is_active = ? WHERE id = ?")->execute([$on, $id]);
@@ -152,6 +165,11 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
                                         <input type="hidden" name="on" value="<?= $u['is_active'] ? 0 : 1 ?>">
                                         <button class="btn btn-sm btn-secondary" type="submit"><?= $u['is_active'] ? 'Desactivar' : 'Activar' ?></button>
                                     </form>
+                                    <form class="us-row us-del" method="post" action="/admin/usuarios" data-user="<?= e($u['username']) ?>">
+                                        <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                                        <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
+                                        <button class="btn btn-sm btn-danger" type="submit">🗑 Borrar</button>
+                                    </form>
                                 <?php endif; ?>
                                 <?php if ($canPw): ?>
                                     <form class="us-row" method="post" action="/admin/usuarios" autocomplete="off">
@@ -169,4 +187,9 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
                 </div>
             <?php endif; ?>
         </section>
+    <script>
+    document.querySelectorAll('.us-del').forEach(f => f.addEventListener('submit', ev => {
+        if (!confirm('¿Borrar la cuenta «' + f.dataset.user + '»? No se puede deshacer. Sus clientes quedan sin vendedor.')) ev.preventDefault();
+    }));
+    </script>
     <?php include __DIR__ . '/../../templates/admin/partials/v2_end.php'; ?>
