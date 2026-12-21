@@ -49,8 +49,7 @@ try {
     exit;
 }
 
-$rows = array_intersect_key($sheet['rows'], array_flip($skus));
-$notInSheet = array_values(array_diff($skus, array_keys($rows)));
+[$rows, $notInSheet] = MasterSheet::matchSkus($sheet['rows'], $skus);
 
 $db = getDB();
 acquireSyncLock($db, 120); // espera al sync en curso (si pasa el tiempo, sigue igual: no perder el cambio)

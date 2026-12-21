@@ -44,7 +44,7 @@ if (!$rows) {
 // Seguro: si la hoja trae muchos menos códigos de los que hay (pestaña equivocada, filtro puesto),
 // no ocultar medio catálogo sin confirmar
 $inDb = $db->query("SELECT sku FROM products WHERE in_sheet = 1")->fetchAll(PDO::FETCH_COLUMN);
-$removed = array_values(array_diff($inDb, array_keys($rows)));
+[, $removed] = MasterSheet::matchSkus($rows, $inDb);
 if (!$dryRun && count($removed) > 200 && count($removed) > count($inDb) / 2 && ($_GET['force'] ?? '') !== '1') {
     $fail('La hoja trae ' . count($rows) . ' códigos y se ocultarían ' . count($removed)
         . ' de ' . count($inDb) . '. Revisa la hoja (¿pestaña o filtro?) o haz la vista previa.', 409);
