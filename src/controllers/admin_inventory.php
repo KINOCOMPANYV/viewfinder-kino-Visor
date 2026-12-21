@@ -21,7 +21,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $r = InventoryLoad::apply($db, $id);
             $_SESSION['inv_flash'] = ($r['ok'] ? "✅ Aplicado: {$r['applied']} códigos confirmados en la Hoja master y el visor."
                 : ($r['applied'] ? "⚠️ Aplicado a medias: {$r['applied']} confirmados. Sin confirmar:" : '⚠️ No se cambió nada: la Hoja master cambió desde la vista previa. Vuelve a subir el archivo.'));
-            $_SESSION['inv_diffs'] = array_slice($r['diffs'], 0, 100);
+            if ($r['missing']) {
+                $_SESSION['inv_flash'] = "⚠️ Hoja master actualizada, pero " . count($r['missing']) . " códigos NO están en el visor todavía (corre Admin → Sincronizar → hoja). Confirmados en el visor: " . ($r['applied'] - count($r['missing'])) . '.';
+            }
+            $_SESSION['inv_diffs'] = array_slice(array_merge($r['diffs'], array_map(fn($s) => "$s: no está en el visor", $r['missing'])), 0, 100);
         } elseif ($accion === 'revertir') {
             $r = InventoryLoad::revert($db, $id);
             $_SESSION['inv_flash'] = $r['skipped']

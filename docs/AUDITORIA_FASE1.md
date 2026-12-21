@@ -1,4 +1,4 @@
-# Auditoría · Plan de unificación, fase 1 (21 dic 2026, tercera versión)
+# Auditoría · Plan de unificación, fase 1 (21 dic 2026, cuarta versión)
 
 Pedida y aprobada por el dueño. Hecha por Claude. PR #277, rama `claude/project-thread-lpzk7s`, base `main` (e83bb85). **Sin fusionar: producción, Hoja master real y Shopify no se tocaron.**
 
@@ -40,6 +40,22 @@ Pruebas: `tests/inventory_load_db_test.php` (hallazgos 1–7, base real + hoja s
 | Ediciones simultáneas (parcial) | Se quitaron los bloques. **Queda** el instante entre la última lectura y el envío: Google Sheets no tiene escritura condicional ni bloqueo | No se puede cerrar desde el código |
 | Reversión (parcial) | Caso D | — |
 | Precio público prioriza SYS guardado sobre Master | **Pendiente de decisión del dueño** (hoy rige la regla del PR #124: SYS es la fuente de precio) | — |
+
+## Tercera auditoría de Codex (21 dic): 3 casos
+| Caso | Corrección |
+|---|---|
+| F · Interrupción antes del envío y cambio a mano | Si el envío no salió, no queda nada aplicado ni reversible. Solo se revierte solo lo de un envío que Google confirmó (un envío sin respuesta queda para revisar a mano) |
+| G · Duplicado que aparece durante el envío | Al releer, no se da por bueno: carga «a medias», aviso y el visor no cambia |
+| H · Código en la Hoja master y no en el visor | Se informa aparte («no está en el visor, sincroniza la hoja»); nunca «✅» |
+
+Sobre precios, Codex propone para la fase de precios: manual del admin → PRICE de la Hoja master × multiplicador → si falta, revisar.
+
+## Prueba real pendiente (Google Sheets + MySQL), antes de fusionar
+1. Copia de la Hoja master (la puede crear Claude con tu OK), acceso «Restringido».
+2. En Railway, servicio **PRUEBAS**: confirmar que tiene **su propia base MySQL** (si usa la de producción, parar), rama `claude/project-thread-lpzk7s`, `GOOGLE_SHEET_ID` = la copia, sin variables `SHOPIFY_*`.
+3. En ese servicio, conectar Google en Admin → Media con una cuenta que edite la copia.
+4. Sincronizar → hoja. Luego: subir SYS (vista previa), aplicar, revisar 5 códigos, cambiar uno a mano, revertir, y repetir con KYTE.
+5. Se aprueba si la copia vuelve a quedar como estaba (salvo el cambio a mano) y la Hoja master real no cambió.
 
 ## Archivos
 `src/services/InventoryLoad.php`, `src/controllers/admin_inventory.php`, `src/services/{InventoryImport,SheetWriter,MasterSheet,PriceImport}.php`, `src/helpers.php`, `src/controllers/{product,webhook_sheets}.php`, `templates/admin/products.php`, `scripts/preparar_hoja.php`, `migrations/043_inventory_loads.sql`, `tests/`.

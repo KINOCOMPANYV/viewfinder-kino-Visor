@@ -61,6 +61,7 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 | 19 dic | 0 | Respaldos de Railway, Hoja master y 63 pedidos. Restauración sin ensayar. | Railway + Drive | Ensayar restauración en copia |
 | 21 dic | 0 | Corrección de mayúsculas: 6.983 leídos, 0 altas y 0 bajas falsas en 4 ciclos | PR #275 | Mantener como prueba de regresión |
 | 21 dic | — | Plan simplificado a v1.1 (KYTE actualiza stock vía visor; 4 fases) | PR #277 | Aprobar fase 1 |
+| 21 dic | 1 | Tercera auditoría: 3 casos corregidos | `docs/AUDITORIA_FASE1.md` | Prueba con copia real de Google y MySQL |
 | 21 dic | 1 | Segunda auditoría: 5 casos nuevos corregidos; precio público SYS vs Master por decidir | `docs/AUDITORIA_FASE1.md` | Decisión de precio y última auditoría |
 | 21 dic | 1 | Auditoría de Codex: 8 hallazgos corregidos, con pruebas de regresión | `docs/AUDITORIA_FASE1.md` | Probar con copia conectada a Google |
 | 21 dic | 1 | Carga SYS/KYTE con vista previa, historial y reversión. Probada en base aislada y hoja simulada (copia). | PR #277 · `docs/AUDITORIA_FASE1.md` | Revisar, fusionar y probar una carga real |

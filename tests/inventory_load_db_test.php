@@ -87,8 +87,8 @@ $hook = function (string $method) use (&$hoja) { if ($method === 'POST') { $hoja
 $r = InventoryLoad::apply($db, $id);
 $hook = null;
 ok(!$r['ok'] && $status($id) === 'incompleta' && (int) $stockDb('A-1') === 8, '2. Envío que escribe y luego falla: se confirma releyendo');
-InventoryLoad::revert($db, $id);
-ok($cell('A-1') === 5 && $status($id) === 'revertida', '2. Y se puede revertir');
+$r = InventoryLoad::revert($db, $id);
+ok($cell('A-1') === 8 && count($r['skipped']) === 1 && $status($id) === 'parcial', '2. Y sin respuesta de Google no se revierte solo: se avisa');
 
 // 3. Solo Drive: fuera de la Hoja master no se actualiza
 $reset(['A-1' => 5]);
@@ -187,6 +187,33 @@ $reset(['ab-1' => 5]);
 $id = $prev($kyte(['ab-1' => 8]), 'e1');
 $hoja[] = ['AB-1', 100, 3];
 ok(!InventoryLoad::apply($db, $id)['ok'] && $cell('ab-1') === 5 && $writes === 0, 'E. Duplicado nuevo con otra capitalización: se detiene');
+
+// Tercera auditoría
+// F. Se interrumpe antes del envío y alguien escribe a mano el mismo valor: no es de la carga
+$reset(['A-1' => 5]);
+$id = $prev($kyte(['A-1' => 8]), 'g1');
+$seen = false;
+$hook = function (string $method) use (&$seen, &$hoja) {
+    if ($method === 'BACKUP') $seen = true;
+    elseif ($seen && $method === 'GET') { $seen = false; $hoja[1][2] = 8; throw new RuntimeException('se cortó antes de enviar'); }
+};
+$threw = $fails(fn() => InventoryLoad::apply($db, $id));
+$hook = null;
+ok($threw && $writes === 0 && $status($id) === 'revision' && $fails(fn() => InventoryLoad::revert($db, $id)) && $cell('A-1') === 8, 'F. Interrupción antes del envío: el cambio ajeno se conserva');
+
+// G. Aparece un duplicado durante el envío: no se informa éxito
+$reset(['A-1' => 5]);
+$id = $prev($kyte(['A-1' => 8]), 'g2');
+$hook = function (string $method) use (&$hoja) { if ($method === 'POST') $hoja[] = ['a-1', 100, 3]; };
+$r = InventoryLoad::apply($db, $id);
+$hook = null;
+ok(!$r['ok'] && $r['applied'] === 0 && $status($id) === 'incompleta' && (int) $stockDb('A-1') === 5, 'G. Duplicado durante el envío: avisa y no toca el visor');
+
+// H. Está en la Hoja master pero no en el visor
+$reset(['A-1' => 5, 'B-1' => 5]);
+$db->exec("DELETE FROM products WHERE sku = 'B-1'");
+$r = InventoryLoad::apply($db, $prev($kyte(['A-1' => 8, 'B-1' => 9]), 'g3'));
+ok($r['missing'] === ['B-1'] && $cell('B-1') === 9 && (int) $stockDb('A-1') === 8, 'H. Falta en el visor: se informa, no se da por actualizado');
 
 echo $fail ? "\n$fail fallas\n" : "\nTodo bien\n";
 exit($fail ? 1 : 0);

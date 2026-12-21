@@ -164,7 +164,7 @@ class InventoryLoad
 
     /**
      * Aplica una carga revisada. Si la Hoja master cambió desde la vista previa, no escribe nada y devuelve las diferencias.
-     * @return array{ok:bool, diffs:string[], applied:int}
+     * @return array{ok:bool, diffs:string[], applied:int, missing:string[]} missing = escritos en la hoja que no están en el visor
      */
     public static function apply(PDO $db, int $id): array
     {
@@ -177,6 +177,7 @@ class InventoryLoad
 
         $sent = [];      // [id de fila => true] celdas que van en el envío
         $marked = false;
+        $posted = false; // ¿llegó a salir el envío?
         $build = function (array $values) use ($rows, $cuts, $load, $id, &$sent) {
             $sheet = self::sheetMap($values);
             $diffs = $cells = $sent = [];
@@ -212,34 +213,51 @@ class InventoryLoad
                 $db->prepare("UPDATE inventory_loads SET status = 'escribiendo' WHERE id = ?")->execute([$id]);
                 $db->commit();
                 $marked = true;
-            }, fn() => $restore($rows, $load['status']));
-            if ($write['diffs']) return ['ok' => false, 'diffs' => $write['diffs'], 'applied' => 0];
+            }, fn() => $restore($rows, $load['status']), function () use (&$posted) { $posted = true; });
+            if ($write['diffs']) return ['ok' => false, 'diffs' => $write['diffs'], 'applied' => 0, 'missing' => []];
         } catch (Throwable $e) {
-            if (!$marked) throw $e; // nada se envió
+            if (!$posted) { // no salió nada: la carga queda como estaba y no hay nada que revertir
+                if ($db->inTransaction()) $db->rollBack();
+                if ($marked) $restore($rows, $load['status']);
+                throw $e;
+            }
             $error = $e->getMessage();
         }
 
         // Releer de inmediato, haya fallado o no el envío: solo cuenta lo que la hoja confirma ahora
         $sheet = self::sheetMap(SheetWriter::read($db, 'FORMULA')['values']);
         $diffs = $error === null ? [] : ["El envío falló: $error"];
-        $untouched = [];
+        $untouched = $missing = [];
         $done = 0;
         $db->beginTransaction();
         try {
             $stock = $db->prepare("UPDATE products SET stock = ?, sheet_hash = NULL WHERE sku = ? AND in_sheet = 1");
             $mark = $db->prepare("UPDATE inventory_load_rows SET applied = ? WHERE id = ?");
+            $inVisor = $db->prepare("SELECT 1 FROM products WHERE sku = ? AND in_sheet = 1 LIMIT 1");
+            $note = $db->prepare("UPDATE inventory_load_rows SET note = ? WHERE id = ?");
             $cutSet = $db->prepare("REPLACE INTO inventory_sku_cuts (sku, cut_at, load_id) VALUES (?, ?, ?)");
             foreach ($rows as $r) {
-                $ours = isset($sent[$r['id']]);
-                if (($sheet[$r['sku']]['stock'] ?? null) !== self::int($r['new_stock']) || ($error !== null && !$ours)) {
+                $now = $sheet[$r['sku']] ?? null;
+                // Solo es «de esta carga» lo que iba en un envío que Google confirmó
+                $ours = $error === null && isset($sent[$r['id']]);
+                if (($now['stock'] ?? null) !== self::int($r['new_stock'])) {
                     if ($error === null) $diffs[] = "{$r['sku']}: la Hoja master no confirmó el cambio";
-                    else $untouched[] = $r; // el envío no llegó: esta carga no escribió la celda
+                    else $untouched[] = $r;
                     continue;
                 }
-                $stock->execute([self::int($r['new_stock']), $r['sku']]);
-                // 1 = la escribió esta carga (o no cambiaba); 2 = ya tenía el valor y no se puede asegurar quién lo puso
-                $mark->execute([$ours || self::int($r['old_stock']) === self::int($r['new_stock']) ? 1 : 2, $r['id']]);
+                $owner = $ours || self::int($r['old_stock']) === self::int($r['new_stock']) ? 1 : 2; // 2 = no se puede asegurar quién lo puso
+                $mark->execute([$owner, $r['id']]);
                 $cutSet->execute([InventoryImport::exactKey($r['sku']), $load['cut_at'], $id]);
+                if ($now['count'] > 1 || $now['formula']) { // apareció durante el envío: la hoja quedó ambigua, el visor no se toca
+                    $diffs[] = "{$r['sku']}: quedó repetido (o con fórmula) en la Hoja master; revísalo. El visor no se cambió";
+                    continue;
+                }
+                $inVisor->execute([$r['sku']]);
+                if ($inVisor->fetchColumn()) $stock->execute([self::int($r['new_stock']), $r['sku']]);
+                else {
+                    $missing[] = $r['sku'];
+                    $note->execute(['Quedó en la Hoja master; falta en el visor: sincroniza la hoja', $r['id']]);
+                }
                 $done++;
             }
             if ($error !== null && !$done) $restore($untouched, $load['status']);
@@ -252,7 +270,7 @@ class InventoryLoad
             $db->rollBack();
             throw $e;
         }
-        return ['ok' => !$diffs, 'diffs' => $diffs, 'applied' => $done];
+        return ['ok' => !$diffs, 'diffs' => $diffs, 'applied' => $done, 'missing' => $missing];
     }
 
     /**
@@ -294,7 +312,7 @@ class InventoryLoad
             foreach ($todo as $r) {
                 if (self::int($r['old_stock']) !== self::int($r['new_stock'])) {
                     $now = $sheet[$r['sku']] ?? null;
-                    if (!$now || self::raw($now['raw']) !== $r['old_raw']) { $skipped[] = "{$r['sku']}: la Hoja master no confirmó la reversión"; continue; }
+                    if (!$now || $now['count'] > 1 || self::raw($now['raw']) !== $r['old_raw']) { $skipped[] = "{$r['sku']}: la Hoja master no confirmó la reversión"; continue; }
                     $db->prepare("UPDATE products SET stock = ?, sheet_hash = NULL WHERE sku = ? AND in_sheet = 1")->execute([self::int($r['old_stock']), $r['sku']]);
                 }
                 if ($r['applied']) {

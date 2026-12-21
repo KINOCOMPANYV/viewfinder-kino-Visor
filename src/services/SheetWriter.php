@@ -61,7 +61,7 @@ class SheetWriter
      * Sheets no tiene escritura condicional: queda la fracción de segundo entre la última lectura y el envío.
      * @return array{diffs: string[], cells: int}
      */
-    public static function writeChecked(PDO $db, callable $build, string $reason, bool $strict, callable $before, callable $undo): array
+    public static function writeChecked(PDO $db, callable $build, string $reason, bool $strict, callable $before, callable $undo, ?callable $sending = null): array
     {
         $first = self::read($db, 'FORMULA');
         $plan = $build($first['values']);
@@ -77,6 +77,7 @@ class SheetWriter
         if ($strict && $plan['diffs']) { $undo(); return ['diffs' => $plan['diffs'], 'cells' => 0]; }
         $data = array_map(fn($c) => ['range' => $tab . '!' . self::colLetter($c[1]) . ($c[0] + 1), 'values' => [[$c[2]]]], $plan['cells']);
         // Un solo envío, sin bloques: entre bloques alguien podría cambiar una celda que aún no se ha enviado
+        if ($data && $sending) $sending(); // desde aquí puede haber llegado algo a Google
         if ($data) self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token, ['valueInputOption' => 'RAW', 'data' => $data]);
         if ($data && !self::$transport) SheetBackup::requestSync($db);
         return ['diffs' => $plan['diffs'], 'cells' => count($data)];
