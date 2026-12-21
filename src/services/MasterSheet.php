@@ -10,6 +10,29 @@
  */
 class MasterSheet
 {
+    // MySQL compara los SKU sin distinguir mayúsculas. Conservamos el código
+    // original para escritura y presentación, incluidos separadores y variantes.
+    private static function skuKey(string $sku): string
+    {
+        return mb_strtoupper($sku, 'UTF-8');
+    }
+
+    /** Devuelve las filas solicitadas y los códigos ausentes de Master. */
+    public static function matchSkus(array $rows, array $skus): array
+    {
+        $missing = array_fill_keys(array_map([self::class, 'skuKey'], $skus), true);
+        $matched = [];
+        foreach ($rows as $sku => $row) {
+            $key = self::skuKey((string) $sku);
+            if (isset($missing[$key])) {
+                $matched[$sku] = $row;
+                unset($missing[$key]);
+            }
+        }
+        return [$matched, array_values(array_filter($skus,
+            static fn($sku) => isset($missing[self::skuKey((string) $sku)])))];
+    }
+
     /** Encabezado de la hoja (normalizado por headerKey) → columna de products */
     private const COLUMNS = [
         'sku' => 'sku', 'codigo' => 'sku',
@@ -213,16 +236,17 @@ class MasterSheet
             $stmt = $db->prepare("SELECT sku, sheet_hash, in_sheet FROM products WHERE sku IN (" . implode(',', array_fill(0, count($chunk), '?')) . ")");
             $stmt->execute($chunk);
             foreach ($stmt->fetchAll() as $r) {
-                $existing[$r['sku']] = $r;
+                $existing[self::skuKey($r['sku'])] = $r;
             }
         }
 
         $changed = [];
         foreach ($rows as $sku => $row) {
             $hash = self::rowHash($row);
-            if (isset($existing[$sku])) {
+            $current = $existing[self::skuKey((string) $sku)] ?? null;
+            if ($current !== null) {
                 // La posición en la hoja no cuenta como cambio, pero un código que vuelve a la hoja sí
-                if ($existing[$sku]['sheet_hash'] === $hash && (int) $existing[$sku]['in_sheet'] === 1) {
+                if ($current['sheet_hash'] === $hash && (int) $current['in_sheet'] === 1) {
                     $stats['unchanged']++;
                     continue;
                 }
