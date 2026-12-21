@@ -36,7 +36,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $r = SheetWriter::appendProducts($db, array_map(fn($c) => ['price' => null] + $c, $summary['crear']));
             $load = InventoryLoad::load($db, $id);
             $cutNew = $db->prepare("INSERT IGNORE INTO inventory_sku_cuts (sku, cut_at, load_id) VALUES (?, ?, ?)");
-            foreach ($summary['crear'] as $c) $cutNew->execute([mb_substr($c['code'], 0, 100), $load['cut_at'], $id]);
+            foreach ($summary['crear'] as $c) $cutNew->execute([mb_substr(InventoryImport::exactKey($c['code']), 0, 100), $load['cut_at'], $id]);
             $summary['crear'] = [];
             $db->prepare("UPDATE inventory_loads SET summary = ? WHERE id = ?")->execute([json_encode($summary, JSON_UNESCAPED_UNICODE), $id]);
             $_SESSION['inv_flash'] = "✅ Creados en la Hoja master: {$r['creados']} códigos" . ($r['existentes'] ? " ({$r['existentes']} ya estaban)" : '')

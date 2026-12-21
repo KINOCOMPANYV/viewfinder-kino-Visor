@@ -84,11 +84,11 @@ ok($cell('A-1') === 5 && $status($id) === 'revertida', '2. Se puede reintentar h
 $reset(['A-1' => 5]);
 $id = $prev($kyte(['A-1' => 8]), 'r3');
 $hook = function (string $method) use (&$hoja) { if ($method === 'POST') { $hoja[1][2] = 8; throw new RuntimeException('se cayó después de escribir'); } };
-$fails(fn() => InventoryLoad::apply($db, $id));
-if ($db->inTransaction()) $db->rollBack();
+$r = InventoryLoad::apply($db, $id);
 $hook = null;
+ok(!$r['ok'] && $status($id) === 'incompleta' && (int) $stockDb('A-1') === 8, '2. Envío que escribe y luego falla: se confirma releyendo');
 InventoryLoad::revert($db, $id);
-ok($cell('A-1') === 5 && $status($id) === 'revertida', '2. Carga interrumpida tras escribir: se puede revertir');
+ok($cell('A-1') === 5 && $status($id) === 'revertida', '2. Y se puede revertir');
 
 // 3. Solo Drive: fuera de la Hoja master no se actualiza
 $reset(['A-1' => 5]);
@@ -133,6 +133,60 @@ $old = $prev($kyte(['A-1' => 1]), 'old', '2026-12-18 08:00:00');
 $new = $prev($kyte(['A-1' => 8]), 'new', '2026-12-20 08:00:00');
 InventoryLoad::apply($db, $new);
 ok(!InventoryLoad::apply($db, $old)['ok'] && $cell('A-1') === 8 && (int) $stockDb('A-1') === 8, 'Corte: la vista previa vieja se detiene');
+
+// Segunda auditoría
+// A. Dos archivos con la misma fecha de corte, ambas vistas previas preparadas (en los dos órdenes)
+foreach ([[8, 5], [5, 8]] as [$x, $y]) {
+    $reset(['A-1' => 5]);
+    $a = $prev($kyte(['A-1' => $x]), "same$x");
+    $b = $prev($kyte(['A-1' => $y]), "same$y");
+    InventoryLoad::apply($db, $a);
+    ok(!InventoryLoad::apply($db, $b)['ok'] && $cell('A-1') === $x, "A. Mismo corte, $x y luego $y: la segunda se detiene");
+}
+
+// B. El código cambia de mayúsculas entre cargas: la antigua no pisa
+$reset(['ab-1' => 5]);
+InventoryLoad::apply($db, $prev($kyte(['ab-1' => 8]), 'm1'));
+$hoja[1][0] = 'AB-1';
+$id = $prev($kyte(['AB-1' => 1]), 'm2', '2026-12-18 08:00:00');
+InventoryLoad::apply($db, $id);
+ok($cell('AB-1') === 8, 'B. Cambio de mayúsculas: el corte viejo no pisa');
+
+// C. Más de 2.000 celdas: un solo envío
+$many = [];
+for ($i = 1; $i <= 2500; $i++) $many["C-$i"] = 1;
+$reset($many);
+$id = $prev($kyte(array_map(fn() => 2, $many)), 'big');
+$posts = 0;
+$hook = function (string $method) use (&$posts) { if ($method === 'POST') $posts++; };
+InventoryLoad::apply($db, $id);
+ok($posts === 1 && $writes === 2500, 'C. 2.500 celdas van en un solo envío');
+
+// D. Envío fallido y luego otra persona cambia la celda: revertir no la toca
+$reset(['A-1' => 5]);
+$id = $prev($kyte(['A-1' => 8]), 'f1');
+$hook = function (string $method) { if ($method === 'POST') throw new RuntimeException('Google falló'); };
+$r = InventoryLoad::apply($db, $id);
+$hook = null;
+$hoja[1][2] = 8;
+ok(!$r['ok'] && $status($id) === 'revision' && $fails(fn() => InventoryLoad::revert($db, $id)) && $cell('A-1') === 8, 'D. Envío fallido: no hay nada que revertir y no se pisa a nadie');
+// D2. Se cae todo (no se puede ni releer) y la celda aparece con el valor nuevo: no se restaura sola
+$reset(['A-1' => 5]);
+$id = $prev($kyte(['A-1' => 8]), 'f2');
+$down = false;
+$hook = function (string $method) use (&$down) { if ($method === 'POST') $down = true; if ($down && $method !== 'BACKUP') throw new RuntimeException('sin conexión'); };
+$fails(fn() => InventoryLoad::apply($db, $id));
+$hook = null;
+$hoja[1][2] = 8;
+$r = InventoryLoad::revert($db, $id);
+ok($cell('A-1') === 8 && count($r['skipped']) === 1 && $status($id) === 'parcial', 'D. Sin confirmación: se avisa para revisar a mano');
+ok($prev($kyte(['A-1' => 8]), 'f2') === $id && $fails(fn() => InventoryLoad::apply($db, $id)) && $cell('A-1') === 8, 'D. Subir de nuevo el archivo no cambia nada');
+
+// E. Aparece un duplicado con otras mayúsculas entre la vista previa y aplicar
+$reset(['ab-1' => 5]);
+$id = $prev($kyte(['ab-1' => 8]), 'e1');
+$hoja[] = ['AB-1', 100, 3];
+ok(!InventoryLoad::apply($db, $id)['ok'] && $cell('ab-1') === 5 && $writes === 0, 'E. Duplicado nuevo con otra capitalización: se detiene');
 
 echo $fail ? "\n$fail fallas\n" : "\nTodo bien\n";
 exit($fail ? 1 : 0);

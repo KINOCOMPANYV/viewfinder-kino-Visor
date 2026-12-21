@@ -76,9 +76,8 @@ class SheetWriter
         $plan = $build($values);
         if ($strict && $plan['diffs']) { $undo(); return ['diffs' => $plan['diffs'], 'cells' => 0]; }
         $data = array_map(fn($c) => ['range' => $tab . '!' . self::colLetter($c[1]) . ($c[0] + 1), 'values' => [[$c[2]]]], $plan['cells']);
-        foreach (array_chunk($data, 2000) as $chunk) {
-            self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token, ['valueInputOption' => 'RAW', 'data' => $chunk]);
-        }
+        // Un solo envío, sin bloques: entre bloques alguien podría cambiar una celda que aún no se ha enviado
+        if ($data) self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token, ['valueInputOption' => 'RAW', 'data' => $data]);
         if ($data && !self::$transport) SheetBackup::requestSync($db);
         return ['diffs' => $plan['diffs'], 'cells' => count($data)];
     }

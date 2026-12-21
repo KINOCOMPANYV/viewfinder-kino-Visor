@@ -48,15 +48,20 @@ class InventoryLoad
             if (count($found) !== 1) throw new RuntimeException("La Hoja master debe tener una sola columna {$need}.");
             $col[$need] = $found[0];
         }
-        $map = [];
+        $map = $times = [];
         foreach ($values as $i => $r) {
             $sku = trim((string) ($r[$col['SKU']] ?? ''));
             if (!$i || $sku === '') continue;
             $raw = $r[$col['STOCK']] ?? '';
             $formula = is_string($raw) && str_starts_with($raw, '=');
             $map[$sku] = ['stock' => $formula ? null : MasterSheet::stockValue((string) $raw), 'raw' => $raw, 'formula' => $formula,
-                'row' => $i, 'col' => $col['STOCK'], 'count' => ($map[$sku]['count'] ?? 0) + 1];
+                'row' => $i, 'col' => $col['STOCK']];
+            $k = InventoryImport::exactKey($sku);
+            $times[$k] = ($times[$k] ?? 0) + 1;
         }
+        // repetido = mismo código sin contar mayúsculas ni espacios
+        foreach ($map as $sku => &$row) $row['count'] = $times[InventoryImport::exactKey((string) $sku)];
+        unset($row);
         if (!$map) throw new RuntimeException('La Hoja master llegó sin filas: no se hace nada.');
         return $map;
     }
@@ -69,12 +74,8 @@ class InventoryLoad
      */
     public static function plan(array $items, string $cut, array $sheet, array $cuts = []): array
     {
-        $targets = $keys = [];
-        foreach ($sheet as $sku => $s) {
-            $targets[] = ['sku' => (string) $sku] + $s;
-            $k = InventoryImport::exactKey((string) $sku);
-            $keys[$k] = ($keys[$k] ?? 0) + $s['count'];
-        }
+        $targets = [];
+        foreach ($sheet as $sku => $s) $targets[] = ['sku' => (string) $sku] + $s;
         $rows = [];
         $add = function (?array $t, array $item, string $status, ?int $new, string $note) use (&$rows) {
             $rows[] = ['sku' => $t['sku'] ?? $item['code'], 'file_code' => $item['code'], 'status' => $status, 'old_stock' => $t['stock'] ?? null,
@@ -96,7 +97,7 @@ class InventoryLoad
             $t = $targets[$i];
             $it = $its[0];
             $key = InventoryImport::exactKey($t['sku']);
-            if ($keys[$key] > 1) { $add($t, $it, 'revisar', null, 'Código repetido en la Hoja master'); continue; }
+            if ($t['count'] > 1) { $add($t, $it, 'revisar', null, 'Código repetido en la Hoja master'); continue; }
             if (count($its) > 1) { $add($t, $it, 'revisar', null, 'Varias filas del archivo caen en este código'); continue; }
             if ($t['formula']) { $add($t, $it, 'revisar', null, 'La celda STOCK de la Hoja master tiene una fórmula'); continue; }
             if ($it['stock'] === null) { $add($t, $it, 'revisar', null, 'Stock vacío o ilegible en el archivo'); continue; }
@@ -120,8 +121,7 @@ class InventoryLoad
         if ($id = self::usedBy($db, $hash)) return $id; // el mismo archivo ya está aplicado: se muestra ese resultado
 
         $sheet = self::sheetMap(SheetWriter::read($db, 'FORMULA')['values']);
-        $cuts = [];
-        foreach ($db->query("SELECT sku, cut_at FROM inventory_sku_cuts") as $c) $cuts[InventoryImport::exactKey($c['sku'])] = $c['cut_at'];
+        $cuts = array_map(fn($c) => $c['cut_at'], self::cuts($db));
         $plan = self::plan($file['items'], $cut, $sheet, $cuts);
 
         // Solo SYS: códigos con existencias que no están en la Hoja master (botón «Crear», sin precio)
@@ -175,50 +175,78 @@ class InventoryLoad
         $rows = self::rows($db, $id, "status <> 'revisar' AND applied = 0");
         $cuts = self::cuts($db);
 
-        $write = SheetWriter::writeChecked($db, function (array $values) use ($rows, $cuts, $load) {
+        $sent = [];      // [id de fila => true] celdas que van en el envío
+        $marked = false;
+        $build = function (array $values) use ($rows, $cuts, $load, $id, &$sent) {
             $sheet = self::sheetMap($values);
-            $diffs = $cells = [];
+            $diffs = $cells = $sent = [];
             foreach ($rows as $r) {
                 $sku = $r['sku'];
                 $now = $sheet[$sku] ?? null;
                 $new = self::int($r['new_stock']);
-                if (isset($cuts[$sku]) && $cuts[$sku]['cut_at'] > $load['cut_at']) $diffs[] = "$sku: se aplicó un corte más reciente";
+                $last = $cuts[InventoryImport::exactKey($sku)] ?? null;
+                if ($last && $last['cut_at'] > $load['cut_at']) $diffs[] = "$sku: se aplicó un corte más reciente";
                 elseif (!$now || $now['count'] > 1 || $now['formula']) $diffs[] = "$sku: ya no está, quedó repetido o tiene fórmula en la Hoja master";
+                elseif ($last && $last['cut_at'] === $load['cut_at'] && (int) $last['load_id'] !== $id && $now['stock'] !== $new) $diffs[] = "$sku: otra carga con la misma fecha de corte dejó otra cantidad";
                 elseif ($now['stock'] === $new && ($r['intent'] || self::int($r['old_stock']) === $new)) continue; // ya está (reintento o sin cambio)
                 elseif (self::raw($now['raw']) !== $r['old_raw']) $diffs[] = "$sku: stock era " . self::show($r['old_stock']) . ' y ahora es ' . self::show($now['stock']);
-                else $cells[] = [$now['row'], $now['col'], $new];
+                else { $cells[] = [$now['row'], $now['col'], $new]; $sent[$r['id']] = true; }
             }
             return ['diffs' => $diffs, 'cells' => $cells];
-        }, 'antes-de-carga-' . $id, true, function () use ($db, $id, $rows, $cuts) {
-            // Constancia ANTES de enviar: si algo se cae a mitad de camino, la carga se puede reintentar o revertir
-            $db->beginTransaction();
-            $mark = $db->prepare("UPDATE inventory_load_rows SET intent = 1, prev_cut_at = ?, prev_cut_load = ? WHERE id = ? AND intent = 0");
-            foreach ($rows as $r) $mark->execute([$cuts[$r['sku']]['cut_at'] ?? null, $cuts[$r['sku']]['load_id'] ?? null, $r['id']]);
-            $db->prepare("UPDATE inventory_loads SET status = 'escribiendo' WHERE id = ?")->execute([$id]);
-            $db->commit();
-        }, function () use ($db, $id, $rows, $load) {
+        };
+        $restore = function (array $list, string $status) use ($db, $id) {
             $undo = $db->prepare("UPDATE inventory_load_rows SET intent = ? WHERE id = ?");
-            foreach ($rows as $r) $undo->execute([$r['intent'], $r['id']]);
-            $db->prepare("UPDATE inventory_loads SET status = ? WHERE id = ?")->execute([$load['status'], $id]);
-        });
-        if ($write['diffs']) return ['ok' => false, 'diffs' => $write['diffs'], 'applied' => 0];
+            foreach ($list as $r) $undo->execute([$r['intent'], $r['id']]);
+            $db->prepare("UPDATE inventory_loads SET status = ? WHERE id = ?")->execute([$status, $id]);
+        };
+        $error = null;
+        try {
+            $write = SheetWriter::writeChecked($db, $build, 'antes-de-carga-' . $id, true, function () use ($db, $id, $rows, $cuts, &$marked) {
+                // Constancia ANTES de enviar: si algo se cae a mitad de camino, se sabe qué se intentó
+                $db->beginTransaction();
+                $mark = $db->prepare("UPDATE inventory_load_rows SET intent = 1, prev_cut_at = ?, prev_cut_load = ? WHERE id = ? AND intent = 0");
+                foreach ($rows as $r) {
+                    $last = $cuts[InventoryImport::exactKey($r['sku'])] ?? null;
+                    $mark->execute([$last['cut_at'] ?? null, $last['load_id'] ?? null, $r['id']]);
+                }
+                $db->prepare("UPDATE inventory_loads SET status = 'escribiendo' WHERE id = ?")->execute([$id]);
+                $db->commit();
+                $marked = true;
+            }, fn() => $restore($rows, $load['status']));
+            if ($write['diffs']) return ['ok' => false, 'diffs' => $write['diffs'], 'applied' => 0];
+        } catch (Throwable $e) {
+            if (!$marked) throw $e; // nada se envió
+            $error = $e->getMessage();
+        }
 
-        $sheet = self::sheetMap(SheetWriter::read($db, 'FORMULA')['values']); // releer: solo cuenta lo que la hoja confirma
-        $diffs = [];
+        // Releer de inmediato, haya fallado o no el envío: solo cuenta lo que la hoja confirma ahora
+        $sheet = self::sheetMap(SheetWriter::read($db, 'FORMULA')['values']);
+        $diffs = $error === null ? [] : ["El envío falló: $error"];
+        $untouched = [];
         $done = 0;
         $db->beginTransaction();
         try {
             $stock = $db->prepare("UPDATE products SET stock = ?, sheet_hash = NULL WHERE sku = ? AND in_sheet = 1");
-            $mark = $db->prepare("UPDATE inventory_load_rows SET applied = 1 WHERE id = ?");
+            $mark = $db->prepare("UPDATE inventory_load_rows SET applied = ? WHERE id = ?");
             $cutSet = $db->prepare("REPLACE INTO inventory_sku_cuts (sku, cut_at, load_id) VALUES (?, ?, ?)");
             foreach ($rows as $r) {
-                if (($sheet[$r['sku']]['stock'] ?? null) !== self::int($r['new_stock'])) { $diffs[] = "{$r['sku']}: la Hoja master no confirmó el cambio"; continue; }
+                $ours = isset($sent[$r['id']]);
+                if (($sheet[$r['sku']]['stock'] ?? null) !== self::int($r['new_stock']) || ($error !== null && !$ours)) {
+                    if ($error === null) $diffs[] = "{$r['sku']}: la Hoja master no confirmó el cambio";
+                    else $untouched[] = $r; // el envío no llegó: esta carga no escribió la celda
+                    continue;
+                }
                 $stock->execute([self::int($r['new_stock']), $r['sku']]);
-                $mark->execute([$r['id']]);
-                $cutSet->execute([$r['sku'], $load['cut_at'], $id]);
+                // 1 = la escribió esta carga (o no cambiaba); 2 = ya tenía el valor y no se puede asegurar quién lo puso
+                $mark->execute([$ours || self::int($r['old_stock']) === self::int($r['new_stock']) ? 1 : 2, $r['id']]);
+                $cutSet->execute([InventoryImport::exactKey($r['sku']), $load['cut_at'], $id]);
                 $done++;
             }
-            $db->prepare("UPDATE inventory_loads SET status = ?, applied_at = NOW() WHERE id = ?")->execute([$diffs ? 'incompleta' : 'aplicada', $id]);
+            if ($error !== null && !$done) $restore($untouched, $load['status']);
+            else {
+                if ($untouched) $restore($untouched, 'incompleta');
+                $db->prepare("UPDATE inventory_loads SET status = ?, applied_at = NOW() WHERE id = ?")->execute([$diffs ? 'incompleta' : 'aplicada', $id]);
+            }
             $db->commit();
         } catch (Throwable $e) {
             $db->rollBack();
@@ -228,7 +256,7 @@ class InventoryLoad
     }
 
     /**
-     * Devuelve las celdas a su contenido anterior exacto, solo donde nadie las cambió después.
+     * Devuelve las celdas a su contenido anterior exacto, solo las que ESTA carga confirmó haber escrito y nadie cambió después.
      * Lo que no se pueda devolver deja la carga «revertida en parte» y se puede reintentar.
      * @return array{reverted:int, skipped:string[]}
      */
@@ -237,7 +265,7 @@ class InventoryLoad
         self::lock($db);
         $load = self::load($db, $id);
         if (!in_array($load['status'], ['aplicada', 'incompleta', 'parcial', 'escribiendo'], true)) throw new RuntimeException('Esta carga no se puede revertir.');
-        $rows = self::rows($db, $id, '(applied = 1 OR intent = 1)');
+        $rows = self::rows($db, $id, '(applied > 0 OR intent = 1)');
         $cuts = self::cuts($db);
 
         $skipped = $todo = [];
@@ -246,12 +274,13 @@ class InventoryLoad
             $skipped = $todo = $cells = [];
             foreach ($rows as $r) {
                 $sku = $r['sku'];
-                $owner = (int) ($cuts[$sku]['load_id'] ?? 0);
+                $owner = (int) ($cuts[InventoryImport::exactKey($sku)]['load_id'] ?? 0);
                 $now = $sheet[$sku] ?? null;
                 if ($owner !== ($r['applied'] ? $id : (int) $r['prev_cut_load'])) $skipped[] = "$sku: una carga posterior lo cambió";
                 elseif (self::int($r['old_stock']) === self::int($r['new_stock'])) $todo[] = $r; // esta carga no cambió la celda
                 elseif (!$now || $now['count'] > 1) $skipped[] = "$sku: ya no está o quedó repetido en la Hoja master";
                 elseif (self::raw($now['raw']) === $r['old_raw']) $todo[] = $r; // ya tiene lo anterior
+                elseif ((int) $r['applied'] !== 1) $skipped[] = "$sku: no se puede asegurar que esta carga escribió la celda (antes " . self::show($r['old_stock']) . ', ahora ' . self::show($now['stock']) . '): revísala a mano';
                 elseif ($now['formula'] || $now['stock'] !== self::int($r['new_stock'])) $skipped[] = "$sku: la Hoja master cambió después de la carga";
                 else { $todo[] = $r; $cells[] = [$now['row'], $now['col'], json_decode($r['old_raw'], true)]; }
             }
@@ -269,13 +298,14 @@ class InventoryLoad
                     $db->prepare("UPDATE products SET stock = ?, sheet_hash = NULL WHERE sku = ? AND in_sheet = 1")->execute([self::int($r['old_stock']), $r['sku']]);
                 }
                 if ($r['applied']) {
-                    if ($r['prev_cut_at'] === null) $db->prepare("DELETE FROM inventory_sku_cuts WHERE sku = ?")->execute([$r['sku']]);
-                    else $db->prepare("UPDATE inventory_sku_cuts SET cut_at = ?, load_id = ? WHERE sku = ?")->execute([$r['prev_cut_at'], $r['prev_cut_load'], $r['sku']]);
+                    $key = InventoryImport::exactKey($r['sku']);
+                    if ($r['prev_cut_at'] === null) $db->prepare("DELETE FROM inventory_sku_cuts WHERE sku = ?")->execute([$key]);
+                    else $db->prepare("UPDATE inventory_sku_cuts SET cut_at = ?, load_id = ? WHERE sku = ?")->execute([$r['prev_cut_at'], $r['prev_cut_load'], $key]);
                 }
                 $db->prepare("UPDATE inventory_load_rows SET applied = 0, intent = 0, note = 'Revertido' WHERE id = ?")->execute([$r['id']]);
                 $n++;
             }
-            $db->prepare("UPDATE inventory_loads SET status = IF((SELECT COUNT(*) FROM inventory_load_rows WHERE load_id = ? AND (applied = 1 OR intent = 1)) > 0, 'parcial', 'revertida'), reverted_at = NOW() WHERE id = ?")->execute([$id, $id]);
+            $db->prepare("UPDATE inventory_loads SET status = IF((SELECT COUNT(*) FROM inventory_load_rows WHERE load_id = ? AND (applied > 0 OR intent = 1)) > 0, 'parcial', 'revertida'), reverted_at = NOW() WHERE id = ?")->execute([$id, $id]);
             $db->commit();
         } catch (Throwable $e) {
             $db->rollBack();
@@ -314,9 +344,12 @@ class InventoryLoad
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /** [clave sin mayúsculas ni espacios => último corte aplicado] */
     private static function cuts(PDO $db): array
     {
-        return $db->query("SELECT sku, cut_at, load_id FROM inventory_sku_cuts")->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+        $out = [];
+        foreach ($db->query("SELECT sku, cut_at, load_id FROM inventory_sku_cuts") as $c) $out[InventoryImport::exactKey($c['sku'])] = $c;
+        return $out;
     }
 
     private static function raw($v): string

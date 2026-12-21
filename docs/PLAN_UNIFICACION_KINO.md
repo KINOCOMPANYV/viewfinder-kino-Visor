@@ -38,7 +38,7 @@ flowchart LR
 
 | Fase | Trabajo | Estado 21 dic | Sale cuando |
 |---|---|---|---|
-| 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada, con los 8 hallazgos de Codex corregidos; **falta probar contra Google real, fusionar y hacer la primera carga** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
+| 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada, con las dos auditorías de Codex corregidas (falta decidir el precio público); **falta probar contra Google real, fusionar y hacer la primera carga** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
 | 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Pendiente | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
 | 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | Pendiente | Un solo emisor por destino durante un día supervisado |
 | 4 | Consolidar inventario «Master manda» (#273 primero en modo comparar) y automatizaciones | Pendiente | Dos ciclos sin diferencias inexplicadas |
@@ -61,6 +61,7 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 | 19 dic | 0 | Respaldos de Railway, Hoja master y 63 pedidos. Restauración sin ensayar. | Railway + Drive | Ensayar restauración en copia |
 | 21 dic | 0 | Corrección de mayúsculas: 6.983 leídos, 0 altas y 0 bajas falsas en 4 ciclos | PR #275 | Mantener como prueba de regresión |
 | 21 dic | — | Plan simplificado a v1.1 (KYTE actualiza stock vía visor; 4 fases) | PR #277 | Aprobar fase 1 |
+| 21 dic | 1 | Segunda auditoría: 5 casos nuevos corregidos; precio público SYS vs Master por decidir | `docs/AUDITORIA_FASE1.md` | Decisión de precio y última auditoría |
 | 21 dic | 1 | Auditoría de Codex: 8 hallazgos corregidos, con pruebas de regresión | `docs/AUDITORIA_FASE1.md` | Probar con copia conectada a Google |
 | 21 dic | 1 | Carga SYS/KYTE con vista previa, historial y reversión. Probada en base aislada y hoja simulada (copia). | PR #277 · `docs/AUDITORIA_FASE1.md` | Revisar, fusionar y probar una carga real |
 

@@ -122,7 +122,7 @@ if (!empty($o['subidas'])) {
     $f = BASE_DIR . '/storage/precios/ultimo.json';
     if (is_file($f)) { $uploadKyte = json_decode((string) file_get_contents($f), true); $kyteEstado = ($uploadKyte['meta']['archivo'] ?? '?') . ' · ' . ($uploadKyte['meta']['fecha'] ?? '?') . ' (Admin → Precios, ' . ($uploadKyte['meta']['origen'] ?? '?') . ')'; }
     if (!empty($uploadSys['id'])) { // main: filas confirmadas de la carga y códigos que faltaban en la hoja
-        $st = getDB()->prepare("SELECT sku, new_stock FROM inventory_load_rows WHERE load_id = ? AND applied = 1 AND in_sheet = 1");
+        $st = getDB()->prepare("SELECT sku, new_stock FROM inventory_load_rows WHERE load_id = ? AND applied > 0 AND in_sheet = 1");
         $st->execute([$uploadSys['id']]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
             $sys[] = ['line' => 0, 'code' => $p['sku'], 'desc' => '', 'stock' => (int) $p['new_stock'],

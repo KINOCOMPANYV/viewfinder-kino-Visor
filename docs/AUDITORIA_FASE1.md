@@ -1,4 +1,4 @@
-# Auditoría · Plan de unificación, fase 1 (21 dic 2026, segunda versión)
+# Auditoría · Plan de unificación, fase 1 (21 dic 2026, tercera versión)
 
 Pedida y aprobada por el dueño. Hecha por Claude. PR #277, rama `claude/project-thread-lpzk7s`, base `main` (e83bb85). **Sin fusionar: producción, Hoja master real y Shopify no se tocaron.**
 
@@ -29,6 +29,18 @@ Se conserva: negativo → 0, botón «Crear en la Hoja master» (ahora sin preci
 
 Pruebas: `tests/inventory_load_db_test.php` (hallazgos 1–7, base real + hoja simulada) y `tests/inventory_load_test.php`.
 
+## Segunda auditoría de Codex (21 dic): 2 parciales, 5 casos nuevos y el precio
+| Caso | Corrección | Prueba |
+|---|---|---|
+| A · Dos archivos con la misma fecha de corte | Si otra carga con el mismo corte dejó otra cantidad, la segunda no escribe | En los dos órdenes |
+| B · La referencia cambia de mayúsculas | Los cortes se guardan y buscan sin distinguir mayúsculas ni espacios | Carga vieja tras renombrar |
+| C · Más de 2.000 celdas | Un solo envío (antes por bloques) | 2.500 celdas = 1 envío |
+| D · Revertir tras un envío fallido | Se relee en el acto; solo se revierte lo que la carga confirmó haber escrito. Sin confirmación: se avisa para revisar a mano | 3 casos |
+| E · Duplicado nuevo con otras mayúsculas | El repetido se cuenta sin mayúsculas al releer la hoja | Duplicado agregado antes de aplicar |
+| Ediciones simultáneas (parcial) | Se quitaron los bloques. **Queda** el instante entre la última lectura y el envío: Google Sheets no tiene escritura condicional ni bloqueo | No se puede cerrar desde el código |
+| Reversión (parcial) | Caso D | — |
+| Precio público prioriza SYS guardado sobre Master | **Pendiente de decisión del dueño** (hoy rige la regla del PR #124: SYS es la fuente de precio) | — |
+
 ## Archivos
 `src/services/InventoryLoad.php`, `src/controllers/admin_inventory.php`, `src/services/{InventoryImport,SheetWriter,MasterSheet,PriceImport}.php`, `src/helpers.php`, `src/controllers/{product,webhook_sheets}.php`, `templates/admin/products.php`, `scripts/preparar_hoja.php`, `migrations/043_inventory_loads.sql`, `tests/`.
 
@@ -45,7 +57,9 @@ Base MariaDB aislada, Hoja master **simulada** (copia del 21 dic: 6.983 filas, 8
 
 ## Límites (no probado / pendiente)
 - **No probado contra la API real de Google** ni contra MySQL de Railway (se usó MariaDB).
-- Google Sheets no tiene escritura condicional: queda una fracción de segundo entre la última lectura y el envío.
+- Google Sheets no tiene escritura condicional: queda una fracción de segundo entre la última lectura y el envío. Recomendación: no editar STOCK a mano mientras se aplica una carga.
+- Si el servidor se cae justo al enviar y no alcanza a releer, esas celdas no se revierten solas.
+- **Precio público:** `recomputePublicPrices()` usa el precio SYS guardado antes que PRICE de la Hoja master; como las cargas ya no lo actualizan, puede quedar viejo. Decisión pendiente.
 - «Crear en la Hoja master» no se deshace con «Revertir» (agrega filas; no se borran). No se volvió a probar contra Google.
 - **Precios SYS:** desde que se fusione, ninguna pantalla actualiza precios desde SYS. Se cambian en la Hoja master o a mano hasta la fase de precios.
 
