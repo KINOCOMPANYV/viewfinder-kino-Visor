@@ -521,6 +521,12 @@ if ($uri === '/admin/hoja') {
     exit;
 }
 
+if ($uri === '/admin/shopify') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_shopify.php';
+    exit;
+}
+
 if ($uri === '/admin/inventario') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_inventory.php';

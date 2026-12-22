@@ -43,7 +43,7 @@ class InventoryLoad
         throw new RuntimeException('No reconozco el archivo: debe ser el de SYS (Artículo, Exist. unidades) o el de productos de KYTE (Nombre*, Código, Stock actual).');
     }
 
-    /** Valores de la Hoja master (render FORMULA) → [SKU tal como está => {stock:?int, raw, formula, row, col, count}] */
+    /** Valores de la Hoja master (render FORMULA) → [SKU tal como está => {stock:?int, raw, formula, row, col, count, price}] */
     public static function sheetMap(array $values): array
     {
         $head = array_map(fn($x) => strtoupper(trim((string) $x)), $values[0] ?? []);
@@ -53,6 +53,7 @@ class InventoryLoad
             if (count($found) !== 1) throw new RuntimeException("La Hoja master debe tener una sola columna {$need}.");
             $col[$need] = $found[0];
         }
+        $price = array_keys($head, 'PRICE', true); // solo la usa el envío a Shopify; sin columna única = sin precio
         $map = $times = [];
         foreach ($values as $i => $r) {
             $sku = trim((string) ($r[$col['SKU']] ?? ''));
@@ -60,7 +61,7 @@ class InventoryLoad
             $raw = $r[$col['STOCK']] ?? '';
             $formula = is_string($raw) && str_starts_with($raw, '=');
             $map[$sku] = ['stock' => $formula ? null : MasterSheet::stockValue((string) $raw), 'raw' => $raw, 'formula' => $formula,
-                'row' => $i, 'col' => $col['STOCK']];
+                'row' => $i, 'col' => $col['STOCK'], 'price' => count($price) === 1 ? ($r[$price[0]] ?? '') : null];
             $k = InventoryImport::exactKey($sku);
             $times[$k] = ($times[$k] ?? 0) + 1;
         }

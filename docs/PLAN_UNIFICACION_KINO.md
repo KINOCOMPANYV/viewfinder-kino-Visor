@@ -39,7 +39,7 @@ flowchart LR
 | Fase | Trabajo | Estado 21 dic | Sale cuando |
 |---|---|---|---|
 | 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada, con las dos auditorías de Codex corregidas (falta decidir el precio público); **falta probar contra Google real, fusionar y hacer la primera carga** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
-| 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Pendiente | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
+| 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Programada, sin fusionar ni probar contra Shopify (`docs/AUDITORIA_FASE2.md`) | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
 | 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | Pendiente | Un solo emisor por destino durante un día supervisado |
 | 4 | Consolidar inventario «Master manda» (#273 primero en modo comparar) y automatizaciones | Pendiente | Dos ciclos sin diferencias inexplicadas |
 
@@ -65,6 +65,7 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 | 21 dic | 1 | Segunda auditoría: 5 casos nuevos corregidos; precio público SYS vs Master por decidir | `docs/AUDITORIA_FASE1.md` | Decisión de precio y última auditoría |
 | 21 dic | 1 | Auditoría de Codex: 8 hallazgos corregidos, con pruebas de regresión | `docs/AUDITORIA_FASE1.md` | Probar con copia conectada a Google |
 | 21 dic | 1 | Carga SYS/KYTE con vista previa, historial y reversión. Probada en base aislada y hoja simulada (copia). | PR #277 · `docs/AUDITORIA_FASE1.md` | Revisar, fusionar y probar una carga real |
+| 22 dic | 2 | Shopify en main (une #251 y #252); probado solo en simulado | `docs/AUDITORIA_FASE2.md` | Codex revisa; luego piloto |
 | 22 dic | 1 | Cuarta auditoría de Codex: reintento ambiguo y estados Hoja master / visor (probado en simulado) | PR #277 · `15f1e41` | Codex audita |
 
 Plantilla de fila: fecha · fase · PR · qué se cargó (SYS/KYTE, corte) · SKU confirmados / bloqueados · prueba y evidencia · seguir o revertir.
