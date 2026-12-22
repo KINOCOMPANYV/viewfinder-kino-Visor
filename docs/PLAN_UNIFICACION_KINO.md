@@ -69,4 +69,4 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 | 22 dic | 1 | Cuarta auditoría de Codex: reintento ambiguo y estados Hoja master / visor (probado en simulado) | PR #277 · `15f1e41` | Codex audita |
 
 Plantilla de fila: fecha · fase · PR · qué se cargó (SYS/KYTE, corte) · SKU confirmados / bloqueados · prueba y evidencia · seguir o revertir.
-| 22 dic | 3 | TablasK y V2 sin escrituras; duplicados identificados | TABLASK #80 · #250 · `docs/AUDITORIA_FASE3.md` | Piloto de fase 2 y luego fusionar |
+| 22 dic | 3 | TablasK y V2 sin escrituras; duplicados identificados | TABLASK #80 · #250 · `docs/AUDITORIA_FASE3.md` | Revisión de Codex |

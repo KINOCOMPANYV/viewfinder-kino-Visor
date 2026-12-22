@@ -1,58 +1,58 @@
 # Auditoría · Plan de unificación, fase 3: main como único escritor (22 dic 2026)
 
-Hecha por Claude, base `main` (2c38f0f). **Nada fusionado ni desactivado. No se llamó a Shopify, a Google ni a producción.**
+Hecha por Claude. **Nada fusionado; no se cambió producción, credenciales ni servicios.**
 
-## Qué auditar (commits)
-| PR | Base | Commit a revisar |
+Contexto informado por el dueño: Codex confirmó la actualización real de Shopify desde main (465 cambios verificados, sin tocar precios). No se volvió a comprobar aquí.
+
+## Qué auditar
+| PR | Base | Commit |
 |---|---|---|
-| [Visor #279](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/279) | `main` `2c38f0f` | `e380d57` (después solo cambia este documento) |
-| [Visor #250](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/250) | `v2` `1322496` | `27d63aa` |
+| [Visor #250](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/250) | `v2` `1322496` | `8ca629b` |
 | [TABLASK #80](https://github.com/kinotracemaster-ux/TABLASK/pull/80) | `main` `5b09373` | `79c2b72` |
-
-Puntos a comprobar: 1) no queda ninguna escritura a Shopify en TablasK ni en v2; 2) v2 y TablasK no pueden escribir en la Hoja master real; 3) el código borrado en main no tenía llamadas.
-Dónde mirar: TablasK `backend/connectors/shopify.py` y `backend/maestra_protegida.py`; v2 `src/controllers/admin_shopify.php` y `src/services/SheetWriter.php`.
+| [Visor #279](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/279) | `main` `2c38f0f` | código en `e380d57`; después solo este documento |
 
 ## Cambios
 | PR | Qué |
 |---|---|
-| [TABLASK #80](https://github.com/kinotracemaster-ux/TABLASK/pull/80) | Hoja master en solo lectura (ya estaba) **y ahora Shopify también**: ninguna `mutation` sale del conector; la pantalla solo compara. Se le unió `main` (reserva de stock #79) |
-| [Visor #250](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/250) (v2) | «Enviar a Shopify» apagado; conflicto con `v2` resuelto; `SheetWriter` de v2 se niega a escribir en la Hoja master real |
-| Este PR (main) | Este documento; se borran `PriceImport::applyToVisor` y `sheetWriteNote` (sin uso desde #277) |
+| #250 (v2) | Se borra `ShopifySync::send` y toda `mutation` queda rechazada; `/admin/shopify` solo muestra historial (sin formularios); fuera del menú. `SheetWriter` se niega a escribir en la Hoja master real (sigue usando su copia) |
+| TABLASK #80 | Master/Maestra en solo lectura; el conector rechaza toda `mutation` de Shopify; la pantalla principal solo compara |
+| #279 (main) | Este documento; se borran `PriceImport::applyToVisor` y `sheetWriteNote` (sin uso desde #277) |
 
-## Quién escribe después de fusionar
-| Destino | Único escritor | Se conserva |
-|---|---|---|
-| Hoja master (stock, altas, ubicación) | main: Admin → 📦 Inventario y Pedidos bodega | v2 escribe solo en su copia «V2»; TablasK y v2 leen |
-| Shopify | main: Admin → 🛍 Shopify (Poedagar) | TablasK compara; v2 muestra su historial |
+**Se conservan las credenciales y servicios de V2** (producción todavía depende de ellos): no quitar `SHOPIFY_*` ni apagar nada.
 
-## Duplicados y código reemplazado
-| Qué | Estado | Recomendación |
-|---|---|---|
-| #251 y #252 | Reemplazados por #278. Lo útil (reserva, avisos de modelos agotados y «vender sin stock», KYTE «Controlar stock = N») ya está en main | Cerrar tras el piloto |
-| `ShopifySync` de v2 (vista previa y envío con existencias SYS, sin reserva) y migración 048 | Apagado por #250; se conserva el historial | Borrar cuando v2 se ponga al día con main |
-| Envío y «Actualizar» de TablasK (Fuente → Maestra → Shopify, modo auto) | Frenado por #80 | Apagar el servicio tras un día supervisado |
-| Cargas a mano de KYTE/SYS en Hoja master y Shopify con conectores (como las de dic.) | Las reemplaza Admin → Inventario + Shopify | No volver a usarlas tras el piloto |
-| `PriceImport::applyToVisor`, `sheetWriteNote` | Sin llamadas | Borrados aquí |
-| #273 / #274 (Master como única fuente) | Fase 4; se cruzan con #277 | Revisar antes de fusionar |
+## Rutas, tareas y botones
+| Entrada | Resultado |
+|---|---|
+| v2 `/admin/shopify` (POST) | Rechazado. No hay cron ni script que envíe |
+| v2 cargas SYS, `/api/inventario/subir`, KYTE, Ubicación | Escriben solo en la base y la copia V2 |
+| TablasK botones de envío (Flujos, Actualizar Maestra, Sync Maestra, modal Shopify) | **Siguen visibles** en `/admin/*`, pero el servidor los rechaza |
+| TablasK tarea automática (modo «auto») | No corre; el modo «review» solo calcula |
+| TablasK `/api/intake/push`, carga por lotes | La escritura en Master se rechaza |
+| main | Shopify solo por Admin → 🛍 Shopify (manual, sin cron). Hoja master: Admin → Inventario y Pedidos bodega (Ubicación) |
 
-**Datos viejos que todavía se leen (no se tocó, requiere decisión):** desde #277 nada actualiza `products.sys_price`, `sys_stock` ni `sys_at`. El precio público sigue prefiriendo `sys_price` (`helpers.php`) y el reporte KYTE de Admin → Precios compara contra ese SYS congelado, así que sus «discrepancias» de stock pueden ser falsas.
+## PR obsoletos
+- **#251: obsoleto**, integrado en #278. No fusionar; cerrar cuando el dueño lo decida.
+- #252: ya cerrado.
 
-## Pruebas críticas
+## Pruebas puntuales
 | Prueba | Resultado |
 |---|---|
-| TablasK `pytest` (incluye la nueva: ninguna escritura sale a Shopify) y compilación de la pantalla | 308 pasan; compila |
-| v2: `php -l`, `shopify_plan_test`, `sku_match_test`, y `SheetWriter` rechaza la Hoja master real | pasan |
-| v2: `inventory_sync_test` e `inventory_view_test` | **fallan, igual que en `v2` sin estos cambios** |
+| TablasK `pytest` (incluye: ninguna `mutation` ni escritura en Master sale) y compilación de la pantalla | 308 pasan; compila |
+| v2: `php -l`, `shopify_plan_test`, pantalla de historial renderizada sin formularios | pasan |
+| v2: `SheetWriter` rechaza el ID de la Hoja master real; `sku_match_test` | pasan |
+| v2: `inventory_sync_test`, `inventory_view_test` | **fallan igual en `v2` sin estos cambios** |
 | main: `php -l`, `shopify_plan_test`, `inventory_load_test`, `sku_match_test` | pasan |
 
-## Antes de fusionar (en este orden)
-1. Piloto del envío a Shopify en main (fase 2 sin probar contra la tienda real). Si #80 se fusiona antes, nadie envía a Shopify salvo a mano.
-2. Confirmar si TablasK alimenta otra tienda además de Poedagar: #80 la frena también y main no la cubre.
-3. Fusionar #80 y #250; un día supervisado; cerrar #251 y #252.
-4. Seguridad: quitar `SHOPIFY_*` del servicio v2 y revocar el acceso de Shopify de TablasK, para que el bloqueo no dependa solo del código.
+No se probó contra Shopify, Google ni Railway.
 
-## Límites y reversión
-- TablasK: `TABLASK_SHOPIFY_SOLO_LECTURA=0` y `TABLASK_MAESTRA_SOLO_LECTURA=0` vuelven al modo viejo.
-- v2 y main: `git revert` del merge.
-- Ediciones a mano en la Hoja master o en Shopify no se pueden bloquear desde el código.
-- Se buscaron escritores en INVENTARIO-RAPIDO-K, kino-catalogo-control, Kino-Trace-Master, EXTRATOR-KINO y Auto-Catalogo-K (por nombre de las llamadas): no se hallaron. Los demás repositorios no se revisaron.
+## Riesgos
+- **Otra tienda en TablasK (p. ej. Shopi-Kino):** #80 también la frena y main solo cubre Poedagar. Confirmar antes de fusionar.
+- v2 en Railway: si su `GOOGLE_SHEET_ID` fuera la Hoja master real, sus cargas fallarán con un aviso (debe ser la copia).
+- TablasK aún escribe hojas hijas (Shopi-Poe/Kino) y puede enviar a canales API genéricos; no son Master ni Shopify.
+- Las credenciales siguen activas: el bloqueo depende del código desplegado.
+- main: `products.sys_price/sys_stock` no se actualizan desde #277, pero el precio público y el reporte KYTE los leen (decisión pendiente; no se tocó).
+- Ediciones a mano en la Hoja master o en Shopify no se pueden bloquear.
+
+## Reversión
+- TablasK: `TABLASK_SHOPIFY_SOLO_LECTURA=0` y/o `TABLASK_MAESTRA_SOLO_LECTURA=0`.
+- #250 y #279: `git revert -m 1 <merge>`. Sin migraciones ni cambios de datos.
