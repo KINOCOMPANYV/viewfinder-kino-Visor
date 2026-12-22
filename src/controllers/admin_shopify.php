@@ -30,7 +30,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 'sent' => "✅ Enviado y releído en Shopify: {$r['ok']} cambios.",
                 'reverted' => "✅ Revertido: {$r['revertido']} cambios.",
                 'revert_partial' => "⚠️ Reversión incompleta: {$r['revertido']} devueltos, " . ($r['ok'] + $r['sin_confirmar']) . ' siguen sin revertir.',
-                default => "⚠️ Envío incompleto: {$r['ok']} aceptados, {$r['rechazado']} rechazados, {$r['sin_confirmar']} sin respuesta, {$r['omitido']} omitidos porque la Hoja master cambió, {$r['distinto']} con otro valor al releer. Para terminar, genera una nueva vista previa.",
+                default => "⚠️ Envío incompleto: {$r['ok']} aceptados, {$r['rechazado']} rechazados, {$r['sin_confirmar']} sin respuesta, {$r['pendiente']} sin procesar, {$r['omitido']} omitidos (ver motivo en la tabla), {$r['distinto']} con otro valor al releer. Para terminar, genera una nueva vista previa.",
             };
         } else {
             throw new RuntimeException('Acción no disponible.');

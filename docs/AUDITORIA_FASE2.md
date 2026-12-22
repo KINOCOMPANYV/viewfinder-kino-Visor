@@ -41,3 +41,17 @@ Variables en `docs/SHOPIFY.md`. Vista previa sin `SHOPIFY_ENVIO`; luego `SHOPIFY
 ## Reversión
 - Un envío: botón «Revertir» del historial.
 - La función: quitar `SHOPIFY_ENVIO` (apaga escrituras al instante) o `git revert -m 1 <merge>`. La tabla `shopify_sends` puede quedarse.
+
+## Auditoría de Codex sobre `c036672`: 5 hallazgos corregidos (22 dic)
+| # | Hallazgo | Corrección en `ShopifySync.php` | Prueba de regresión (`shopify_send_db_test.php`) |
+|---|---|---|---|
+| 1 | Envío interrumpido podía salir como exitoso | Todo lo que va a enviarse queda «pendiente» antes de empezar; con pendientes nunca es «Enviado» | Caída de red y luego «Comprobar» |
+| 2 | Sin revalidar identidad | Antes de enviar relee variantes: SKU, variante, producto, inventario, ambigüedad y ubicación | SKU cambiado, SKU duplicado, ubicación cambiada |
+| 3 | Reversión antigua pisaba envíos posteriores | No revierte lo que un envío posterior escribió o pudo escribir, ni lo que alguna vez se vio con otro valor | Tres envíos; venta y regreso al mismo valor |
+| 4 | El piloto escondía ambigüedades | Cruza el catálogo completo y filtra después | `A-1` y `A1` con piloto `A-1` |
+| 5 | Precio no se releía | Si el precio de Shopify cambió desde la vista previa, se omite con su motivo | Precio cambiado |
+
+Las 8 comprobaciones nuevas fallan con el código de `c036672` y pasan ahora (27 de 27). Todo simulado: no se escribió en Shopify.
+Fuera de `ShopifySync.php` solo cambió el texto en pantalla (estado «sin procesar» y motivo de cada omitido).
+
+**Límites que quedan:** un precio cambiado mientras el envío ya está en curso no se detecta, y un movimiento que nadie llegó a leer (cambia y vuelve entre dos lecturas) tampoco.

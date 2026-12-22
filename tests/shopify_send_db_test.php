@@ -27,12 +27,12 @@ SheetWriter::$transport = function (string $method, string $url) use (&$hoja) {
     return str_contains($url, 'fields=sheets') ? ['sheets' => [['properties' => ['sheetId' => 0, 'title' => 'Master']]]] : ['values' => $hoja];
 };
 // Shopify simulado: $shop[sku] = {stock, price}; $mode: '' | 'caida' (responde error de red) | 'perdida' (aplica y se pierde la respuesta)
-$shop = []; $mode = ''; $mutations = 0;
-$api = new ShopifyApi(function (string $q, array $vars) use (&$shop, &$mode, &$mutations) {
-    if (str_contains($q, 'locations(')) return ['locations' => ['nodes' => [['id' => 'loc', 'isActive' => true]]]];
+$shop = []; $mode = ''; $mutations = 0; $locId = 'loc';
+$api = new ShopifyApi(function (string $q, array $vars) use (&$shop, &$mode, &$mutations, &$locId) {
+    if (str_contains($q, 'locations(')) return ['locations' => ['nodes' => [['id' => $locId, 'isActive' => true]]]];
     if (str_contains($q, 'productVariants(')) {
         $nodes = [];
-        foreach ($shop as $sku => $s) $nodes[] = ['id' => "v-$sku", 'sku' => $sku, 'price' => $s['price'], 'inventoryPolicy' => 'DENY', 'product' => ['id' => "p-$sku", 'title' => $sku],
+        foreach ($shop as $sku => $s) $nodes[] = ['id' => "v-$sku", 'sku' => $s['sku'] ?? $sku, 'price' => $s['price'], 'inventoryPolicy' => 'DENY', 'product' => ['id' => "p-$sku", 'title' => $sku],
             'inventoryItem' => ['id' => "i-$sku", 'tracked' => true, 'inventoryLevel' => ['quantities' => [['quantity' => $s['stock']]]]]];
         return ['productVariants' => ['pageInfo' => ['hasNextPage' => false], 'nodes' => $nodes]];
     }
@@ -108,4 +108,50 @@ ok(ShopifySync::verify($db, $api, $id)['status'] === 'sent' || ShopifySync::load
 
 $reset(); $id = $preview(); putenv('SHOPIFY_ENVIO=0'); $_ENV['SHOPIFY_ENVIO'] = '0';
 ok($fails(fn() => ShopifySync::send($db, $api, $id, 'admin', false)) && $mutations === 0, 'sin SHOPIFY_ENVIO=1 no se envía');
+
+// Auditoría de Codex sobre c036672: una regresión por hallazgo
+putenv('SHOPIFY_ENVIO=1'); $_ENV['SHOPIFY_ENVIO'] = '1';
+$changes = fn(int $id) => ShopifySync::load($db, $id)['plan']['changes'];
+
+$db->exec('DELETE FROM inventory_load_rows'); $db->exec('DELETE FROM inventory_loads'); // quita el bloqueo de la prueba anterior
+
+// 1. Envío interrumpido con cambios sin procesar
+$reset(); $id = $preview(); $mode = 'caida';
+$r = ShopifySync::send($db, $api, $id, 'admin', true); $mode = '';
+ok($r['status'] === 'partial' && $r['pendiente'] === 2, '1: lo que quedó sin procesar no es éxito');
+$db->exec("UPDATE shopify_sends SET status = 'sending' WHERE id = $id");
+ok(ShopifySync::verify($db, $api, $id)['status'] === 'partial', '1: «Comprobar» tampoco lo da por exitoso');
+
+// 2. Identidad antes de enviar
+foreach (['SKU' => function () use (&$shop) { $shop['A-1']['sku'] = 'OTRO-1'; }, 'duplicado' => function () use (&$shop) { $shop['A-9'] = ['sku' => 'A-1', 'stock' => 1, 'price' => '1.00']; }] as $what => $change) {
+    $reset(); $id = $preview(); $change();
+    $r = ShopifySync::send($db, $api, $id, 'admin', false);
+    ok($r['omitido'] === 1 && $shop['A-1']['stock'] === 1 && $shop['A-2']['stock'] === 5, "2: $what cambiado desde la vista previa se omite");
+}
+$reset(); $id = $preview(); $locId = 'otra';
+ok($fails(fn() => ShopifySync::send($db, $api, $id, 'admin', false)) && $mutations === 0, '2: ubicación cambiada no envía nada');
+$locId = 'loc';
+
+// 3. Reversión antigua
+$reset(); $first = $preview(); ShopifySync::send($db, $api, $first, 'admin', false);
+$hoja[1][2] = 20; ShopifySync::send($db, $api, $preview(), 'admin', false);
+$hoja[1][2] = 10; ShopifySync::send($db, $api, $preview(), 'admin', false); // vuelve al valor del primer envío
+$r = ShopifySync::revert($db, $api, $first);
+ok($r['status'] === 'revert_partial' && $shop['A-1']['stock'] === 7 && $shop['A-2']['stock'] === 2, '3: no sobrescribe envíos posteriores');
+$reset(); $id = $preview(); ShopifySync::send($db, $api, $id, 'admin', false);
+$shop['A-1']['stock'] = 4; ShopifySync::verify($db, $api, $id); $shop['A-1']['stock'] = 7;
+ShopifySync::revert($db, $api, $id);
+ok($shop['A-1']['stock'] === 7, '3: tras un movimiento detectado no revierte aunque el valor coincida');
+
+// 4. Piloto con A-1 y A1
+$reset(); $shop['A1'] = ['stock' => 3, 'price' => '1.00'];
+$id = ShopifySync::preview($db, $api, 'admin', ['A-1']);
+$p = ShopifySync::load($db, $id)['plan'];
+ok(!$p['changes'] && count($p['ambiguos']) === 1, '4: el piloto no esconde la ambigüedad A-1 / A1');
+
+// 5. Precio cambiado en Shopify desde la vista previa
+$reset(); $id = $preview(); $shop['A-1']['price'] = '99.00';
+$r = ShopifySync::send($db, $api, $id, 'admin', true);
+$why = array_column(array_filter($changes($id), fn($c) => $c['st'] === 'omitido'), 'motivo');
+ok($r['status'] === 'partial' && $shop['A-1']['price'] === '99.00' && $shop['A-2']['price'] === '280.00' && $why === ['el precio cambió en Shopify'], '5: precio cambiado se omite y se reporta');
 exit($fail ? 1 : 0);

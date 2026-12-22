@@ -3,7 +3,8 @@
  * Hoja master → Shopify Poedagar (Admin → Shopify). Plan docs/PLAN_UNIFICACION_KINO.md, fase 2; reglas en docs/SHOPIFY.md.
  * Orden: vista previa (solo lee) → confirmar → releer la Hoja master → enviar por lotes → releer Shopify.
  * Las existencias llegan a la Hoja master por las cargas SYS/KYTE (InventoryLoad); aquí solo se leen. No escribe en la hoja ni en products.
- * Estado de cada cambio (st): '' sin enviar · omitido (la hoja cambió) · enviando (sin respuesta) · ok (Shopify lo aceptó) · rechazado · revertido.
+ * Estado de cada cambio (st): '' sin enviar · omitido (algo cambió; ver motivo) · pendiente (en cola, sin procesar) · enviando (sin respuesta)
+ * · ok (Shopify lo aceptó) · rechazado · revertido. «movido» = se vio otro valor después de enviarlo: ya no se revierte.
  */
 require_once __DIR__ . '/InventoryLoad.php';
 require_once __DIR__ . '/ShopifyApi.php';
@@ -68,21 +69,22 @@ class ShopifySync
             'pendientes' => [], 'sin_hoja' => [], 'sin_sku' => [], 'ambiguos' => [], 'no_rastreado' => [], 'vende_sin_stock' => []];
         $only = array_flip(array_map([InventoryImport::class, 'exactKey'], $only));
         $items = [];
-        foreach ($variants as $v) {
-            if ($only && !isset($only[InventoryImport::exactKey($v['sku'])])) continue;
-            if ($v['sku'] === '') { $plan['sin_sku'][] = ['sku' => '', 'titulo' => $v['title']]; continue; }
+        $wanted = fn(array $v) => !$only || isset($only[InventoryImport::exactKey($v['sku'])]);
+        foreach ($variants as $v) { // se cruza el catálogo completo: el piloto se filtra después de ver las ambigüedades
+            if ($v['sku'] === '') { if (!$only) $plan['sin_sku'][] = ['sku' => '', 'titulo' => $v['title']]; continue; }
             $items[] = ['code' => $v['sku'], 'v' => $v];
         }
         $targets = [];
         foreach ($sheet as $sku => $s) $targets[] = ['sku' => (string) $sku] + $s;
         $m = InventoryImport::matchItems($items, $targets);
         $note = fn(array $v, string $why = '') => ['sku' => $v['sku'], 'titulo' => $v['title'], 'nota' => $why];
-        foreach ($m['missing'] as $x) $plan['sin_hoja'][] = $note($x['v']);
-        foreach ($m['ambiguous'] as $x) $plan['ambiguos'][] = $note($x['v'], 'Se parece a varios códigos de la Hoja master');
+        foreach ($m['missing'] as $x) if ($wanted($x['v'])) $plan['sin_hoja'][] = $note($x['v']);
+        foreach ($m['ambiguous'] as $x) if ($wanted($x['v'])) $plan['ambiguos'][] = $note($x['v'], 'Se parece a varios códigos de la Hoja master');
         foreach ($m['assigned'] as $i => $list) {
             $row = $targets[$i];
             foreach ($list as $x) {
                 $v = $x['v'];
+                if (!$wanted($v)) continue;
                 if (count($list) > 1) { $plan['ambiguos'][] = $note($v, 'Varias variantes de Shopify con este código'); continue; }
                 if ($row['count'] > 1) { $plan['ambiguos'][] = $note($v, 'Código repetido en la Hoja master'); continue; }
                 if ($why = $blocked[InventoryImport::exactKey($row['sku'])] ?? '') { $plan['pendientes'][] = $note($v, $why); continue; }
@@ -132,20 +134,28 @@ class ShopifySync
             $plan = $row['plan'];
             if ($plan['shop'] !== ShopifyApi::shop()) throw new RuntimeException('La tienda configurada cambió desde la vista previa. Genera una nueva.');
 
+            self::assertLocation($api, $plan);
+
             $sheet = self::sheet($db);
             $blocked = self::blocked($db);
+            $variants = $api->variants($plan['location']); // SKU, producto, inventario y precio de ahora
+            $byId = array_column($variants, null, 'id');
+            $fresh = [];
+            foreach (self::buildPlan($variants, $sheet, $plan['multiplicador'], $plan['reserva'], $blocked)['changes'] as $f) $fresh[$f['variant'] . '|' . $f['kind']] = $f;
             $todo = [];
+            $skipped = 0;
             foreach ($plan['changes'] as $i => &$c) {
                 if ($c['kind'] === 'price' && !$prices) continue;
-                $now = isset($sheet[$c['hoja']]) && $sheet[$c['hoja']]['count'] === 1 && !isset($blocked[InventoryImport::exactKey($c['hoja'])])
-                    ? self::target($c['kind'], $sheet[$c['hoja']], $plan['multiplicador'], $plan['reserva']) : null;
-                if ($now === null || !self::same($c['kind'], $now, $c['to'])) $c['st'] = 'omitido';
-                else $todo[] = $i;
+                $why = self::stale($c, $sheet, $blocked, $byId[$c['variant']] ?? null, $fresh[$c['variant'] . '|' . $c['kind']] ?? null, $plan);
+                if ($why !== '') { $c['st'] = 'omitido'; $c['motivo'] = $why; $skipped++; }
+                else { $c['st'] = 'pendiente'; $todo[] = $i; }
             }
             unset($c);
-            if (!$todo) throw new RuntimeException('No hay nada que enviar: sin cambios o la Hoja master cambió. Genera una nueva vista previa.');
+            if (!$todo && !$skipped) throw new RuntimeException('No hay nada que enviar. Genera una nueva vista previa.');
             $plan['precios'] = $prices;
-            $db->prepare("UPDATE shopify_sends SET status = 'sending', sent_by = ?, sent_at = ? WHERE id = ?")->execute([mb_substr($user, 0, 100), gmdate('Y-m-d H:i:s'), $id]);
+            // Estado y cola se guardan juntos: si el proceso muere, lo no procesado queda como «pendiente».
+            $db->prepare("UPDATE shopify_sends SET status = 'sending', sent_by = ?, sent_at = ?, plan_json = ? WHERE id = ?")
+                ->execute([mb_substr($user, 0, 100), gmdate('Y-m-d H:i:s'), self::json($plan), $id]);
             $errors = self::push($db, $api, $id, $plan, $todo, false);
             return self::finish($db, $api, $id, $plan, $errors);
         });
@@ -171,11 +181,19 @@ class ShopifySync
             if (!in_array($row['status'], ['sending', 'sent', 'partial', 'revert_partial'], true)) throw new RuntimeException('Este envío no se puede revertir.');
             $plan = $row['plan'];
             if ($plan['shop'] !== ShopifyApi::shop()) throw new RuntimeException('Ese envío fue a otra tienda.');
+            self::assertLocation($api, $plan);
+            $later = self::sentAfter($db, $id);
             $current = self::current($api, $plan);
             $todo = [];
-            foreach ($plan['changes'] as $i => $c) {
-                if ($c['st'] === 'ok' && isset($current[$i]) && self::same($c['kind'], $current[$i], $c['to'])) $todo[] = $i;
+            foreach ($plan['changes'] as $i => &$c) {
+                if ($c['st'] !== 'ok') continue;
+                unset($c['intento'], $c['motivo']);
+                if (isset($later[$c['variant'] . '|' . $c['kind']])) $c['motivo'] = 'hay un envío posterior';
+                elseif (!empty($c['movido']) || !isset($current[$i]) || !self::same($c['kind'], $current[$i], $c['to'])) { $c['movido'] = true; $c['motivo'] = 'Shopify tuvo movimientos'; }
+                else { $c['intento'] = true; $todo[] = $i; }
             }
+            unset($c);
+            self::save($db, $id, $plan);
             $db->prepare("UPDATE shopify_sends SET status = 'revert_partial', reverted_at = ? WHERE id = ?")->execute([gmdate('Y-m-d H:i:s'), $id]);
             $errors = self::push($db, $api, $id, $plan, $todo, true);
             return self::finish($db, $api, $id, $plan, $errors, true);
@@ -225,18 +243,19 @@ class ShopifySync
             $current = null;
             $errors[] = 'No se pudo releer Shopify: usa «Comprobar en Shopify».';
         }
-        $n = ['ok' => 0, 'distinto' => 0, 'sin_confirmar' => 0, 'rechazado' => 0, 'omitido' => 0, 'revertido' => 0];
+        $n = ['ok' => 0, 'distinto' => 0, 'sin_confirmar' => 0, 'pendiente' => 0, 'rechazado' => 0, 'omitido' => 0, 'revertido' => 0];
         foreach ($plan['changes'] as $i => &$c) {
             if ($current !== null) $c['visto'] = $current[$i] ?? null;
             // Si al revertir se perdió la respuesta pero Shopify ya tiene el valor anterior, quedó revertido.
-            if ($back && $c['st'] === 'ok' && isset($current[$i]) && self::same($c['kind'], $current[$i], $c['from'])) $c['st'] = 'revertido';
+            if ($back && !empty($c['intento']) && $c['st'] === 'ok' && isset($current[$i]) && self::same($c['kind'], $current[$i], $c['from'])) $c['st'] = 'revertido';
+            if ($c['st'] === 'ok' && $current !== null && (!isset($current[$i]) || !self::same($c['kind'], $current[$i], $c['to']))) $c['movido'] = true;
             $expected = $c['st'] === 'revertido' ? $c['from'] : $c['to'];
             if (in_array($c['st'], ['ok', 'revertido'], true) && $current !== null && (!isset($current[$i]) || !self::same($c['kind'], $current[$i], $expected))) $n['distinto']++;
             if (isset($n[$c['st']])) $n[$c['st']]++;
             if ($c['st'] === 'enviando') $n['sin_confirmar']++;
         }
         unset($c);
-        $clean = $current !== null && !$errors && !$n['distinto'] && !$n['sin_confirmar'] && !$n['rechazado'] && !$n['omitido'];
+        $clean = $current !== null && !$errors && !$n['distinto'] && !$n['sin_confirmar'] && !$n['pendiente'] && !$n['rechazado'] && !$n['omitido'];
         $status = $back ? (!$n['ok'] && !$n['sin_confirmar'] && $current !== null && !$errors ? 'reverted' : 'revert_partial') : ($keep || $clean ? 'sent' : 'partial');
         $result = $n + ['errores' => array_slice(array_values(array_unique($errors)), 0, 30), 'releido' => $current !== null];
         self::save($db, $id, $plan);
@@ -244,14 +263,52 @@ class ShopifySync
         return ['status' => $status] + $result;
     }
 
-    /** [índice del cambio => valor que tiene Shopify ahora] */
+    /** Motivo por el que un cambio de la vista previa ya no se puede enviar; '' = sigue igual. */
+    private static function stale(array $c, array $sheet, array $blocked, ?array $v, ?array $now, array $plan): string
+    {
+        $row = $sheet[$c['hoja']] ?? null;
+        $target = $row && $row['count'] === 1 && !isset($blocked[InventoryImport::exactKey($c['hoja'])])
+            ? self::target($c['kind'], $row, $plan['multiplicador'], $plan['reserva']) : null;
+        if ($target === null || !self::same($c['kind'], $target, $c['to'])) return 'cambió en la Hoja master';
+        if (!$v || !self::sameItem($c, $v)) return 'la variante cambió en Shopify (SKU, producto o inventario)';
+        if ($c['kind'] === 'price' && !self::same('price', $v['price'], $c['from'])) return 'el precio cambió en Shopify';
+        if (!$now || $now['hoja'] !== $c['hoja']) return 'ahora es ambiguo, no tiene control de inventario o ya tiene ese valor';
+        return '';
+    }
+
+    private static function sameItem(array $c, array $v): bool
+    {
+        return $v['sku'] === $c['sku'] && $v['product'] === $c['product'] && $v['item'] === $c['item'];
+    }
+
+    private static function assertLocation(ShopifyApi $api, array $plan): void
+    {
+        if ($api->locationId() !== $plan['location']) throw new RuntimeException('La ubicación de Shopify cambió desde la vista previa. Genera una nueva.');
+    }
+
+    /** [variante|tipo] que un envío posterior escribió o pudo escribir */
+    private static function sentAfter(PDO $db, int $id): array
+    {
+        $st = $db->prepare('SELECT plan_json FROM shopify_sends WHERE id > ? AND sent_at IS NOT NULL');
+        $st->execute([$id]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $json) {
+            foreach (json_decode($json, true)['changes'] as $c) {
+                if (!in_array($c['st'], ['', 'omitido', 'rechazado'], true)) $out[$c['variant'] . '|' . $c['kind']] = true;
+            }
+        }
+        return $out;
+    }
+
+    /** [índice del cambio => valor que tiene Shopify ahora]; sin valor si la variante ya no es la misma */
     private static function current(ShopifyApi $api, array $plan): array
     {
         $byId = [];
         foreach ($api->variants($plan['location']) as $v) $byId[$v['id']] = $v;
         $out = [];
         foreach ($plan['changes'] as $i => $c) {
-            $value = $byId[$c['variant']][$c['kind']] ?? null;
+            $v = $byId[$c['variant']] ?? null;
+            $value = $v && self::sameItem($c, $v) ? $v[$c['kind']] : null;
             if ($value !== null) $out[$i] = $value;
         }
         return $out;

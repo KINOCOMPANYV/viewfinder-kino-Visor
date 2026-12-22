@@ -5,7 +5,7 @@ $result = $send['result'] ?? null;
 $status = $send['status'] ?? '';
 $statuses = ['preview' => 'Vista previa', 'sending' => 'Enviando o interrumpido', 'sent' => 'Enviado', 'partial' => 'Enviado incompleto',
     'reverted' => 'Revertido', 'revert_partial' => 'Revertido en parte'];
-$states = ['' => '', 'ok' => '✅ aceptado', 'omitido' => 'omitido: la hoja cambió', 'enviando' => '⚠️ sin respuesta', 'rechazado' => '❌ rechazado', 'revertido' => '↩ revertido'];
+$states = ['' => '', 'ok' => '✅ aceptado', 'omitido' => 'omitido', 'pendiente' => '⚠️ sin procesar', 'enviando' => '⚠️ sin respuesta', 'rechazado' => '❌ rechazado', 'revertido' => '↩ revertido'];
 $fresh = $send && $status === 'preview' && $history && (int) $history[0]['id'] === (int) $send['id'] && strtotime($send['created_at'] . ' UTC') >= time() - 3600;
 $canWrite = ShopifySync::writeEnabled();
 $hidden = fn(string $action) => '<input type="hidden" name="csrf_token" value="' . e(csrfToken()) . '"><input type="hidden" name="accion" value="' . $action . '"><input type="hidden" name="id" value="' . (int) ($send['id'] ?? 0) . '">';
@@ -76,7 +76,7 @@ $hidden = fn(string $action) => '<input type="hidden" name="csrf_token" value="'
                     <div class="pb-table-wrap"><table class="pb-table"><thead><tr><th>SKU</th><th>Producto</th><th>Hoja master</th><th>Antes</th><th>Nuevo</th><th>Estado</th></tr></thead><tbody>
                     <?php foreach ($plan['changes'] as $c): if ($c['kind'] !== $kind) continue; ?>
                         <tr><td data-h="SKU"><b><?= e($c['sku']) ?></b></td><td data-h="Producto"><?= e($c['titulo']) ?></td><td data-h="Hoja master"><?= e((string) $c['master']) ?></td><td data-h="Antes"><?= e((string) $c['from']) ?></td><td data-h="Nuevo"><b><?= e((string) $c['to']) ?></b></td>
-                            <td data-h="Estado"><?= e($states[$c['st']] ?? $c['st']) ?><?= $c['st'] !== '' && isset($c['visto']) ? ' · en Shopify: ' . e((string) $c['visto']) : '' ?></td></tr>
+                            <td data-h="Estado"><?= e(($states[$c['st']] ?? $c['st']) . (!empty($c['motivo']) ? ': ' . $c['motivo'] : '')) ?><?= $c['st'] !== '' && isset($c['visto']) ? ' · en Shopify: ' . e((string) $c['visto']) : '' ?></td></tr>
                     <?php endforeach; ?>
                     </tbody></table></div></details>
             <?php endforeach; ?>
