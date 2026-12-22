@@ -250,12 +250,12 @@ if (preg_match('#^/c/([A-Za-z0-9]{6,16})(?:/(actualizar|desactivar))?$#', $uri, 
 }
 
 // Productos / Vender estilo KYTE (y modo Inventario para el admin, que comparte buscador)
-if ($uri === '/vender') {
+if ($uri === '/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inventario' || kyteInventoryEnabled())) {
     include __DIR__ . '/templates/client/vender.php';
     exit;
 }
 
-if ($uri === '/api/vender') {
+if ($uri === '/api/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inventario' || kyteInventoryEnabled())) {
     checkRateLimit(120);
     include __DIR__ . '/src/controllers/api_vender.php';
     exit;

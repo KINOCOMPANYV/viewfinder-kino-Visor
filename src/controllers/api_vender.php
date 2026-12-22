@@ -3,7 +3,8 @@
  * GET /api/vender: productos para la pantalla /vender. Solo lee MySQL.
  *   q, marca[], cat[], genero, pmin, pmax, stock=con|sin, oprecio|ocodigo=asc|desc, p=página
  *   skus=A,B         → datos actuales de esos códigos (carrito)
- *   modo=inventario  → solo admin: incluye productos sin foto, cantidad de la Hoja master y ubicación; ubic=sin, foto=con|sin
+ *   modo=inventario  → solo admin: incluye productos sin foto, cantidad de la Hoja master y ubicación; ubic=sin, foto=con|sin,
+ *                      extra=códigos (se suman a la búsqueda), solo=códigos (filtra a esos)
  * El público ve «In Stock / Out stock» sin cantidad (decisión del dueño 2026-11-20).
  */
 require_once __DIR__ . '/../services/DriveIndex.php';
@@ -55,8 +56,27 @@ $f = catalogFiltersFromRequest($_GET);
 $f['foto'] = false;
 [$parts, $params] = catalogWordsSql(preg_split('/\s+/u', trim(preg_replace('/\.\w{2,4}$/i', '', $q))) ?: []);
 [$fSql, $fParams] = catalogFilterSql($db, $f);
-$where = ($inv ? '1' : $public) . ($parts ? ' AND ' . implode(' AND ', $parts) : '') . $fSql;
+$where = $inv ? '1' : $public;
+if ($parts) {
+    $match = implode(' AND ', $parts);
+    if ($inv) { // en inventario también se busca por ubicación; «extra» = códigos cuya ubicación de demostración coincide
+        $match = "($match) OR p.location LIKE ?";
+        $params[] = '%' . addcslashes($q, '%_\\') . '%';
+        $extra = array_slice(array_filter(explode(',', (string) ($_GET['extra'] ?? '')), 'strlen'), 0, 200);
+        if ($extra) {
+            $match .= ' OR p.sku IN (' . implode(',', array_fill(0, count($extra), '?')) . ')';
+            array_push($params, ...$extra);
+        }
+    }
+    $where .= " AND ($match)";
+}
+$where .= $fSql;
 $params = array_merge($params, $fParams);
+if ($inv && isset($_GET['solo'])) { // «con ubicación extra»: solo esos códigos
+    $solo = array_slice(array_filter(explode(',', (string) $_GET['solo']), 'strlen'), 0, 200) ?: [''];
+    $where .= ' AND p.sku IN (' . implode(',', array_fill(0, count($solo), '?')) . ')';
+    array_push($params, ...$solo);
+}
 if (in_array($_GET['genero'] ?? '', ['hombre', 'mujer', 'unisex'], true)) {
     $where .= ' AND p.gender = ?';
     $params[] = $_GET['genero'];

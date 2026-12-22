@@ -1,40 +1,44 @@
-# Auditoría — experiencia tipo KYTE en main (fase 1)
+# Auditoría — plan unificado, fase 1 (tipo KYTE, demostración)
 
-## Qué se revisó de V2
-| PR | Qué traía | En main |
-|---|---|---|
-| #145 | Menú lateral oscuro | Recreado solo para `/vender` (sin módulos «Pronto») |
-| #144 | Productos estilo KYTE | Buscador, filtros y lista. No: interruptor «Catálogo», restaurar respaldo, Drive solo lectura |
-| #230, #231, #232 | Vender: tarjetas, 1 toque suma, carrito, vista lista | Reescrito sobre los filtros y datos de main |
-| #226, #227, #228 | Editar/filtrar/detalle de pedidos | **No portados**: dependen de las tablas `orders` de V2, que main no tiene |
+Plan: `docs/PLAN_KINO_UNIFICADO.md` v1.1 (§2 y §7). No fusiona V2, sin migraciones, sin escrituras reales.
 
-No se fusionó V2. No hay migraciones.
+## Encender y revertir (Railway, servicio de main)
+| Variable | Efecto |
+|---|---|
+| (ninguna) | Todo apagado: `/vender` y `/api/vender` dan 404 y no aparece el botón. Fusionar no cambia nada visible |
+| `KINO_KYTE=1` | Vender, Productos, Pedidos y Clientes |
+| `KINO_KYTE_INVENTARIO=1` (además) | Modo Inventario (solo admin) |
 
-## Qué se reutiliza de main (sin duplicar)
-- Búsqueda y filtros: `catalogWordsSql`, `catalogFilterSql`, `searchFilterOptions`, `stockSql`.
-- El carrito **no crea pedidos**: entrega el listado a `/lista-pedido` (PDF, Cotización, Pedidos bodega).
-- Ubicación: `location_edit.js` y `POST /pedidos-alistar/api/ubicacion` (Hoja master).
+Revertir = quitar la variable. No hay datos del servidor que deshacer.
 
-## Seguridad y datos
-- `/api/vender`: solo lectura, límite 120/min. El público no recibe la cantidad de stock ni la ubicación.
-- `modo=inventario` exige admin (401 en la API).
-- Stock: no se escribe en ninguna parte. El carrito no descuenta existencias.
-- La edición de ubicación conserva la regla vigente del endpoint (abierto a quien tenga el enlace mientras no exista `PEDIDOS_CLAVE`).
+## Qué es demostración
+Carrito, pedidos, clientes y ubicaciones editadas viven en `localStorage` (`kinoDemo*`) de cada navegador. No llegan a bodega,
+Hoja master ni stock. No se comparten entre equipos. `/api/vender` solo lee.
 
-## Pruebas (MariaDB local con datos inventados, fotos simuladas)
-- PC 1366 px y celular 390 px: sin scroll horizontal ni errores de JS; filtro en la URL; recarga conserva filtro y posición; el carrito llega a Lista Bodega con el cliente.
-- Ubicación: sin Google el campo vuelve a su valor; con respuesta simulada guarda sin recargar la lista.
-- `php -l`, `node --check` y pruebas de `tests/` sin fallos (las `*_db_test.php` no se corrieron).
-- **Sin probar:** datos reales, Hoja master real, fotos reales, celular físico.
+## Reutilización de V2
+| PR | En main |
+|---|---|
+| #145 menú lateral | Recreado para `/vender`, más barra inferior en celular |
+| #144 Productos, #230–#232 Vender | Reescritos sobre la búsqueda y filtros de main |
+| #226–#228 pedidos | Solo el recorrido (resumen, confirmar, reabrir carrito). El código depende de las tablas `orders` de V2: fase 3 |
 
-## Límites conocidos
+De main: `catalogWordsSql`, `catalogFilterSql`, `searchFilterOptions`, `stockSql`, ficha `/producto/{sku}`, tema claro/oscuro.
+
+## Seguridad
+- Público sin cantidad de stock ni ubicación; inventario exige admin; límite 120/min.
+- Descuento máximo 10 % sin sesión admin (regla de V2). Es un control de pantalla: la fase 3 debe validarlo en el servidor.
+
+## Prueba de aceptación (MariaDB local, datos inventados, Chromium 1366 px y 390 px)
+Buscar 312 → agregar 312-2 y 312-3 → 3 unidades de 312-2 → cliente → Productos → Vender: **2 variantes, 4 unidades**, búsqueda y
+cliente conservados. Además: confirmar una vez, editar sin duplicar, B-07 encuentra 312-2 una vez, estante repetido rechazado,
+tocar foto en Inventario solo amplía, sin escrituras al servidor ni cambios en la base. Con teclado: probado sumar con Enter (no el
+recorrido completo). La prueba usa campos y botones estándar.
+
+**Pasos hasta el resumen en computador:** 1 búsqueda, 2 toques de foto, 1 cantidad, 1 cliente, 1 «Revisar», 1 «Confirmar».
+
+## No hecho o sin probar
+- Comparación de pasos y tiempo contra V2 en marcha.
+- Datos, fotos y celular reales.
+- Las ubicaciones extra de prueba se filtran con un máximo de 200 códigos.
+- «Sin ubicación» mira la ubicación de la Hoja master, no la editada en la demostración.
 - Al volver se recargan como máximo 10 páginas (480 productos).
-- El inicio público (`/`) no cambia; `/vender` se abre desde el botón «Vender».
-- El buscador de `/vender` no busca por nombre de archivo de Drive (`/buscar` sí).
-- Tras iniciar sesión desde el enlace de inventario se llega a `/admin`; hay que volver a entrar por el menú.
-
-## Fase 2 (propuesta, por aprobar; nada creado)
-- `product_locations` (sku, ubicación, cantidad, orden): principal = la de la Hoja master; secundaria y más.
-- Traslados: restan en una ubicación y suman en otra en una sola transacción; el total no cambia.
-- Conteo físico: borrador → aprobado por admin → escribe STOCK con el mismo camino seguro que Admin → Inventario (respaldo, relectura, historial). Solo SYS y el conteo aprobado escriben stock.
-- **Pendiente de decidir:** hoy KYTE también actualiza el stock (decisión 2026-12-16). El pedido nuevo dice «solo SYS y conteo aprobado»: habría que quitar KYTE de Admin → Inventario.

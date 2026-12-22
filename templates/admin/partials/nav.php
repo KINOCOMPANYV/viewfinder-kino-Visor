@@ -10,7 +10,6 @@ $adminNavItems = [
     'hoja' => ['/admin/hoja', '📋 Hoja master'],
     'problemas' => ['/admin/problemas', '🩺 Problemas'],
     'inventario' => ['/admin/inventario', '📦 Inventario'],
-    'conteo' => ['/vender?modo=inventario', '📍 Ubicaciones'],
     'shopify' => ['/admin/shopify', '🛍 Shopify'],
     'precios' => ['/admin/precios', '💲 Precios'],
     'remision' => ['/admin/remision', '🚚 Cotización'],
@@ -19,6 +18,7 @@ $adminNavItems = [
     'pedidos' => ['/admin/pedidos', '🗄 Pedidos'],
     'registro' => ['/admin/registro', '🧾 Registro'],
 ];
+if (kyteInventoryEnabled()) $adminNavItems['conteo'] = ['/vender?v=productos&modo=inventario', '📍 Ubicaciones (demo)'];
 ?>
 <nav class="admin-nav">
     <?php foreach ($adminNavItems as $key => [$href, $label]): ?>

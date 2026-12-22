@@ -138,6 +138,20 @@ function isAdminLoggedIn(): bool
 }
 
 /**
+ * Pantallas tipo KYTE (plan unificado, fase 1). Apagadas salvo que Railway tenga KINO_KYTE=1;
+ * el inventario de demostración además pide KINO_KYTE_INVENTARIO=1. Quitar la variable = revertir.
+ */
+function kyteEnabled(): bool
+{
+    return env('KINO_KYTE', '0') === '1';
+}
+
+function kyteInventoryEnabled(): bool
+{
+    return kyteEnabled() && env('KINO_KYTE_INVENTARIO', '0') === '1';
+}
+
+/**
  * Requiere autenticación de admin.
  * - Si la petición es AJAX/fetch → responde JSON 401.
  * - Si es petición normal    → redirige al login.

@@ -193,3 +193,12 @@ Mostrar también las cantidades excluidas por datos faltantes. Evitar puntuar a 
 - [Flujo de cargas en main](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/blob/c573a4f1d9bcf12fb77c6b0f1cba071bda94eea2/src/services/InventoryLoad.php) y [pedido de bodega](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/blob/c573a4f1d9bcf12fb77c6b0f1cba071bda94eea2/src/controllers/warehouse_orders.php).
 - [Reglas de stock de V2](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/blob/v2/src/helpers.php), [Vender](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/230) y [avances de V2](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/blob/v2/docs/AVANCES.md).
 - El último diagnóstico de producción del 22 de diciembre mostró 189 códigos exclusivos de cada lado, 737 sin dato confiable y un duplicado. Comparar SKU originales y normalizados antes de crear o eliminar registros. Los 1.594 candidatos a retiro de fotos requieren revisión aparte. No prueban el estado real del álbum.
+
+## Avance
+
+| Fecha | Fase | Estado |
+|---|---|---|
+| 22/12/2026 | 1 | PR #281 en revisión de Codex, sin fusionar. Vender, Productos, Pedidos, Clientes e Inventario de demostración tras `KINO_KYTE` / `KINO_KYTE_INVENTARIO`. Falta: validación con usuarios y datos reales y comparar contra V2. Ver `docs/AUDITORIA_KYTE_F1.md` |
+| — | 2 | Sin empezar. Incluye dejar KYTE solo como comparación (servidor, pantalla y cargas previas) antes de habilitar conteos |
+| — | 3 | Sin empezar |
+| — | 4 | Sin empezar |

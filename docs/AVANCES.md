@@ -19,7 +19,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   3 envío más rápido, 4 estética consistente, 5 app instalable, 6 búsqueda inteligente. Hechas: etapas 1 (#34), 2 (#35), 3 (#36) y 4 (#37).
 
 ## Decisiones vigentes (del dueño)
-- 2026-12-22 (PR sin fusionar): `/vender`, pantalla tipo KYTE en main (menú, buscador, tarjetas, carrito → Lista Bodega) y modo Inventario del admin preparado para la fase 2. No fusiona V2. Ver `docs/AUDITORIA_KYTE_F1.md`.
+- **Plan maestro:** `docs/PLAN_KINO_UNIFICADO.md` v1.1 (4 fases). Fase 1 en PR #281, sin fusionar: Vender/Productos/Pedidos/Clientes/Inventario de demostración, apagado salvo `KINO_KYTE=1`. Ver `docs/AUDITORIA_KYTE_F1.md`.
 - 2026-12-22 (fase 4, PR #280 fusionado): antes de retirar o devolver fotos se relee la Hoja master (vacío, repetido o distinto = no se envía, queda «revisar» y no cambia la cantidad del pedido; el faltante físico se reporta aparte; «solicitud enviada» no significa foto retirada); Admin → Agotados → «Comparar ahora» y `cli_sync.php comparar` solo leen. Ver `docs/AUDITORIA_FASE4.md`.
 - **Fase 3 de unificación** (2026-12-22): solo main escribe la Hoja master y Shopify (TABLASK #80 y v2 #250, sin fusionar; los revisa Codex). Detalle y riesgos en `docs/AUDITORIA_FASE3.md`.
 - 2026-12-22 (fase 2, PR sin fusionar): Admin → 🛍 Shopify publica desde la Hoja master (reserva 3; vacío o dudoso no se toca; precios solo si se marcan; enviar requiere `SHOPIFY_ENVIO=1`). Ver `docs/SHOPIFY.md` y `docs/AUDITORIA_FASE2.md`.
@@ -465,4 +465,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-19 Agotados → Google Fotos, etapas 1 y 2 (PR #271): ver `docs/PLAN_AGOTADOS.md`.
 - 2026-12-19 Agotados «inteligente» (dueño): Admin → Agotados lista lo que el sistema ya sabe (stock 0, con foto) por carpeta, con «Mandar» uno por uno, por carpeta y todos los nuevos por lotes; «volvieron a tener stock» → devolver al álbum. Ojo: `products.stock` es INT NOT NULL DEFAULT 0, así que un STOCK vacío en la hoja cuenta como agotado (igual que «Out stock»).
 - 2026-12-22: fase 3 preparada (bloqueos en TablasK y v2, auditoría; se borró código sin uso de cargas viejas).
-- 2026-12-22: `/vender` (experiencia KYTE, fase 1).
+- 2026-12-22: plan unificado v1.1; fase 1 tipo KYTE (demostración) en #281.
