@@ -40,7 +40,7 @@ flowchart LR
 |---|---|---|---|
 | 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada, con las dos auditorías de Codex corregidas (falta decidir el precio público); **falta probar contra Google real, fusionar y hacer la primera carga** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
 | 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Programada, sin fusionar ni probar contra Shopify (`docs/AUDITORIA_FASE2.md`) | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
-| 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | Pendiente | Un solo emisor por destino durante un día supervisado |
+| 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | Programada, sin fusionar (`docs/AUDITORIA_FASE3.md`) | Un solo emisor por destino durante un día supervisado |
 | 4 | Consolidar inventario «Master manda» (modo comparar; reemplaza #273) y automatizaciones | Programada en modo comparación, sin fusionar ni probar con datos reales (`docs/AUDITORIA_FASE4.md`) | Dos ciclos sin diferencias inexplicadas |
 
 **Notas técnicas verificadas**
@@ -70,3 +70,4 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 | 22 dic | 4 | Comparación solo lectura y relectura de la hoja antes de Google Fotos; probado en simulado | `docs/AUDITORIA_FASE4.md` | Codex revisa; luego 2 ciclos reales |
 
 Plantilla de fila: fecha · fase · PR · qué se cargó (SYS/KYTE, corte) · SKU confirmados / bloqueados · prueba y evidencia · seguir o revertir.
+| 22 dic | 3 | TablasK y V2 sin escrituras; duplicados identificados | TABLASK #80 · #250 · `docs/AUDITORIA_FASE3.md` | Revisión de Codex |

@@ -1,6 +1,6 @@
 # Auditoría · Plan de unificación, fase 4: Master manda + modo comparación (22 dic 2026)
 
-Hecha por Claude desde `main` (2c38f0f). **Sin fusionar. No se escribió en MySQL, Hoja master, Shopify, Google Fotos ni precios de producción.**
+Hecha por Claude desde `main` (5f789d3, con la fase 3 ya fusionada). **Sin fusionar. No se escribió en MySQL, Hoja master, Shopify, Google Fotos ni precios de producción.**
 Reemplaza al PR #273 (desactualizado: su migración 057 y `MasterStock.php` ya no hacen falta).
 
 ## Qué se recuperó de #273 y qué no
