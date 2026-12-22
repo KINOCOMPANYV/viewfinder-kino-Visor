@@ -31,6 +31,7 @@
 </head>
 
 <body>
+    <div style="background:#b91c1c;color:#fff;text-align:center;padding:12px;font-size:clamp(2rem,7vw,4rem);font-weight:800;line-height:1.1;letter-spacing:.06em;">PRUEBA</div>
     <!-- Header -->
     <header class="header">
         <div class="container header-inner">
@@ -201,7 +202,7 @@
                 ? "ORDER BY CASE WHEN album_id = " . $db->quote($poedagarAlbumId) . " THEN 0 ELSE 1 END, sheet_row DESC, id DESC"
                 : "ORDER BY sheet_row DESC, id DESC";
             $rows = $db->query(
-                "SELECT id, sku, parent_sku, name, category, gender, price_suggested, " . stockSql() . " AS stock_now, cover_image_url
+                "SELECT id, sku, parent_sku, name, category, gender, price_suggested, " . stockSql() . " AS stock_now, location, in_sheet, cover_image_url
                  FROM products WHERE $visibleWhere $orderClause LIMIT $perPage OFFSET $offset"
             )->fetchAll();
             foreach ($rows as $p) {
@@ -259,6 +260,7 @@
                                     <div class="card-name"><?= e($parent['name']) ?></div>
                                     <?= priceTag($parent['price_suggested'] ?? null, 'card-price', $parent['stock_now'] ?? null) ?>
                                 </a>
+                                <?= locationField($parent['sku'], $parent['location'] ?? '', !empty($parent['in_sheet'])) ?>
                                 <?php if ($parent['category']): ?>
                                     <div class="card-meta"><span><?= e($parent['category']) ?></span></div>
                                 <?php endif; ?>

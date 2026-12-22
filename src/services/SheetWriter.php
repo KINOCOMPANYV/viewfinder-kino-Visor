@@ -27,6 +27,17 @@ class SheetWriter
 {
     private const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
 
+    /** Fase 3: la Hoja master real la escribe solo main; v2 escribe únicamente en su copia. */
+    private static function sheetId(): string
+    {
+        $id = trim((string) env('GOOGLE_SHEET_ID', ''));
+        if ($id === '') throw new RuntimeException('falta GOOGLE_SHEET_ID en Railway');
+        if ($id === '1fjpAJUk_wfAR5lcxRza7Zqn18yLqh_w_Q-FmSfgtXTM') {
+            throw new RuntimeException('v2 no escribe en la Hoja master real (solo main). Pon en GOOGLE_SHEET_ID la copia de V2.');
+        }
+        return $id;
+    }
+
     /**
      * $columns: encabezado de la hoja (ej. 'PRICE_SUGGESTED') => [SKU de la hoja => valor nuevo].
      * @return array{celdas:int, columnas: array<string,int>} celdas cambiadas por columna
@@ -34,8 +45,7 @@ class SheetWriter
      */
     public static function writeColumns(PDO $db, array $columns): array
     {
-        $sheetId = env('GOOGLE_SHEET_ID', '');
-        if ($sheetId === '') throw new RuntimeException('falta GOOGLE_SHEET_ID en Railway');
+        $sheetId = self::sheetId();
         $token = (new GoogleDriveService())->getValidToken($db);
         if (!$token) throw new RuntimeException('Google no está conectado: conéctalo en Admin → Media y vuelve a subir el archivo');
 
@@ -91,8 +101,7 @@ class SheetWriter
      */
     public static function appendProducts(PDO $db, array $rows): array
     {
-        $sheetId = env('GOOGLE_SHEET_ID', '');
-        if ($sheetId === '') throw new RuntimeException('falta GOOGLE_SHEET_ID en Railway');
+        $sheetId = self::sheetId();
         $token = (new GoogleDriveService())->getValidToken($db);
         if (!$token) throw new RuntimeException('Google no está conectado: conéctalo en Admin → Media');
         $meta = self::call('GET', self::API . rawurlencode($sheetId) . '?fields=sheets.properties(sheetId,title)', $token);

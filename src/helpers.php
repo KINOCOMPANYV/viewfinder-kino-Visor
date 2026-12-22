@@ -177,7 +177,7 @@ function currentRole(): string
 }
 
 /**
- * Verifica si hay un admin autenticado (Administrador o Desarrollador).
+ * Verifica si hay un admin autenticado (Admin o Admin principal).
  */
 function isAdminLoggedIn(): bool
 {
@@ -313,6 +313,24 @@ function stockTag($stock): string
 {
     if ($stock === null || $stock === '' || $stock === false) return '';
     return (int) $stock > 0 ? '<span class="stock-tag in">Disponible</span>' : '<span class="stock-tag out">Agotado</span>';
+}
+
+/** 📍 Ubicación en la tarjeta: todos la ven; solo Bodega/Admin la edita ahí mismo (guarda en la Hoja master). Va FUERA del enlace de la tarjeta. */
+function locationField(string $sku, $loc, bool $inSheet): string
+{
+    static $scriptDone = false;
+    $loc = (string) $loc;
+    require_once __DIR__ . '/services/Orders.php';
+    $edit = $inSheet && Orders::can(currentRole(), 'alistar');
+    if (!$edit && $loc === '') return '';
+    if (!$edit) return '<div class="card-loc">📍 ' . e($loc) . '</div>';
+    $js = '';
+    if (!$scriptDone) {
+        $scriptDone = true;
+        $js = '<script src="/assets/js/location_edit.js?v=' . APP_VERSION . '" data-csrf="' . e(csrfToken()) . '" defer></script>';
+    }
+    return '<label class="card-loc card-loc-edit">📍 <input type="text" class="card-loc-input" maxlength="100" value="' . e($loc)
+        . '" data-old="' . e($loc) . '" data-code="' . e($sku) . '" placeholder="Ubicación" aria-label="Ubicación de ' . e($sku) . '"><span class="loc-pencil" aria-hidden="true">✏️</span></label>' . $js;
 }
 
 /** Línea de precio para tarjetas y ficha; con $stock (ver stockSql) pone al lado «In Stock» / «Out stock». */
@@ -1691,10 +1709,10 @@ function icon(string $name, string $class = ''): string
     return '<svg class="ico ico-' . $name . ($class !== '' ? ' ' . $class : '') . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $paths[$name] . '</svg>';
 }
 
-/** ¿Hay una cuenta del personal (vendedor, facturación, bodega, admin, dev) en la sesión? Los clientes y el público no. */
+/** ¿Hay una cuenta del personal (Básico o Admin) en la sesión? Los clientes y el público no. */
 function isStaff(): bool
 {
-    return in_array(currentRole(), ['vendedor', 'facturacion', 'bodega', 'admin', 'dev'], true);
+    return in_array(currentRole(), ['basico', 'admin', 'dev'], true);
 }
 
 /** Herramientas internas de pedidos (Extractor, Lista Bodega, Pedidos bodega): solo el personal; el público va al login. */

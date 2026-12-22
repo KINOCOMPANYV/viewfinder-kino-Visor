@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../services/Orders.php';
 /**
  * Ficha de producto — detalle completo por SKU.
  * Soporta búsqueda bidireccional: si el SKU es una variante (839-5V1),
@@ -349,6 +350,11 @@ unset($v);
 
                     <!-- Meta info -->
                     <ul class="meta-list">
+                        <?php $locVal = (string) ($product['location'] ?? ''); $locEdit = !empty($product['in_sheet']) && Orders::can(currentRole(), 'alistar'); if ($locEdit || $locVal !== ''): // ubicación: la ve cualquiera; edita solo el personal ?>
+                            <li><span>📍 Ubicación</span><span>
+                                    <?php if ($locEdit): ?><input type="text" id="locInput" maxlength="100" value="<?= e((string) ($product['location'] ?? '')) ?>" data-old="<?= e((string) ($product['location'] ?? '')) ?>" data-code="<?= e($product['sku']) ?>" placeholder="Sin ubicación" style="width:100%;max-width:14rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit"> <span class="loc-pencil" aria-hidden="true">✏️</span><?php else: ?><?= e($locVal) ?><?php endif; ?>
+                                </span></li>
+                        <?php endif; ?>
                         <?php if ($product['category']): ?>
                             <li><span>Categoría</span><span>
                                     <?= e($product['category']) ?>
@@ -471,6 +477,30 @@ unset($v);
         let currentCover = '<?= e($product['cover_image_url']) ?>';
         let currentMainFileId = <?= json_encode($serverCoverId) ?>;
     </script>
+    <script>
+        // Ubicación editable: escribe en la Hoja master (columna UBICACION) y en el visor.
+        (function () {
+            const inp = document.getElementById('locInput');
+            if (!inp) return;
+            inp.addEventListener('input', () => inp.classList.remove('loc-ok'));
+            const save = async () => {
+                const val = inp.value.trim();
+                if (val === inp.dataset.old) { inp.value = val; return; }
+                inp.disabled = true;
+                try {
+                    inp.value = inp.dataset.old = await window.kinoSaveLoc(inp.dataset.code, val, '<?= csrfToken() ?>');
+                    inp.classList.add('loc-ok');
+                    if (window.showToast) showToast('📍 Ubicación guardada en la Hoja master');
+                } catch (e) {
+                    inp.value = inp.dataset.old;
+                    if (window.showToast) showToast(e.message || 'Error de conexión', 'error'); else alert(e.message);
+                } finally { inp.disabled = false; }
+            };
+            inp.addEventListener('change', save);
+            inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+        })();
+    </script>
+    <script src="/assets/js/location_edit.js?v=<?= APP_VERSION ?>"></script>
     <script src="/assets/js/product_page.js?v=<?= APP_VERSION ?>"></script>
     <script src="/assets/js/wa_batch.js?v=<?= APP_VERSION ?>"></script>
 

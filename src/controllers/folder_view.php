@@ -69,7 +69,7 @@ if (empty($files) && !empty($subfolders) && $folderId !== env('GOOGLE_DRIVE_FOLD
 $visibleSkus = [];
 $matched = array_values(array_unique(array_filter(array_column($files, 'matchedSku'))));
 if ($matched) {
-    $stmt = $db->prepare("SELECT sku, price_suggested, " . stockSql() . " AS stock_now FROM products WHERE archived = 0 AND cover_image_url > '' AND sku IN (" . implode(',', array_fill(0, count($matched), '?')) . ")");
+    $stmt = $db->prepare("SELECT sku, price_suggested, " . stockSql() . " AS stock_now, location, in_sheet FROM products WHERE archived = 0 AND cover_image_url > '' AND sku IN (" . implode(',', array_fill(0, count($matched), '?')) . ")");
     $stmt->execute($matched);
     $visibleSkus = $stmt->fetchAll(PDO::FETCH_UNIQUE); // sku => [price_suggested, stock_now]
 }
@@ -79,6 +79,9 @@ foreach ($files as &$item) {
     $item['productUrl'] = ($sku !== null && array_key_exists($sku, $visibleSkus)) ? '/producto/' . rawurlencode($sku) : null;
     $item['price'] = $item['productUrl'] ? $visibleSkus[$sku]['price_suggested'] : null;
     $item['stock'] = $item['productUrl'] ? $visibleSkus[$sku]['stock_now'] : null;
+    $item['loc'] = $item['productUrl'] ? (string) $visibleSkus[$sku]['location'] : null;
+    $item['locSheet'] = $item['productUrl'] ? !empty($visibleSkus[$sku]['in_sheet']) : false;
+    $item['locSku'] = $item['productUrl'] ? $sku : null;
     $item['thumb'] = lh3Url($item['id']);
     $item['isVideo'] = str_starts_with($item['mimeType'] ?? '', 'video/');
 }
@@ -225,6 +228,7 @@ $shareDesc = implode(' · ', array_filter([
                                 <?php endif; ?>
                             </div>
                         </a>
+                        <?php if (!empty($file['productUrl'])): ?><div class="card-body" style="padding-top:0"><?= locationField($file['locSku'], $file['loc'], $file['locSheet']) ?></div><?php endif; ?>
                         <?= mediaActionButtons($file['id'], $file['name'] ?? '', $code, $file['productUrl'] ?? '/carpeta/' . rawurlencode($folderId)) ?>
                         <?php if (!$file['isVideo']): ?>
                         <label class="search-check-footer" style="border-top: 1px solid var(--color-border); margin-top: auto;">

@@ -1,8 +1,9 @@
 <?php
 /**
  * Admin — Usuarios (GET/POST /admin/usuarios). v2 módulo 1.
- * POST action=create | role | active | password, con csrf_token. Solo se gestionan cuentas de rango menor al propio
- * (Users::manageable); el Desarrollador del entorno (ADMIN_USER) no es una cuenta de esta tabla.
+ * POST action=create | role | active | delete | password, con csrf_token. Solo se gestionan cuentas de rango menor al propio
+ * (Users::manageable); el Admin principal del entorno (ADMIN_USER) no es una cuenta de esta tabla.
+ * Cada fila muestra «Qué puede hacer» (Users::permissions).
  */
 require_once __DIR__ . '/../services/Users.php';
 
@@ -46,6 +47,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'role' && in_array((string) ($_POST['role'] ?? ''), $allowed, true)) {
         $db->prepare("UPDATE users SET role = ? WHERE id = ?")->execute([$_POST['role'], $id]);
         $msg = '✅ Perfil de «' . $target['username'] . '» cambiado.';
+    } elseif ($action === 'delete') {
+        // Borrar de verdad: sus clientes y pedidos abiertos quedan sin vendedor (para reasignarlos); el historial conserva los nombres.
+        $db->beginTransaction();
+        try {
+            $db->prepare("UPDATE customers SET seller_user_id = NULL WHERE seller_user_id = ?")->execute([$id]);
+            $db->prepare("UPDATE orders SET seller_user_id = NULL WHERE seller_user_id = ? AND stage NOT IN ('facturado','cancelado','eliminado')")->execute([$id]);
+            $db->prepare("DELETE FROM users WHERE id = ?")->execute([$id]);
+            $db->commit();
+            $msg = '✅ Cuenta «' . $target['username'] . '» borrada.';
+        } catch (\Throwable $e) {
+            $db->rollBack();
+            $err = 'No se pudo borrar: ' . $e->getMessage();
+        }
     } elseif ($action === 'active') {
         $on = !empty($_POST['on']) ? 1 : 0;
         $db->prepare("UPDATE users SET is_active = ? WHERE id = ?")->execute([$on, $id]);
@@ -81,6 +95,10 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
         .us-table th { color:var(--color-text-muted); font-weight:600; font-size:0.78rem; }
         .us-row { display:inline-flex; gap:0.35rem; margin:0 0.5rem 0.25rem 0; }
         .us-off { opacity:0.55; }
+        .us-perm summary { cursor:pointer; color:var(--color-text-muted); font-size:0.8rem; }
+        .us-perm ul { list-style:none; margin:0.4rem 0 0; padding:0; font-size:0.8rem; }
+        .us-perm li { padding:0.1rem 0; }
+        .us-perm li.no { color:var(--color-text-muted); }
     </style>
 
 
@@ -89,9 +107,9 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
 
         <section class="us-card">
             <p>
-                Tú entras como <b><?= e(Users::label($actorRole)) ?></b>. Puedes crear y gestionar cuentas de nivel menor al tuyo
-                (Administrador: hasta Gestor de bodega; Desarrollador: todas). Quien tenga una cuenta desactivada no puede entrar.
-                Los <b>clientes</b> compran sin cuenta; aquí solo se crean cuentas del equipo (Vendedor, Facturación, Bodega…).
+                Tú entras como <b><?= e(Users::label($actorRole)) ?></b>. Hay dos niveles: <b>Básico</b> (todo el trabajo diario) y
+                <b>Admin</b> (todo). Un Admin gestiona las cuentas Básico; el Admin principal gestiona también los Admin.
+                Quien tenga una cuenta desactivada no puede entrar. Los <b>clientes</b> compran sin cuenta.
             </p>
             <?php if ($tableOk): ?>
                 <form class="us-form" method="post" action="/admin/usuarios" autocomplete="off">
@@ -112,7 +130,7 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
 
         <section class="us-card">
             <?php if (!$list): ?>
-                <p>Todavía no hay cuentas propias. La cuenta de las variables de entorno (<code>ADMIN_USER</code>) sigue entrando como Desarrollador.</p>
+                <p>Todavía no hay cuentas propias. La cuenta de las variables de entorno (<code>ADMIN_USER</code>) sigue entrando como Admin principal.</p>
             <?php else: ?>
                 <div style="overflow-x:auto;">
                 <table class="us-table">
@@ -125,7 +143,13 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
                         <tr class="<?= $u['is_active'] ? '' : 'us-off' ?>">
                             <td><b><?= e($u['username']) ?></b><?= $self ? ' (tú)' : '' ?></td>
                             <td><?= e($u['name']) ?></td>
-                            <td><?= e(Users::label($u['role'])) ?><?= $u['is_active'] ? '' : ' · desactivada' ?></td>
+                            <td><?= e(Users::label($u['role'])) ?><?= $u['is_active'] ? '' : ' · desactivada' ?>
+                                <?php if ($perms = Users::permissions($u['role'])): ?>
+                                <details class="us-perm"><summary>Qué puede hacer</summary><ul>
+                                    <?php foreach ($perms as [$txt, $ok]): ?><li class="<?= $ok ? 'si' : 'no' ?>"><?= $ok ? '✅' : '❌' ?> <?= e($txt) ?></li><?php endforeach; ?>
+                                </ul></details>
+                                <?php endif; ?>
+                            </td>
                             <td><?= e((string) ($u['last_login_at'] ?? 'nunca')) ?></td>
                             <td>
                                 <?php if ($canManage): ?>
@@ -140,6 +164,11 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
                                         <input type="hidden" name="action" value="active"><input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
                                         <input type="hidden" name="on" value="<?= $u['is_active'] ? 0 : 1 ?>">
                                         <button class="btn btn-sm btn-secondary" type="submit"><?= $u['is_active'] ? 'Desactivar' : 'Activar' ?></button>
+                                    </form>
+                                    <form class="us-row us-del" method="post" action="/admin/usuarios" data-user="<?= e($u['username']) ?>">
+                                        <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                                        <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
+                                        <button class="btn btn-sm btn-danger" type="submit">🗑 Borrar</button>
                                     </form>
                                 <?php endif; ?>
                                 <?php if ($canPw): ?>
@@ -158,4 +187,9 @@ include __DIR__ . '/../../templates/admin/partials/v2_start.php'; ?>
                 </div>
             <?php endif; ?>
         </section>
+    <script>
+    document.querySelectorAll('.us-del').forEach(f => f.addEventListener('submit', ev => {
+        if (!confirm('¿Borrar la cuenta «' + f.dataset.user + '»? No se puede deshacer. Sus clientes quedan sin vendedor.')) ev.preventDefault();
+    }));
+    </script>
     <?php include __DIR__ . '/../../templates/admin/partials/v2_end.php'; ?>

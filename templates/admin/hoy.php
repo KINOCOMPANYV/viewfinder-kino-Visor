@@ -13,28 +13,29 @@ try {
 } catch (Throwable $e) { /* migración 041 aún sin aplicar */ }
 $n = fn(string ...$k) => array_sum(array_map(fn($s) => (int) ($counts[$s] ?? 0), $k));
 $isAdm = in_array($role, ['admin', 'dev'], true);
+$isStaff = isStaff();
 $name = $me ? ($me['name'] !== '' ? $me['name'] : $me['username']) : 'Admin';
 $v2 = ['nav' => 'hoy', 'title' => 'Hoy', 'subtitle' => 'Hola, ' . $name . '. Esto es lo que toca ahora.'];
 include __DIR__ . '/partials/v2_start.php';
 
 // [tono, número|null, título, texto, botón, ruta]  tono: ok | warn | info | bad | plain
 $cards = [];
-if ($isAdm || $role === 'vendedor') {
+if ($isStaff) {
     $cards[] = ['plain', null, 'Nuevo pedido', 'Elige cliente, toca los productos y listo.', 'Empezar', '/vender'];
 }
-if ($isAdm || $role === 'vendedor' || $role === 'facturacion') {
+if ($isStaff) {
     $cards[] = ['info', $n('recibido'), 'Recibidos', 'Pedidos nuevos esperando pasar a alistar.', 'Revisar', '/pedidos?etapa=recibido'];
 }
-if ($isAdm || $role === 'bodega') {
+if ($isStaff) {
     $cards[] = ['warn', $n('por_alistar', 'en_alistamiento'), 'Por preparar', 'Pedidos que la bodega debe preparar.', 'Preparar', '/pedidos?mio=1'];
 }
-if ($isAdm || $role === 'facturacion') {
+if ($isStaff) {
     $cards[] = ['ok', $n('listo_facturar'), 'Listos para facturar', 'Ya alistados, falta facturarlos.', 'Facturar', '/pedidos?etapa=listo_facturar'];
 }
-if ($isAdm || in_array($role, ['vendedor', 'facturacion'], true)) {
+if ($isStaff) {
     $cards[] = [$v2Cobro[1] ? 'bad' : ($v2Cobro[0] ? 'warn' : 'plain'), $v2Cobro[0], 'Por cobrar', $v2Cobro[0] ? 'Clientes con deuda de más de 20 días.' : 'Nadie debe más de 20 días.', 'Ver clientes', '/clientes?cartera=20'];
 }
-if ($isAdm || $role === 'facturacion') {
+if ($isAdm) {
     $stale = $v2Inv && $v2Inv['stale'];
     $cards[] = [$stale ? 'bad' : 'ok', null, 'Inventario SYS', $stale ? 'Está sin actualizar. Súbelo para que el stock sea real.' : 'Al día.', $stale ? 'Subir archivo' : 'Ver inventario', '/admin/inventario'];
 }

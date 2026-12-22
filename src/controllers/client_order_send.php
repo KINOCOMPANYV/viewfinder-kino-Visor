@@ -102,7 +102,7 @@ try {
         'items_count' => count($want), 'total' => $total, 'note' => mb_substr($shipNote, 0, 1000, 'UTF-8'), 'created_by' => $name];
     if ($staffUser) {
         $f = array_merge($f, ['origin' => 'vendedor', 'created_by' => $staffUser['name'] ?: $staffUser['username'], 'user' => $staffUser,
-            'seller_user_id' => $staffUser['role'] === 'vendedor' ? (int) $staffUser['id'] : null]);
+            'seller_user_id' => $staffUser['role'] === 'basico' ? (int) $staffUser['id'] : null]);
     }
     $coreId = Orders::create($db, $f);
     if ($staffUser) { // Vender: entrega, valor recibido y observación en el recibo (migración 053)
