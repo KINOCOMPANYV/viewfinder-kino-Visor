@@ -78,7 +78,7 @@ class InventoryLoad
      * @param array $cuts  [clave exacta => cut_at 'Y-m-d H:i:s'] de la última carga aplicada por código
      * @return array{rows: array, missing: array} status: cambio | igual | revisar
      */
-    public static function plan(array $items, string $cut, array $sheet, array $cuts = []): array
+    public static function plan(array $items, string $cut, array $sheet, array $cuts = [], array $holds = []): array
     {
         $targets = [];
         foreach ($sheet as $sku => $s) $targets[] = ['sku' => (string) $sku] + $s;
@@ -113,6 +113,11 @@ class InventoryLoad
                 $add($t, $it, 'revisar', $new, 'Ya se aplicó un corte igual o más reciente (' . substr($last, 0, 16) . ')');
                 continue;
             }
+            $hold = $holds[$key] ?? null;
+            if ($hold && $cut > $hold['cut_at'] && $new !== $hold['qty']) {
+                $add($t, $it, 'revisar', $new, "Conteo físico #{$hold['count']} aprobado dejó {$hold['qty']}: conciliar con SYS antes de cambiarlo");
+                continue;
+            }
             $add($t, $it, $new === $t['stock'] ? 'igual' : 'cambio', $new, $it['stock'] < 0 ? 'Negativo en el archivo → 0' : '');
         }
         return ['rows' => $rows, 'missing' => $m['missing']];
@@ -123,12 +128,25 @@ class InventoryLoad
     {
         $file = self::detect($rows);
         if (!$file['items']) throw new RuntimeException('El archivo no tiene artículos con código.');
+        return self::previewItems($db, $file, $fileName, $hash, $cut, $user);
+    }
+
+    /**
+     * Vista previa a partir de artículos ya leídos. La usan el archivo (SYS/KYTE) y el conteo físico aprobado (CONT, fase 2).
+     * @param array{source:string, items:array, skipped?:array} $file
+     */
+    public static function previewItems(PDO $db, array $file, string $fileName, string $hash, string $cut, string $user): int
+    {
+        $file += ['skipped' => []];
         self::lock($db);
         if ($id = self::usedBy($db, $hash)) return $id; // el mismo archivo ya está aplicado: se muestra ese resultado
 
         $sheet = self::sheetMap(SheetWriter::read($db, 'FORMULA')['values']);
         $cuts = array_map(fn($c) => $c['cut_at'], self::withPending($db, self::cuts($db)));
-        $plan = self::plan($file['items'], $cut, $sheet, $cuts);
+        // Conteos aprobados sin conciliar: un SYS posterior que diga otra cosa queda «por revisar» (plan v1.1, §3 paso 5)
+        $holds = $file['source'] === 'SYS' ? self::countHolds($db) : [];
+        $plan = self::plan($file['items'], $cut, $sheet, $cuts, $holds);
+        if ($holds) self::reconcileCounts($db, $plan['rows'], $holds, $cut);
 
         // Solo SYS: códigos con existencias que no están en la Hoja master (botón «Crear», sin precio)
         $crear = [];
@@ -176,6 +194,7 @@ class InventoryLoad
     {
         self::lock($db);
         $load = self::load($db, $id);
+        self::assertCanApply($load['source']);
         if (!in_array($load['status'], ['revision', 'escribiendo', 'incompleta'], true)) throw new RuntimeException('Esta vista previa ya no está vigente (se aplicó, se revirtió o hay una más nueva).');
         if (($other = self::usedBy($db, $load['file_hash'])) && $other !== $id) throw new RuntimeException("Este archivo ya se aplicó en la carga #{$other}.");
         $rows = self::rows($db, $id, "status <> 'revisar' AND applied IN (0, 3)");
@@ -358,6 +377,55 @@ class InventoryLoad
             throw $e;
         }
         return ['reverted' => $n, 'skipped' => $skipped];
+    }
+
+    /**
+     * Fuentes que pueden escribir STOCK (plan v1.1): SYS y el conteo físico aprobado. KYTE solo compara: se bloquea aquí, en el
+     * servidor, también para vistas previas viejas o reintentos. El conteo además pide KINO_CONTEO_APLICAR=1 (tras el piloto).
+     */
+    public static function canApply(string $source): bool
+    {
+        return $source === 'SYS' || ($source === 'CONT' && env('KINO_CONTEO_APLICAR', '0') === '1');
+    }
+
+    private static function assertCanApply(string $source): void
+    {
+        if ($source === 'KYTE') throw new RuntimeException('KYTE solo sirve para comparar: no cambia existencias. Usa el archivo de SYS o un conteo aprobado.');
+        if (!self::canApply($source)) throw new RuntimeException('Escribir conteos en la Hoja master está apagado (falta KINO_CONTEO_APLICAR=1). El conteo quedó aprobado y en vista previa.');
+    }
+
+    /** [clave exacta => {qty, cut_at, count}] de conteos aprobados, ya escritos en la Hoja master y sin conciliar con SYS */
+    public static function countHolds(PDO $db): array
+    {
+        if (!self::hasTable($db, 'inventory_count_items')) return [];
+        $out = [];
+        $applied = $db->prepare("SELECT applied FROM inventory_load_rows WHERE load_id = ? AND sku = ? ORDER BY id DESC LIMIT 1");
+        $items = $db->query("SELECT i.count_id, i.sku, i.approved_qty, i.load_id, c.cut_at FROM inventory_count_items i JOIN inventory_counts c ON c.id = i.count_id
+            WHERE i.decision = 'aprobado' AND i.reconciled_at IS NULL AND i.load_id IS NOT NULL");
+        foreach ($items->fetchAll(PDO::FETCH_ASSOC) as $i) {
+            $applied->execute([$i['load_id'], $i['sku']]); // sin JOIN: inventory_load_rows puede tener otra intercalación
+            if (!in_array((int) $applied->fetchColumn(), [1, 2], true)) continue;
+            $k = InventoryImport::exactKey($i['sku']);
+            if (!isset($out[$k]) || $out[$k]['cut_at'] < $i['cut_at']) $out[$k] = ['qty' => (int) $i['approved_qty'], 'cut_at' => $i['cut_at'], 'count' => (int) $i['count_id']];
+        }
+        return $out;
+    }
+
+    /** Un SYS posterior que trae la misma cantidad que el conteo = SYS ya lo incorporó: queda conciliado */
+    private static function reconcileCounts(PDO $db, array $rows, array $holds, string $cut): void
+    {
+        $st = $db->prepare("UPDATE inventory_count_items SET reconciled_at = NOW(), reconciled_note = ? WHERE count_id = ? AND sku = ? AND reconciled_at IS NULL");
+        foreach ($rows as $r) {
+            $h = $holds[InventoryImport::exactKey($r['sku'])] ?? null;
+            if ($h && $cut > $h['cut_at'] && in_array($r['status'], ['igual', 'cambio'], true) && self::int($r['new_stock']) === $h['qty']) {
+                $st->execute(['SYS con corte ' . substr($cut, 0, 16) . ' trae la misma cantidad', $h['count'], $r['sku']]);
+            }
+        }
+    }
+
+    private static function hasTable(PDO $db, string $table): bool
+    {
+        try { $db->query("SELECT 1 FROM $table LIMIT 0"); return true; } catch (PDOException $e) { return false; }
     }
 
     public static function load(PDO $db, int $id): array

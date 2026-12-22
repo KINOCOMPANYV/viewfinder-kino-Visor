@@ -131,7 +131,7 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
 
     <main class="container pb-main">
         <?php $adminNav = 'inventario'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
-        <h1 class="pb-title">📦 Cargar inventario (SYS o KYTE)</h1>
+        <h1 class="pb-title">📦 Cargar inventario (SYS actualiza · KYTE solo compara)</h1>
         <p class="pb-help">Primero sale una <b>vista previa</b>: no cambia nada hasta que le des <b>Aplicar</b>. Solo cambia el <b>stock</b>
             de la Hoja master; ningún precio. Lo vacío, repetido o dudoso queda <b>Por revisar</b> y no se toca.</p>
 
@@ -150,7 +150,12 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
             <p class="pb-help"><b><?= $v($count['cambio']) ?></b> cambian · <?= $v($count['igual']) ?> quedan igual · <b><?= $v($count['revisar']) ?></b> por revisar ·
                 <?= $v($summary['no_estan'] ?? 0) ?> no están en la Hoja master<?= !empty($summary['sin_codigo']) ? ' · ' . $v($summary['sin_codigo']) . ' sin código' : '' ?><?= !empty($summary['sin_control']) ? ' · ' . $v($summary['sin_control']) . ' sin control de stock' : '' ?></p>
             <div class="pb-bar" style="flex-wrap:wrap;gap:10px">
-                <?php if (in_array($load['status'], ['revision', 'incompleta', 'escribiendo'], true) && $count['cambio'] + $count['igual']): ?>
+                <?php if ($load['source'] === 'KYTE'): ?>
+                    <p class="pb-help"><b>KYTE solo compara:</b> no cambia existencias (plan v1.1). Para corregir el stock usa el archivo de SYS o un conteo físico aprobado.</p>
+                <?php elseif (!InventoryLoad::canApply($load['source'])): ?>
+                    <p class="pb-help"><b>Conteo aprobado en vista previa.</b> Escribirlo en la Hoja master está apagado hasta terminar el piloto (variable <code>KINO_CONTEO_APLICAR=1</code>).</p>
+                <?php endif; ?>
+                <?php if (InventoryLoad::canApply($load['source']) && in_array($load['status'], ['revision', 'incompleta', 'escribiendo'], true) && $count['cambio'] + $count['igual']): ?>
                     <form method="post" onsubmit="return confirm('¿Aplicar <?= $count['cambio'] ?> cambios en la Hoja master y el visor?')">
                         <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="aplicar"><input type="hidden" name="id" value="<?= $id ?>">
                         <button type="submit" class="btn btn-sm btn-primary">Aplicar <?= $v($count['cambio']) ?> cambios</button>
