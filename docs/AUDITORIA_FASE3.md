@@ -2,6 +2,16 @@
 
 Hecha por Claude, base `main` (2c38f0f). **Nada fusionado ni desactivado. No se llamó a Shopify, a Google ni a producción.**
 
+## Qué auditar (commits)
+| PR | Base | Commit a revisar |
+|---|---|---|
+| [Visor #279](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/279) | `main` `2c38f0f` | `e380d57` (después solo cambia este documento) |
+| [Visor #250](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/250) | `v2` `1322496` | `27d63aa` |
+| [TABLASK #80](https://github.com/kinotracemaster-ux/TABLASK/pull/80) | `main` `5b09373` | `79c2b72` |
+
+Puntos a comprobar: 1) no queda ninguna escritura a Shopify en TablasK ni en v2; 2) v2 y TablasK no pueden escribir en la Hoja master real; 3) el código borrado en main no tenía llamadas.
+Dónde mirar: TablasK `backend/connectors/shopify.py` y `backend/maestra_protegida.py`; v2 `src/controllers/admin_shopify.php` y `src/services/SheetWriter.php`.
+
 ## Cambios
 | PR | Qué |
 |---|---|
