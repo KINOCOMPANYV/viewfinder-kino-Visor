@@ -1,6 +1,6 @@
 <?php
 /**
- * KINO (datos SYS) → Shopify Poedagar. Primero VISTA PREVIA (solo lee), después envío con confirmación expresa.
+ * KINO (datos SYS) → Shopify Poedagar. En v2 es SOLO LECTURA (fase 3): el envío lo hace main, Admin → Shopify.
  * Reglas confirmadas: SKU = código · precio = SYS × 2,8 sin IVA · existencias = SYS (0 o negativo → 0, no se despublica)
  * · códigos fuera de SYS y variantes sin SKU no se tocan, solo se listan.
  * Credenciales (variables de Railway): SHOPIFY_SHOP + (SHOPIFY_CLIENT_ID + SHOPIFY_CLIENT_SECRET | SHOPIFY_ACCESS_TOKEN).
@@ -128,55 +128,6 @@ class ShopifySync
         return $this->db->query('SELECT id, import_id, status, user_name, stock_changes, price_changes, created_at, sent_at FROM shopify_pushes ORDER BY id DESC LIMIT ' . max(1, min(50, $limit)))->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /** Escribe en Shopify lo que mostró la vista previa. Solo se ejecuta tras la confirmación del usuario. */
-    public function send(int $id, array $user): array
-    {
-        $row = $this->load($id);
-        if (!$row) throw new RuntimeException('No encontramos esa vista previa.');
-        if ($row['status'] !== 'preview') throw new RuntimeException('Esta vista previa ya se envió. Genera una nueva.');
-        $import = $this->latestImport();
-        if (!$import || (int) $import['id'] !== (int) $row['import_id']) throw new RuntimeException('Hay una carga SYS más reciente. Genera una vista previa nueva.');
-        if (strtotime($row['created_at'] . ' UTC') < time() - 6 * 3600) throw new RuntimeException('La vista previa tiene más de 6 horas. Genera una nueva.');
-        // Marca como enviando para que un doble clic no la repita.
-        $claim = $this->db->prepare("UPDATE shopify_pushes SET status = 'sending', sent_by = ? WHERE id = ? AND status = 'preview'");
-        $claim->execute([self::who($user), $id]);
-        if ($claim->rowCount() !== 1) throw new RuntimeException('Este envío ya está en curso.');
-
-        $plan = $row['plan'];
-        $res = ['stock_ok' => 0, 'price_ok' => 0, 'errores' => [], 'anteriores' => ['stock' => [], 'price' => []]];
-        try {
-            $loc = $this->locationId();
-            foreach (array_chunk($plan['stock'], 100) as $chunk) {
-                $quantities = array_map(fn($c) => ['inventoryItemId' => $c['item'], 'locationId' => $loc, 'quantity' => (int) $c['despues'], 'changeFromQuantity' => (int) $c['antes']], $chunk);
-                $data = ($this->gql)('mutation($input: InventorySetQuantitiesInput!, $k: String!) { inventorySetQuantities(input: $input) @idempotent(key: $k) { userErrors { code field message } } }',
-                    ['input' => ['name' => 'available', 'reason' => 'correction', 'referenceDocumentUri' => 'kino://inventario/carga/' . (int) $row['import_id'], 'quantities' => $quantities], 'k' => 'kino-' . $id . '-s-' . md5(json_encode($quantities))]);
-                $errs = $data['inventorySetQuantities']['userErrors'] ?? [];
-                if ($errs) { foreach ($errs as $e) $res['errores'][] = 'Existencias: ' . ($e['message'] ?? '?'); continue; }
-                $res['stock_ok'] += count($chunk);
-                foreach ($chunk as $c) $res['anteriores']['stock'][$c['sku']] = $c['antes'];
-            }
-            $byProduct = [];
-            foreach ($plan['price'] as $c) $byProduct[$c['producto']][] = $c;
-            foreach ($byProduct as $productId => $list) {
-                foreach (array_chunk($list, 100) as $chunk) {
-                    $data = ($this->gql)('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { field message } } }',
-                        ['p' => $productId, 'v' => array_map(fn($c) => ['id' => $c['variante'], 'price' => $c['despues']], $chunk)]);
-                    $errs = $data['productVariantsBulkUpdate']['userErrors'] ?? [];
-                    if ($errs) { foreach ($errs as $e) $res['errores'][] = 'Precio: ' . ($e['message'] ?? '?'); continue; }
-                    $res['price_ok'] += count($chunk);
-                    foreach ($chunk as $c) $res['anteriores']['price'][$c['sku']] = $c['antes'];
-                }
-            }
-        } catch (Throwable $e) {
-            $res['errores'][] = mb_substr($e->getMessage(), 0, 300);
-        }
-        $res['errores'] = array_slice(array_values(array_unique($res['errores'])), 0, 30);
-        $status = $res['errores'] ? 'partial' : 'sent';
-        $this->db->prepare('UPDATE shopify_pushes SET status = ?, result_json = ?, sent_at = ? WHERE id = ?')
-            ->execute([$status, json_encode($res, JSON_UNESCAPED_UNICODE), gmdate('Y-m-d H:i:s'), $id]);
-        return $res;
-    }
-
     // ---------- Shopify ----------
 
     private function fetchVariants(): array
@@ -230,6 +181,8 @@ class ShopifySync
 
     private function request(string $query, array $variables): array
     {
+        // v2 es de solo lectura sobre Shopify: el único que escribe es main.
+        if (str_starts_with(ltrim($query), 'mutation')) throw new RuntimeException('v2 no escribe en Shopify.');
         if (!self::configured()) throw new RuntimeException('Faltan las credenciales de Shopify en Railway.');
         $headers = ['Content-Type: application/json', 'X-Shopify-Access-Token: ' . $this->token()];
         for ($try = 0; $try < 4; $try++) {
