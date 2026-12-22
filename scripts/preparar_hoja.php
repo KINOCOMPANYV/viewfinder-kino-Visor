@@ -109,7 +109,7 @@ if (!empty($o['subidas'])) {
     // Lo que se subió a KINO: resultado de la última carga SYS (y KYTE). Nunca archivos del PC.
     $uploadSys = null;
     try {
-        $r = getDB()->query("SELECT id, file_name, applied_at, summary FROM inventory_loads WHERE source = 'SYS' AND status IN ('aplicada','incompleta') ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $r = getDB()->query("SELECT id, file_name, applied_at, summary FROM inventory_loads WHERE source = 'SYS' AND status IN ('aplicada','pendiente','incompleta') ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
         if ($r) { $uploadSys = $r; $sysEstado = $r['file_name'] . ' · ' . $r['applied_at'] . ' (Admin → Inventario)'; }
     } catch (\Throwable $e) { /* sin esa tabla (v2) */ }
     if (!$uploadSys) {

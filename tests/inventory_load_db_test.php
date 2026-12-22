@@ -12,7 +12,7 @@ require __DIR__ . '/../src/services/InventoryLoad.php';
 $db = getDB();
 $db->exec("DROP TABLE IF EXISTS products, inventory_loads, inventory_load_rows, inventory_sku_cuts");
 $db->exec("CREATE TABLE products (id INT AUTO_INCREMENT PRIMARY KEY, sku VARCHAR(100) UNIQUE, stock INT NOT NULL DEFAULT 0, sys_stock INT NULL,
-    sys_price DECIMAL(14,2) NULL, price_suggested DECIMAL(14,2) NULL, in_sheet TINYINT NOT NULL DEFAULT 1, sheet_hash VARCHAR(64) NULL)");
+    sys_price DECIMAL(14,2) NULL, price_suggested DECIMAL(14,2) NULL, in_sheet TINYINT NOT NULL DEFAULT 1, sheet_hash VARCHAR(64) NULL) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"); // como en producción puede diferir de las tablas nuevas
 foreach (preg_split('/;\s*$/m', preg_replace('/^--.*$/m', '', (string) file_get_contents(__DIR__ . '/../migrations/043_inventory_loads.sql'))) as $sql) if (trim($sql) !== '') $db->exec($sql);
 
 $fail = 0;
@@ -214,6 +214,83 @@ $reset(['A-1' => 5, 'B-1' => 5]);
 $db->exec("DELETE FROM products WHERE sku = 'B-1'");
 $r = InventoryLoad::apply($db, $prev($kyte(['A-1' => 8, 'B-1' => 9]), 'g3'));
 ok($r['missing'] === ['B-1'] && $cell('B-1') === 9 && (int) $stockDb('A-1') === 8, 'H. Falta en el visor: se informa, no se da por actualizado');
+
+// Cuarta auditoría (22 dic 2026)
+// I. Duplicado durante la escritura y reintento: nunca «aplicada» mientras siga la inconsistencia
+$cutOf = fn(string $k) => $db->query("SELECT CONCAT(cut_at, '/', load_id) FROM inventory_sku_cuts WHERE sku = " . $db->quote(InventoryImport::exactKey($k)))->fetchColumn();
+$dupDuring = function (string $sku, $value) use (&$hoja, &$hook) {
+    $hook = function (string $method) use (&$hoja, $sku, $value) { if ($method === 'POST') $hoja[] = [$sku, 100, $value]; };
+};
+foreach (['otra capitalización' => 'a-1', 'mismo texto' => 'A-1'] as $label => $dupSku) {
+    $reset(['A-1' => 4]);
+    $first = $prev($kyte(['A-1' => 5]), 'i0', '2026-12-10 08:00:00');
+    InventoryLoad::apply($db, $first);
+    $before = $cutOf('A-1');
+    $id = $prev($kyte(['A-1' => 8]), 'i1' . $dupSku);
+    $older = $prev($kyte(['A-1' => 2]), 'i2' . $dupSku, '2026-12-15 08:00:00');
+    $dupDuring($dupSku, 3);
+    $r = InventoryLoad::apply($db, $id);
+    $hook = null;
+    ok(!$r['ok'] && $status($id) === 'incompleta' && (int) $stockDb('A-1') === 5 && $cutOf('A-1') === $before, "I ($label). Duplicado durante el envío: incompleta, visor y corte anterior intactos");
+    $w = $writes;
+    $r = InventoryLoad::apply($db, $id);
+    ok(!$r['ok'] && $r['diffs'] && $status($id) === 'incompleta' && (int) $stockDb('A-1') === 5 && $cutOf('A-1') === $before && $writes === $w, "I ($label). Reintentar con el duplicado: sigue incompleta");
+    $r = InventoryLoad::revert($db, $id);
+    ok($r['skipped'] && $status($id) === 'parcial' && $writes === $w && $cutOf('A-1') === $before, "I ($label). Revertir con el duplicado: no toca nada y lo dice");
+    $db->exec("UPDATE inventory_loads SET status = 'incompleta' WHERE id = $id");
+    array_pop($hoja); // el administrador quita la fila repetida
+    ok(!InventoryLoad::apply($db, $older)['ok'] && $cell('A-1') === 8, "I ($label). Mientras está pendiente, un archivo más viejo no la pisa");
+    $r = InventoryLoad::apply($db, $id);
+    ok($r['ok'] && $status($id) === 'aplicada' && (int) $stockDb('A-1') === 8 && $cutOf('A-1') === "2026-12-20 08:00:00/$id" && $writes === $w, "I ($label). Corregida la hoja, reintentar la completa sin reescribir");
+    InventoryLoad::revert($db, $id);
+    ok($cell('A-1') === 5 && (int) $stockDb('A-1') === 5 && $cutOf('A-1') === $before && $status($id) === 'revertida', "I ($label). Y revertirla devuelve celda, visor y corte anterior");
+}
+
+// J. Pendiente y resuelto el duplicado: se puede revertir sin reintentar antes
+$reset(['A-1' => 5]);
+$id = $prev($kyte(['A-1' => 8]), 'j1');
+$dupDuring('a-1', 3);
+InventoryLoad::apply($db, $id);
+$hook = null;
+array_pop($hoja);
+$r = InventoryLoad::revert($db, $id);
+ok(!$r['skipped'] && $cell('A-1') === 5 && $status($id) === 'revertida' && $cutOf('A-1') === false, 'J. Revertir lo pendiente devuelve la celda');
+
+// K. Aparece una fórmula después de una escritura dudosa: tampoco se da por aplicada
+$reset(['A-1' => 5]);
+$id = $prev($kyte(['A-1' => 8]), 'k1');
+$n = 0;
+$hook = function (string $method) use (&$hoja, &$n, &$writes) { if ($method === 'GET' && $writes && !$n++) $hoja[1][2] = '=4+4'; };
+$r = InventoryLoad::apply($db, $id);
+$hook = null;
+ok(!$r['ok'] && $status($id) === 'incompleta' && (int) $stockDb('A-1') === 5 && !InventoryLoad::apply($db, $id)['ok'] && $status($id) === 'incompleta', 'K. Fórmula en la celda: incompleta también al reintentar');
+
+// L. Estados Hoja master / visor
+$reset(['A-1' => 5]);
+$db->exec("DELETE FROM products");
+$id = $prev($kyte(['A-1' => 8]), 'l1');
+InventoryLoad::apply($db, $id);
+ok($status($id) === 'pendiente' && $prev($kyte(['A-1' => 8]), 'l1') === $id && $fails(fn() => InventoryLoad::apply($db, $id)), 'L. Cero en el visor: pendiente de sincronización, no «aplicada» (y no se repite)');
+InventoryLoad::syncState($db);
+ok($status($id) === 'pendiente', 'L. Sigue pendiente mientras no llegue al visor');
+$db->exec("INSERT INTO products (sku, stock) VALUES ('A-1', 8)"); // sincronizar la hoja
+InventoryLoad::syncState($db);
+ok($status($id) === 'aplicada' && $db->query("SELECT note FROM inventory_load_rows WHERE load_id = $id")->fetchColumn() === '', 'L. Tras sincronizar pasa a «aplicada»');
+$reset(['A-1' => 5]);
+$db->exec("DELETE FROM products");
+$id = $prev($kyte(['A-1' => 8]), 'l2');
+InventoryLoad::apply($db, $id);
+InventoryLoad::revert($db, $id);
+ok($cell('A-1') === 5 && $status($id) === 'revertida', 'L. Una pendiente de sincronizar se puede revertir');
+
+// M. Variantes independientes y vacío ≠ 0
+$reset(['A-1' => 5, 'A-2' => 7, 'B-1' => '', 'C-1' => 0, 'D-1' => 3]);
+$id = $prev($kyte(['A-1' => 0, 'B-1' => 0, 'C-1' => '', 'D-1' => '']), 'm1');
+InventoryLoad::apply($db, $id);
+ok($cell('A-1') === 0 && $cell('A-2') === 7 && (int) $stockDb('A-2') === 7, 'M. Agotar una variante no toca las otras');
+ok($cell('B-1') === 0 && $cell('C-1') === 0 && $cell('D-1') === 3, 'M. Vacío en el archivo no es 0; vacío en la hoja sí se llena con 0');
+InventoryLoad::revert($db, $id);
+ok($cell('B-1') === '' && $cell('C-1') === 0 && $cell('A-1') === 5, 'M. Al revertir, el vacío vuelve a vacío y el 0 sigue 0');
 
 echo $fail ? "\n$fail fallas\n" : "\nTodo bien\n";
 exit($fail ? 1 : 0);

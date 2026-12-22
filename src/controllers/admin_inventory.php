@@ -19,11 +19,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $accion = $_POST['accion'] ?? '';
         if ($accion === 'aplicar') {
             $r = InventoryLoad::apply($db, $id);
-            $_SESSION['inv_flash'] = ($r['ok'] ? "✅ Aplicado: {$r['applied']} códigos confirmados en la Hoja master y el visor."
-                : ($r['applied'] ? "⚠️ Aplicado a medias: {$r['applied']} confirmados. Sin confirmar:" : '⚠️ No se cambió nada: la Hoja master cambió desde la vista previa. Vuelve a subir el archivo.'));
-            if ($r['missing']) {
-                $_SESSION['inv_flash'] = "⚠️ Hoja master actualizada, pero " . count($r['missing']) . " códigos NO están en el visor todavía (corre Admin → Sincronizar → hoja). Confirmados en el visor: " . ($r['applied'] - count($r['missing'])) . '.';
-            }
+            $status = InventoryLoad::load($db, $id)['status']; // el mensaje dice cómo quedó la carga, no solo este intento
+            $_SESSION['inv_flash'] = match ($status) {
+                'aplicada' => "✅ Aplicada y sincronizada: {$r['applied']} códigos confirmados en la Hoja master y el visor.",
+                'pendiente' => "⚠️ Aplicada en Master, pendiente de sincronización: " . count($r['missing']) . " códigos NO están en el visor (corre Admin → Sincronizar → hoja).",
+                'incompleta' => "⚠️ Incompleta: {$r['applied']} códigos confirmados en este intento. Revisa lo siguiente:",
+                default => '⚠️ No se cambió nada: la Hoja master cambió desde la vista previa. Vuelve a subir el archivo.',
+            };
             $_SESSION['inv_diffs'] = array_slice(array_merge($r['diffs'], array_map(fn($s) => "$s: no está en el visor", $r['missing'])), 0, 100);
         } elseif ($accion === 'revertir') {
             $r = InventoryLoad::revert($db, $id);
@@ -67,6 +69,7 @@ $diffs = $_SESSION['inv_diffs'] ?? [];
 unset($_SESSION['inv_flash'], $_SESSION['inv_diffs']);
 
 $db = getDB();
+InventoryLoad::syncState($db); // lo que ya llegó al visor deja de figurar como pendiente
 $load = null;
 $rows = [];
 $count = ['cambio' => 0, 'igual' => 0, 'revisar' => 0];
@@ -84,7 +87,7 @@ if ($id) {
 $summary = $load ? (json_decode((string) $load['summary'], true) ?: []) : [];
 $v = fn($x) => $x === null || $x === '' ? '—' : number_format((float) $x, 0, ',', '.');
 $labels = ['revisar' => 'Por revisar', 'cambio' => 'Cambia', 'igual' => 'Igual'];
-$states = ['revision' => 'Sin aplicar', 'aplicada' => 'Aplicada', 'incompleta' => 'Aplicada a medias', 'revertida' => 'Revertida', 'parcial' => 'Revertida en parte', 'escribiendo' => 'Interrumpida: aplicar o revertir', 'descartada' => 'Descartada'];
+$states = ['revision' => 'Por revisar (sin aplicar)', 'aplicada' => 'Aplicada y sincronizada', 'pendiente' => 'Aplicada en Master, pendiente de sincronización', 'incompleta' => 'Incompleta', 'revertida' => 'Revertida', 'parcial' => 'Revertida en parte', 'escribiendo' => 'Interrumpida: aplicar o revertir', 'descartada' => 'Descartada'];
 
 if ($load && isset($_GET['descargar'])) {
     $sheet = [['Código', 'Código en el archivo', 'Resultado', 'Stock antes', 'Stock nuevo', 'Diferencia', 'Nota']];
@@ -153,7 +156,7 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
                         <button type="submit" class="btn btn-sm btn-primary">Aplicar <?= $v($count['cambio']) ?> cambios</button>
                     </form>
                 <?php endif; ?>
-                <?php if (in_array($load['status'], ['aplicada', 'incompleta', 'parcial', 'escribiendo'], true)): ?>
+                <?php if (in_array($load['status'], ['aplicada', 'pendiente', 'incompleta', 'parcial', 'escribiendo'], true)): ?>
                     <form method="post" onsubmit="return confirm('¿Devolver los valores anteriores de esta carga? Lo que se haya cambiado después no se toca.')">
                         <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="revertir"><input type="hidden" name="id" value="<?= $id ?>">
                         <button type="submit" class="btn btn-sm btn-secondary">Revertir esta carga</button>
