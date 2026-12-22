@@ -36,8 +36,9 @@ final class Agotados
     }
 
     /** Anota códigos como 'agotado' o 'disponible'. Devuelve cuántos quedaron pendientes. */
-    public static function queue(PDO $db, array $codes, string $action, string $source, string $who = '', string $ref = ''): int
+    public static function queue(PDO $db, array $codes, string $action, string $source, string $who = '', string $ref = '', ?array &$ids = null): int
     {
+        $ids = [];
         if (!in_array($action, ['agotado', 'disponible'], true)) return 0;
         $n = 0;
         $del = $db->prepare("DELETE FROM agotados WHERE code = ? AND status = 'pendiente'");
@@ -47,6 +48,7 @@ final class Agotados
             foreach (self::parseCodes($codes) as $c) {
                 $del->execute([$c]);
                 $ins->execute([$c, $action, mb_substr($source, 0, 20), mb_substr($who, 0, 100), mb_substr($ref, 0, 80)]);
+                $ids[] = (int) $db->lastInsertId();
                 $n++;
             }
             if ($tx) $db->commit();
@@ -75,12 +77,15 @@ final class Agotados
      * Envía lo pendiente. «enviado» = el panel recibió la solicitud; NO confirma que la foto ya se retiró o devolvió. Devuelve ['sent' => n, 'failed' => n, 'pending' => n, 'error' => '', 'not_found' => [...]].
      * $timeout = segundos de espera al panel (corto cuando lo pide una pantalla).
      */
-    public static function flush(PDO $db, int $timeout = 8): array
+    public static function flush(PDO $db, int $timeout = 8, ?array $ids = null): array
     {
+        // $ids = solo esas filas (las de una solicitud); así su resultado no se mezcla con envíos anteriores
+        $only = $ids === null ? '' : ' AND id IN (' . (implode(',', array_map('intval', $ids)) ?: '0') . ')';
+        $left = fn() => (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'$only")->fetchColumn();
         $res = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'error' => '', 'not_found' => [], 'revisar' => [], 'confirmed' => []];
         $url = self::endpoint();
         $token = (string) env('AGOTADOS_API_TOKEN', '');
-        $rows = $db->query("SELECT id, code, action FROM agotados WHERE status = 'pendiente' ORDER BY id LIMIT " . self::MAX_BATCH)->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $db->query("SELECT id, code, action FROM agotados WHERE status = 'pendiente'$only ORDER BY id LIMIT " . self::MAX_BATCH)->fetchAll(PDO::FETCH_ASSOC);
         if (!$rows) return $res;
         // Volver a validar contra la Hoja master en vivo. Sin lectura válida no se envía nada (queda pendiente).
         try {
@@ -103,7 +108,7 @@ final class Agotados
             $res['failed'] = count($skip);
         }
         if (!$rows) {
-            $res['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
+            $res['pending'] = $left();
             return $res;
         }
         if ($url === '' || $token === '') {
@@ -152,9 +157,29 @@ final class Agotados
         $db->exec("UPDATE agotados SET attempts = attempts + 1, response = " . $db->quote(mb_substr($msg, 0, 400)) . " WHERE id IN ($in)");
         $db->exec("UPDATE agotados SET status = 'error' WHERE id IN ($in) AND attempts >= " . self::MAX_ATTEMPTS);
         $res['failed'] += count($ids);
-        $res['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
+        $res['pending'] = $left();
         $res['error'] = $msg;
         return $res;
+    }
+
+    /**
+     * Resultado de cada código de UNA solicitud (las filas $ids que devolvió queue()), después de flush().
+     * confirmed = la Hoja master lo respaldó; sent = el panel recibió esta solicitud (no confirma Google Fotos).
+     * @return array<string, array{status: string, sent: bool, confirmed: bool, reason: string}>
+     */
+    public static function results(PDO $db, array $ids, array $flush): array
+    {
+        if (!$ids) return [];
+        $checked = array_flip(array_map('mb_strtoupper', array_map('strval', $flush['confirmed'] ?? [])));
+        $out = [];
+        $q = $db->query('SELECT code, status, response FROM agotados WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $status = $r['status'];
+            $out[$r['code']] = ['status' => $status, 'sent' => $status === 'enviado',
+                'confirmed' => $status === 'enviado' || ($status !== 'revisar' && isset($checked[mb_strtoupper($r['code'])])),
+                'reason' => $status === 'revisar' ? (string) preg_replace('/^Revisar Hoja master: /', '', $r['response']) : ''];
+        }
+        return $out;
     }
 
     /** Hoja master en vivo (API, render FORMULA) indexada por código exacto. Lanza excepción si no se puede leer. */
@@ -233,11 +258,11 @@ final class Agotados
     }
 
     /** Envía todo lo pendiente en varias tandas (hasta $rounds de 500). Devuelve el último resultado con totales. */
-    public static function flushAll(PDO $db, int $rounds = 3, int $timeout = 25): array
+    public static function flushAll(PDO $db, int $rounds = 3, int $timeout = 25, ?array $ids = null): array
     {
         $tot = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'error' => '', 'not_found' => [], 'revisar' => []];
         for ($i = 0; $i < $rounds; $i++) {
-            $r = self::flush($db, $timeout);
+            $r = self::flush($db, $timeout, $ids);
             $tot['sent'] += $r['sent'];
             $tot['failed'] += $r['failed'];
             $tot['not_found'] = array_merge($tot['not_found'], $r['not_found']);
@@ -245,7 +270,8 @@ final class Agotados
             if ($r['error']) { $tot['error'] = $r['error']; break; }
             if ($r['sent'] === 0 && $r['failed'] === 0) break;
         }
-        $tot['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
+        $only = $ids === null ? '' : ' AND id IN (' . (implode(',', array_map('intval', $ids)) ?: '0') . ')';
+        $tot['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'$only")->fetchColumn();
         return $tot;
     }
 }

@@ -33,6 +33,7 @@ Reemplaza al PR #273 (desactualizado: su migración 057 y `MasterStock.php` ya n
 |---|---|
 | Master contradice al alistador | Queda registrado (`revisar`) y **la cantidad del pedido no cambia**. Solo pasa a 0 si la hoja confirma el agotado (`confirmed`); si no se puede leer, tampoco cambia |
 | Faltante físico | Botón «📋 Reportar faltante»: fila `faltante` en `agotados`, sin tocar cantidad, stock ni Google Fotos. Se ve en el historial del admin |
+| Resultado por solicitud | Cada pedido envía y recibe solo sus filas (`results`, por código); los pendientes de otros pedidos no cuentan |
 | Releer antes de cada lote | `flushAll` ya no reutiliza la lectura: `flush` lee la hoja en cada lote de 500 |
 | Solicitudes ≠ estado real | «enviado» = el panel recibió la solicitud. Pantallas dicen «solicitud enviada (sin confirmar)»; el visor no recibe confirmación de Google Fotos |
 
@@ -42,7 +43,7 @@ Una foto rechazada no se retira: se corrige la Hoja master y se vuelve a mandar.
 | Prueba | Resultado |
 |---|---|
 | `master_compare_test.php` | pasa |
-| `agotados_flush_db_test.php` (MariaDB local, hoja y panel simulados): contradicción, faltante, relectura en el 2.º lote, 2 ciclos sin escrituras | pasa |
+| `agotados_flush_db_test.php` (MariaDB local, hoja y panel simulados): contradicción, faltante, relectura en el 2.º lote, pedidos distintos pendientes, SQL de reversión, 2 ciclos sin escrituras | pasa |
 | `inventory_load*`, `shopify*`, `sku_match`, `master_sku_case`, `php -l` | pasan |
 
 ## Sin probar
@@ -55,6 +56,14 @@ Una foto rechazada no se retira: se corrige la Hoja master y se vuelve a mandar.
 - Una diferencia «visor ≠ hoja» justo después de editar la hoja es normal hasta el siguiente sync.
 
 ## Reversión
-1. Revertir el PR (`git revert -m 1 <merge>`) y desplegar. No hay migraciones ni variables nuevas, ni datos que deshacer.
-2. Las filas «revisar» (incluidas las de faltante) de `agotados` quedan solo como historial; el código anterior las trataría como último movimiento, así que antes: `DELETE FROM agotados WHERE status = 'revisar';`
-3. Fotos retiradas o devueltas se corrigen desde el panel de Google Fotos (nada se borra).
+1. Antes: en Admin → Agotados revisar que no queden pendientes (el código anterior los envía **sin** releer la hoja).
+2. Revertir el PR (`git revert -m 1 <merge>`) y desplegar. No hay migraciones ni variables nuevas.
+3. Enseguida, antes de usar Admin → Agotados: el código anterior tomaría las filas «revisar» como último movimiento. Se **archivan** (no se borran) los faltantes y revisiones:
+
+```sql
+CREATE TABLE IF NOT EXISTS agotados_revision LIKE agotados;
+INSERT IGNORE INTO agotados_revision SELECT * FROM agotados WHERE status = 'revisar';
+DELETE FROM agotados WHERE status = 'revisar' AND id IN (SELECT id FROM agotados_revision);
+```
+
+4. Fotos retiradas o devueltas se corrigen desde el panel de Google Fotos (nada se borra).

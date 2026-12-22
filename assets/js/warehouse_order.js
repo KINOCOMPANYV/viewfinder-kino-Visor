@@ -376,14 +376,15 @@
             });
             const j = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(j.error || 'error ' + r.status);
-            const bad = j.revisar && j.revisar[code];
-            const ok = (j.confirmed || []).some((c) => String(c).toUpperCase() === String(code).toUpperCase());
+            const key = Object.keys(j.results || {}).find((c) => c.toUpperCase() === String(code).toUpperCase());
+            const res = key ? j.results[key] : { sent: false, confirmed: false, reason: '' }; // resultado de ESTA solicitud
+            const bad = res.reason, ok = res.confirmed;
             // La cantidad del pedido solo cambia si la Hoja master lo respalda
             if (ok && action === 'agotado') { SOLD[code] = true; l.qty = 0; if (!/agotado/i.test(l.note)) l.note = (l.note ? l.note + ' · ' : '') + 'Agotado'; }
             else if (ok) { delete SOLD[code]; l.note = l.note.replace(/(\s·\s)?Agotado/i, '').trim(); }
             msg((action === 'agotado' ? '🚫 ' : '↩ ') + code + (bad ? ' no coincide con la Hoja master (' + bad + '). Quedó registrado y la cantidad no cambió. Si falta en el estante, usa «Reportar faltante».'
                 : !ok ? ' anotado sin confirmar; la cantidad no cambió. ' + (j.error || '')
-                : j.sent ? ': solicitud enviada a Google Fotos (falta confirmar en los álbumes).' : ' anotado; ' + (j.error || 'se enviará en unos minutos')));
+                : res.sent ? ': solicitud enviada a Google Fotos (falta confirmar en los álbumes).' : ' anotado; ' + (j.error || 'se enviará en unos minutos')));
             $('pbMsg').dataset.keep = '1'; setTimeout(() => { delete $('pbMsg').dataset.keep; }, 6000);
             refresh();
         } catch (e) { msg('⚠️ No se mandó ' + code + ': ' + (e && e.message ? e.message : e)); }

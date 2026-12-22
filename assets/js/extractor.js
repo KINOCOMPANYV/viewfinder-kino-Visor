@@ -265,8 +265,8 @@ $('exSendSold').addEventListener('click', async () => {
             body: JSON.stringify({ codes, action: 'agotado', source: 'lista', order: (result && result.order && result.order.number) || '' }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'error ' + r.status);
-        const bad = Object.keys(j.revisar || {});
-        m.textContent = (j.sent ? '📤 Solicitud enviada a Google Fotos (retiro sin confirmar).' : '⏳ Anotados; ' + (j.error || 'se enviarán en unos minutos')) + (bad.length ? ' No enviados por la Hoja master: ' + bad.join(', ') : '');
+        const res = Object.entries(j.results || {}), bad = res.filter(([, x]) => x.reason).map(([c]) => c), n = res.filter(([, x]) => x.sent).length;
+        m.textContent = (n ? '📤 Solicitud enviada a Google Fotos para ' + n + ' de ' + codes.length + ' (retiro sin confirmar).' : '⏳ Sin enviar todavía. ' + (j.error || '')) + (bad.length ? ' No enviados por la Hoja master: ' + bad.join(', ') : '');
     } catch (e) { m.textContent = '⚠️ No se mandó (' + (e && e.message ? e.message : e) + ').'; }
     b.disabled = false;
 });

@@ -35,8 +35,8 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $mode = ($_POST['modo'] ?? '') === 'disponible' ? 'disponible' : 'agotado';
     $codes = Agotados::parseCodes($_POST['codes'] ?? '');
     $sendBatch = function (array $codes, string $action, string $what) use ($db): string {
-        $n = Agotados::queue($db, $codes, $action, 'admin', 'admin', $what);
-        $r = Agotados::flushAll($db, 3, 25);
+        $n = Agotados::queue($db, $codes, $action, 'admin', 'admin', $what, $ids);
+        $r = Agotados::flushAll($db, (int) ceil($n / Agotados::MAX_BATCH) ?: 1, 25, $ids);
         $label = $action === 'agotado' ? 'agotados' : 'disponibles';
         if ($r['error']) return "Se anotaron {$n} {$label} ({$what}), pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.';
         $m = "✅ {$n} {$label} ({$what}): solicitudes enviadas {$r['sent']}" . ($r['pending'] ? ", faltan {$r['pending']} (se mandan solos cada 5 min)" : '') . '.';
@@ -80,8 +80,8 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $known[mb_strtoupper($p['sku'])] = $p;
         $preview = ['codes' => $codes, 'mode' => $mode, 'known' => $known];
     } else {
-        $n = Agotados::queue($db, $codes, $mode, 'admin', 'admin');
-        $r = Agotados::flush($db, 20);
+        $n = Agotados::queue($db, $codes, $mode, 'admin', 'admin', '', $ids);
+        $r = Agotados::flush($db, 20, $ids);
         $msg = $r['sent'] ? "📤 Solicitud enviada a Google Fotos: {$r['sent']} de {$n} ($mode), sin confirmar en los álbumes." : ($r['error'] ? "Se anotaron {$n} códigos, pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.' : "No se mandó ningún código.");
         if ($r['not_found']) $msg .= ' Sin foto en los álbumes (el robot los quitará cuando los aprenda): ' . implode(', ', array_slice($r['not_found'], 0, 30)) . '.';
         $msg .= agotadosRevisarNote($r);

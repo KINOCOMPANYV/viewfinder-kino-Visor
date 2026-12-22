@@ -106,9 +106,10 @@ if ($woAction === 'agotado') { // el alistador o una lista manda agotados al rob
     if (($input['action'] ?? '') === 'faltante') { // reporte aparte: no cambia cantidades ni pide nada a Google Fotos
         jsonResponse(['ok' => true, 'reported' => Agotados::reportShortage($db, $codes, $cut($input['who'] ?? '', 100), $cut($input['order'] ?? '', 80))]);
     }
-    Agotados::queue($db, $codes, $act, $src, $cut($input['who'] ?? '', 100), $cut($input['order'] ?? '', 80));
-    $r = Agotados::flush($db, 6);
-    jsonResponse(['ok' => true, 'queued' => count($codes), 'sent' => $r['sent'] > 0, 'error' => $r['error'], 'not_found' => $r['not_found'], 'revisar' => $r['revisar'], 'confirmed' => $r['confirmed']]);
+    Agotados::queue($db, $codes, $act, $src, $cut($input['who'] ?? '', 100), $cut($input['order'] ?? '', 80), $ids);
+    $r = Agotados::flush($db, 6, $ids); // solo esta solicitud; lo pendiente de otros pedidos lo envía el reintento
+    $results = Agotados::results($db, $ids, $r);
+    jsonResponse(['ok' => true, 'queued' => count($ids), 'results' => (object) $results, 'error' => $r['error'], 'not_found' => $r['not_found']]);
 }
 if ($woAction === 'setloc') { // POST {code, ubicacion}: escribe en la Hoja master y luego en el visor (si la hoja falla, no se guarda nada)
     $code = trim((string) ($input['code'] ?? ''));

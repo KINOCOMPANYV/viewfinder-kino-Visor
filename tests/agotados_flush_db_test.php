@@ -77,6 +77,30 @@ $db->exec('DELETE FROM agotados');
 Agotados::queue($db, ['A-1'], 'agotado', 'admin');
 Agotados::flush($db);
 
+// Pendientes de pedidos distintos: cada solicitud recibe solo su resultado
+$db->exec('DELETE FROM agotados');
+Agotados::queue($db, ['A-1'], 'agotado', 'alistador', 'Ana', 'P-1'); // quedó pendiente de un pedido anterior
+Agotados::queue($db, ['A-2'], 'agotado', 'alistador', 'Luis', 'P-2', $ids);
+$r = Agotados::flush($db, 8, $ids);
+$res = Agotados::results($db, $ids, $r);
+ok(array_keys($res) === ['A-2'] && !$res['A-2']['sent'] && !$res['A-2']['confirmed'] && $res['A-2']['reason'] !== '' && $r['sent'] === 0 && $status('A-1') === 'pendiente', 'un envío anterior no cuenta para el pedido actual');
+Agotados::queue($db, ['A-1'], 'agotado', 'alistador', 'Luis', 'P-2', $ids);
+$res = Agotados::results($db, $ids, Agotados::flush($db, 8, $ids));
+ok($res['A-1']['sent'] && $res['A-1']['confirmed'], 'resultado individual confirmado');
+
+// Reversión documentada: el historial de revisión y faltantes se archiva, no se borra
+Agotados::queue($db, ['A-2'], 'agotado', 'admin'); Agotados::flush($db);
+Agotados::reportShortage($db, ['A-3']);
+preg_match('/```sql\n(.*?)```/s', file_get_contents(__DIR__ . '/../docs/AUDITORIA_FASE4.md'), $m);
+$kept = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'revisar'")->fetchColumn();
+foreach (preg_split('/;\s*$/m', $m[1] ?? '') as $sql) if (trim($sql) !== '') $db->exec($sql);
+ok($kept >= 2 && (int) $db->query('SELECT COUNT(*) FROM agotados_revision')->fetchColumn() === $kept
+    && (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'revisar'")->fetchColumn() === 0, 'reversión conserva el historial');
+$db->exec('DROP TABLE agotados_revision');
+$db->exec('DELETE FROM agotados');
+Agotados::queue($db, ['A-1'], 'agotado', 'admin');
+Agotados::flush($db);
+
 // Dos ciclos completos (hoja + visor + Google Fotos) sin cambiar nada
 $db->exec('DROP TABLE IF EXISTS products');
 $db->exec("CREATE TABLE products (sku VARCHAR(100) PRIMARY KEY, stock INT NULL, in_sheet TINYINT NOT NULL DEFAULT 1, cover_image_url VARCHAR(50) NOT NULL DEFAULT 'x')");
