@@ -18,6 +18,7 @@ $adminNavItems = [
     'pedidos' => ['/admin/pedidos', '🗄 Pedidos'],
     'registro' => ['/admin/registro', '🧾 Registro'],
 ];
+if (kyteInventoryEnabled()) $adminNavItems['conteo'] = ['/vender?v=productos&modo=inventario', '📍 Ubicaciones (demo)'];
 ?>
 <nav class="admin-nav">
     <?php foreach ($adminNavItems as $key => [$href, $label]): ?>
