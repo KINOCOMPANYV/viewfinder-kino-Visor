@@ -223,7 +223,7 @@
                                 </td>
                                 <td class="c-name">
                                     <?= e($p['name']) ?>
-                                    <div class="cell-muted only-mobile"><?= e(implode(' · ', array_filter([$p['brand'], $p['color'], 'Stock ' . (int) $p['stock']]))) ?></div>
+                                    <div class="cell-muted only-mobile"><?= e(implode(' · ', array_filter([$p['brand'], $p['color'], 'Stock ' . ($p['stock'] ?? '?')]))) ?></div>
                                 </td>
                                 <td class="cell-muted c-meta"><?= e($p['brand']) ?: '—' ?></td>
                                 <td class="cell-muted c-meta"><?= e($p['color']) ?: '—' ?></td>
@@ -243,7 +243,7 @@
                                         <?php endif; ?>
                                     </div>
                                 </td>
-                                <td class="cell-muted c-meta"><?= (int) $p['stock'] ?></td>
+                                <td class="cell-muted c-meta"><?= $p['stock'] === null ? '—' : (int) $p['stock'] ?></td>
                                 <td class="c-loc">
                                     <?php if ($p['in_sheet']): ?>
                                         <input type="text" class="form-input loc-input" maxlength="100" value="<?= e((string) $p['location']) ?>" data-code="<?= e($p['sku']) ?>" data-old="<?= e((string) $p['location']) ?>"

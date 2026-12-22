@@ -4,7 +4,7 @@
  *
  *   php scripts/preparar_hoja.php --subidas --hoja-en-vivo --db     (RECOMENDADO, en el servidor: usa lo que se subió a KINO)
  *   php scripts/preparar_hoja.php --hoja HOJA.csv|.xlsx --sys SYS.xlsx [--kyte KYTE.xlsx] [--drive LISTA.txt | --db]
- *   --subidas        SYS y KYTE = las últimas cargas hechas en Admin (Inventario: storage/inventario/ultimo.json o, en v2,
+ *   --subidas        SYS y KYTE = las últimas cargas hechas en Admin (Inventario: la última carga SYS aplicada, inventory_loads; en v2,
  *                    inventory_imports; Precios: storage/precios/ultimo.json), no archivos sueltos. Corre donde está la BD.
  *                                 [--salida carpeta] [--limite-filas N] [--fecha AAAA-MM-DD]
  *   --hoja-en-vivo   en vez de --hoja, descarga la Hoja master (MasterSheet::fetchCsv, necesita GOOGLE_SHEET_ID)
@@ -108,19 +108,32 @@ $sys = $kyteItems = $kyteCat = $kyteStock = [];
 if (!empty($o['subidas'])) {
     // Lo que se subió a KINO: resultado de la última carga SYS (y KYTE). Nunca archivos del PC.
     $uploadSys = null;
-    $f = BASE_DIR . '/storage/inventario/ultimo.json';
-    if (is_file($f)) { $uploadSys = json_decode((string) file_get_contents($f), true); $sysEstado = ($uploadSys['meta']['archivo'] ?? '?') . ' · ' . ($uploadSys['meta']['fecha'] ?? '?') . ' (Admin → Inventario)'; }
+    try {
+        $r = getDB()->query("SELECT id, file_name, applied_at, summary FROM inventory_loads WHERE source = 'SYS' AND status IN ('aplicada','pendiente','incompleta') ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        if ($r) { $uploadSys = $r; $sysEstado = $r['file_name'] . ' · ' . $r['applied_at'] . ' (Admin → Inventario)'; }
+    } catch (\Throwable $e) { /* sin esa tabla (v2) */ }
     if (!$uploadSys) {
         try {
             $r = getDB()->query("SELECT filename, created_at, result_json FROM inventory_imports WHERE status IN ('applied','partial') ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
             if ($r) { $uploadSys = json_decode($r['result_json'], true); $sysEstado = $r['filename'] . ' · ' . $r['created_at'] . ' (inventory_imports)'; }
         } catch (\Throwable $e) { /* sin esa tabla (main) */ }
     }
-    if (!$uploadSys || empty($uploadSys['paste'])) salir('no hay una carga SYS guardada en este servidor (storage/inventario/ultimo.json o inventory_imports). Corre el script donde está la BD de KINO, o usa --sys.');
+    if (!$uploadSys || (empty($uploadSys['paste']) && empty($uploadSys['id']))) salir('no hay una carga SYS aplicada en este servidor (Admin → Inventario). Corre el script donde está la BD de KINO, o usa --sys.');
     $f = BASE_DIR . '/storage/precios/ultimo.json';
     if (is_file($f)) { $uploadKyte = json_decode((string) file_get_contents($f), true); $kyteEstado = ($uploadKyte['meta']['archivo'] ?? '?') . ' · ' . ($uploadKyte['meta']['fecha'] ?? '?') . ' (Admin → Precios, ' . ($uploadKyte['meta']['origen'] ?? '?') . ')'; }
-    // Códigos que SYS tenía en la hoja: valor que quedó en la carga (STOCK_nuevo / PRICE_nuevo)
-    foreach ($uploadSys['paste'] as $p) {
+    if (!empty($uploadSys['id'])) { // main: filas confirmadas de la carga y códigos que faltaban en la hoja
+        $st = getDB()->prepare("SELECT sku, new_stock FROM inventory_load_rows WHERE load_id = ? AND applied > 0 AND in_sheet = 1");
+        $st->execute([$uploadSys['id']]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
+            $sys[] = ['line' => 0, 'code' => $p['sku'], 'desc' => '', 'stock' => (int) $p['new_stock'],
+                'price' => null, 'ya_en_hoja' => true];
+        }
+        foreach (json_decode((string) $uploadSys['summary'], true)['crear'] ?? [] as $r) {
+            $sys[] = ['line' => 0, 'code' => $r['code'], 'desc' => (string) $r['desc'], 'stock' => (int) $r['stock'], 'price' => $r['price']];
+        }
+    }
+    // v2: valor que quedó en la carga (STOCK_nuevo / PRICE_nuevo)
+    foreach ($uploadSys['paste'] ?? [] as $p) {
         if (($p['SKU'] ?? '') === '') continue;
         $sys[] = ['line' => $p['fila_hoja'], 'code' => $p['SKU'], 'desc' => '', 'stock' => (int) ($p['STOCK_nuevo'] ?? 0),
             'price' => $p['PRICE_nuevo'] ?? null, 'ya_en_hoja' => true];

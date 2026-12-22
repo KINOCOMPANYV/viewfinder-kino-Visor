@@ -21,13 +21,67 @@ function sheetWriteNote(callable $write): string
         foreach ($r['columnas'] as $col => $n) $parts[] = "{$n} en {$col}";
         return '✅ Hoja master actualizada: ' . ($r['celdas'] ? implode(', ', $parts) : 'ya estaba igual, nada que cambiar') . '.';
     } catch (\Throwable $e) {
-        return '⚠️ No se pudo escribir en la Hoja master: ' . $e->getMessage() . '. El visor sí quedó actualizado; puedes pegar la columna a mano.';
+        return '⚠️ No se pudo escribir en la Hoja master: ' . $e->getMessage() . '.';
     }
 }
 
 class SheetWriter
 {
     private const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
+
+    /** Solo pruebas (tests/): reemplaza la API de Google por una hoja simulada. En producción siempre null. */
+    public static ?Closure $transport = null;
+
+    /** Pestaña y valores actuales de la Hoja master. @return array{token:string, id:string, tab:string, values:array} */
+    public static function read(PDO $db, string $render = 'UNFORMATTED_VALUE'): array
+    {
+        $sheetId = env('GOOGLE_SHEET_ID', '');
+        if ($sheetId === '' && !self::$transport) throw new RuntimeException('falta GOOGLE_SHEET_ID en Railway');
+        $token = self::$transport ? 'prueba' : (new GoogleDriveService())->getValidToken($db);
+        if (!$token) throw new RuntimeException('Google no está conectado: conéctalo en Admin → Media y vuelve a intentar');
+
+        // Pestaña: la de GOOGLE_SHEET_GID o la primera
+        $meta = self::call('GET', self::API . rawurlencode($sheetId) . '?fields=sheets.properties(sheetId,title)', $token);
+        $gid = env('GOOGLE_SHEET_GID', '');
+        $title = null;
+        foreach ($meta['sheets'] ?? [] as $s) {
+            if ($gid === '' || (string) $s['properties']['sheetId'] === $gid) { $title = $s['properties']['title']; break; }
+        }
+        if ($title === null) throw new RuntimeException('no encontré la pestaña de la Hoja master');
+        $tab = "'" . str_replace("'", "''", $title) . "'";
+        $values = self::call('GET', self::API . rawurlencode($sheetId) . '/values/' . rawurlencode($tab . '!A1:ZZ') . '?valueRenderOption=' . $render, $token)['values'] ?? [];
+        return ['token' => $token, 'id' => $sheetId, 'tab' => $tab, 'values' => $values];
+    }
+
+    /**
+     * Escritura con comprobación (cargas de inventario): lee, comprueba, respalda, vuelve a leer y comprobar, y escribe.
+     * $build(values) devuelve ['diffs' => string[], 'cells' => [[fila, columna, valor]]] (índices desde 0).
+     * $strict: si hay diferencias no se escribe nada. $before() deja constancia antes de la última lectura; $undo() la quita
+     * si esa lectura encuentra diferencias. Sin respaldo en Drive no se escribe, aunque sea una sola celda.
+     * Sheets no tiene escritura condicional: queda la fracción de segundo entre la última lectura y el envío.
+     * @return array{diffs: string[], cells: int}
+     */
+    public static function writeChecked(PDO $db, callable $build, string $reason, bool $strict, callable $before, callable $undo, ?callable $sending = null): array
+    {
+        $first = self::read($db, 'FORMULA');
+        $plan = $build($first['values']);
+        if ($strict && $plan['diffs']) return ['diffs' => $plan['diffs'], 'cells' => 0];
+        if ($plan['cells']) {
+            if (self::$transport) (self::$transport)('BACKUP', $reason, null);
+            else SheetBackup::save($db, SheetBackup::rowsToCsv($first['values']), $reason); // lanza si Drive falla
+        }
+        $before();
+        // Última lectura pegada al envío: nada lento entre las dos
+        ['token' => $token, 'id' => $sheetId, 'tab' => $tab, 'values' => $values] = self::read($db, 'FORMULA');
+        $plan = $build($values);
+        if ($strict && $plan['diffs']) { $undo(); return ['diffs' => $plan['diffs'], 'cells' => 0]; }
+        $data = array_map(fn($c) => ['range' => $tab . '!' . self::colLetter($c[1]) . ($c[0] + 1), 'values' => [[$c[2]]]], $plan['cells']);
+        // Un solo envío, sin bloques: entre bloques alguien podría cambiar una celda que aún no se ha enviado
+        if ($data && $sending) $sending(); // desde aquí puede haber llegado algo a Google
+        if ($data) self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token, ['valueInputOption' => 'RAW', 'data' => $data]);
+        if ($data && !self::$transport) SheetBackup::requestSync($db);
+        return ['diffs' => $plan['diffs'], 'cells' => count($data)];
+    }
 
     /**
      * $columns: encabezado de la hoja (ej. 'PRICE_SUGGESTED') => [SKU de la hoja => valor nuevo].
@@ -36,23 +90,7 @@ class SheetWriter
      */
     public static function writeColumns(PDO $db, array $columns): array
     {
-        $sheetId = env('GOOGLE_SHEET_ID', '');
-        if ($sheetId === '') throw new RuntimeException('falta GOOGLE_SHEET_ID en Railway');
-        $token = (new GoogleDriveService())->getValidToken($db);
-        if (!$token) throw new RuntimeException('Google no está conectado: conéctalo en Admin → Media y vuelve a subir el archivo');
-
-        // Pestaña: la de GOOGLE_SHEET_GID o la primera
-        $meta = self::call('GET', self::API . rawurlencode($sheetId) . '?fields=sheets.properties(sheetId,title)', $token);
-        $gid = env('GOOGLE_SHEET_GID', '');
-        $title = null;
-        foreach ($meta['sheets'] ?? [] as $s) {
-            if ($title === null || ($gid !== '' && (string) $s['properties']['sheetId'] === $gid)) $title = $s['properties']['title'];
-            if ($gid === '' || (string) $s['properties']['sheetId'] === $gid) break;
-        }
-        if ($title === null) throw new RuntimeException('no encontré la pestaña de la Hoja master');
-        $tab = "'" . str_replace("'", "''", $title) . "'";
-
-        $vals = self::call('GET', self::API . rawurlencode($sheetId) . '/values/' . rawurlencode($tab . '!A1:ZZ') . '?valueRenderOption=UNFORMATTED_VALUE', $token)['values'] ?? [];
+        ['token' => $token, 'id' => $sheetId, 'tab' => $tab, 'values' => $vals] = self::read($db);
         $head = array_map(fn($h) => strtoupper(trim((string) $h)), $vals[0] ?? []);
         $skuCol = array_search('SKU', $head, true);
         if ($skuCol === false) throw new RuntimeException('la Hoja master no tiene columna SKU');
@@ -82,7 +120,8 @@ class SheetWriter
         if (!$data) return ['celdas' => 0, 'columnas' => $count];
         // Respaldo antes de escribir. Cambios grandes (archivos SYS/KYTE): obligatorio, sin respaldo no se escribe.
         // Cambios de 1-5 celdas (Ubicación): como mucho uno cada 10 min y, si Drive falla, se escribe igual.
-        if (count($data) > 5) {
+        if (self::$transport) { /* prueba: sin respaldo en Drive */ }
+        elseif (count($data) > 5) {
             SheetBackup::save($db, SheetBackup::rowsToCsv($vals), 'antes-de-' . implode('-', array_keys($columns)));
         } elseif (SheetBackup::age($db) > 600) {
             try { SheetBackup::save($db, SheetBackup::rowsToCsv($vals), 'antes-de-' . implode('-', array_keys($columns))); } catch (\Throwable $e) { /* no frenar una Ubicación */ }
@@ -91,7 +130,7 @@ class SheetWriter
             self::call('POST', self::API . rawurlencode($sheetId) . '/values:batchUpdate', $token,
                 ['valueInputOption' => 'RAW', 'data' => $chunk]);
         }
-        SheetBackup::requestSync($db);
+        if (!self::$transport) SheetBackup::requestSync($db);
         return ['celdas' => count($data), 'columnas' => $count];
     }
 
@@ -153,7 +192,7 @@ class SheetWriter
             $line = array_fill(0, $width, '');
             $line[$idx['SKU']] = $r['code'];
             if ($idx['NAME'] !== false) $line[$idx['NAME']] = $r['desc'];
-            if ($idx['STOCK'] !== false) $line[$idx['STOCK']] = (int) $r['stock'];
+            if ($idx['STOCK'] !== false && isset($r['stock'])) $line[$idx['STOCK']] = (int) $r['stock'];
             if ($idx['PRICE'] !== false && ($r['price'] ?? 0) > 0) $line[$idx['PRICE']] = $r['price'] + 0;
             $fk = InventoryImport::familyKey($r['code']);
             if ($fk !== '' && isset($fam[$fk])) {
@@ -218,6 +257,7 @@ class SheetWriter
 
     private static function call(string $method, string $url, string $token, ?array $body = null): array
     {
+        if (self::$transport) return (self::$transport)($method, $url, $body);
         $ch = curl_init($url);
         $headers = ["Authorization: Bearer {$token}"];
         if ($body !== null) $headers[] = 'Content-Type: application/json';
