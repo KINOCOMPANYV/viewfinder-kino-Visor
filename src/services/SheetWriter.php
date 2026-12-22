@@ -12,19 +12,6 @@ require_once __DIR__ . '/GoogleDriveService.php';
 require_once __DIR__ . '/InventoryImport.php';
 require_once __DIR__ . '/SheetBackup.php';
 
-/** Texto del resultado de escribir en la Hoja master (para meta['hoja']) */
-function sheetWriteNote(callable $write): string
-{
-    try {
-        $r = $write();
-        $parts = [];
-        foreach ($r['columnas'] as $col => $n) $parts[] = "{$n} en {$col}";
-        return '✅ Hoja master actualizada: ' . ($r['celdas'] ? implode(', ', $parts) : 'ya estaba igual, nada que cambiar') . '.';
-    } catch (\Throwable $e) {
-        return '⚠️ No se pudo escribir en la Hoja master: ' . $e->getMessage() . '.';
-    }
-}
-
 class SheetWriter
 {
     private const API = 'https://sheets.googleapis.com/v4/spreadsheets/';

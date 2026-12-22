@@ -19,6 +19,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   3 envío más rápido, 4 estética consistente, 5 app instalable, 6 búsqueda inteligente. Hechas: etapas 1 (#34), 2 (#35), 3 (#36) y 4 (#37).
 
 ## Decisiones vigentes (del dueño)
+- **Fase 3 de unificación** (2026-12-22): solo main escribe la Hoja master y Shopify (TABLASK #80 y v2 #250, sin fusionar hasta el piloto). Detalle y orden de fusión en `docs/AUDITORIA_FASE3.md`.
 - 2026-12-22 (fase 2, PR sin fusionar): Admin → 🛍 Shopify publica desde la Hoja master (reserva 3; vacío o dudoso no se toca; precios solo si se marcan; enviar requiere `SHOPIFY_ENVIO=1`). Ver `docs/SHOPIFY.md` y `docs/AUDITORIA_FASE2.md`.
 - 2026-12-21: la Hoja master es la **única** fuente de stock (reemplaza el respaldo SYS para «Solo Drive»); las cargas de inventario no cambian precios (fase 1 del plan de unificación).
 - **Hoja master: respaldo + sync automático** (2026-12-19): cada vez que cambia la Hoja master (la escriba el visor o alguien a mano) se guarda un CSV en Drive («Respaldos Hoja master (visor)») y se sincroniza hoja y luego portadas, sin botones. Si el visor escribe >5 celdas y el respaldo falla, no escribe. Nota: la escritura del visor deja la hoja nueva en ≤10 min incluso si falla el arranque en segundo plano.
@@ -461,3 +462,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-19 Plan agotados visor ↔ KINO CATÁLOGO CONTROL (Google Fotos): `docs/PLAN_AGOTADOS.md`.
 - 2026-12-19 Agotados → Google Fotos, etapas 1 y 2 (PR #271): ver `docs/PLAN_AGOTADOS.md`.
 - 2026-12-19 Agotados «inteligente» (dueño): Admin → Agotados lista lo que el sistema ya sabe (stock 0, con foto) por carpeta, con «Mandar» uno por uno, por carpeta y todos los nuevos por lotes; «volvieron a tener stock» → devolver al álbum. Ojo: `products.stock` es INT NOT NULL DEFAULT 0, así que un STOCK vacío en la hoja cuenta como agotado (igual que «Out stock»).
+- 2026-12-22: fase 3 preparada (bloqueos en TablasK y v2, auditoría; se borró código sin uso de cargas viejas).

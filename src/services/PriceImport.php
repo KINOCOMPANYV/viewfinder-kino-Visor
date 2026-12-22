@@ -4,8 +4,7 @@
  * y lo cruza con PRICE_SUGGESTED de la «Hoja master» (el precio que muestra el visor; decisión del dueño 2026-11-20).
  * Arma: lista de cambios, avisos (repetidos, faltantes) y la columna PRICE_SUGGESTED para pegar en la Hoja master.
  * El archivo SYS va en Admin → 📦 Inventario (su precio va a PRICE y no se muestra).
- * Al subir el archivo se aplica solo en el visor (applyToVisor): precio editado (price_manual = 1); cuando la Hoja
- * master ya tiene ese mismo precio, el sync quita la marca sola (MasterSheet::upsert) y la Hoja master vuelve a mandar.
+ * Solo compara y genera reportes: no cambia precios ni inventario.
  *
  * Código: columna Código; si está vacía (KYTE), la primera palabra del Nombre («K-001-4 RELOJ KARDOO…» → K-001-4), solo si tiene números («RELOJ JESOU…» queda en `sin_codigo`).
  * Cruce: código exacto, luego clave normalizada («M:», «M», «M-» iguales) — InventoryImport::exactKey/looseKey.
@@ -209,27 +208,6 @@ class PriceImport
             }
         }
         return $out;
-    }
-
-    /**
-     * Guarda los precios nuevos en el visor como precio editado, y pone precio a los productos «Solo Drive»
-     * (fuera de la Hoja master) que están en el archivo. @return int productos actualizados
-     */
-    public static function applyToVisor(PDO $db, array $changes, array $outside = []): int
-    {
-        $st = $db->prepare("UPDATE products SET price_suggested = ?, price_manual = 1, updated_at = NOW() WHERE sku = ? AND in_sheet = 1");
-        $so = $db->prepare("UPDATE products SET price_suggested = ?, updated_at = NOW() WHERE id = ? AND in_sheet = 0 AND NOT (price_suggested <=> ?)");
-        $n = 0;
-        $db->beginTransaction();
-        foreach ($changes as $sku => $p) { $st->execute([$p, (string) $sku]); $n += $st->rowCount(); }
-        if ($outside) {
-            foreach ($db->query("SELECT id, sku FROM products WHERE in_sheet = 0") as $r) {
-                $p = $outside[InventoryImport::looseKey($r['sku'])] ?? null;
-                if ($p) { $so->execute([$p, $r['id'], $p]); $n += $so->rowCount(); }
-            }
-        }
-        $db->commit();
-        return $n;
     }
 
     public static function reportXlsx(array $result): string
