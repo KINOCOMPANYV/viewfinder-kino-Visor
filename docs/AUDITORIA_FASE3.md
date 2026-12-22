@@ -2,20 +2,22 @@
 
 Hecha por Claude. **Nada fusionado; no se cambió producción, credenciales ni servicios.**
 
+Codex aprobó #250 y #279 en revisión estática. Falta su revisión de #80.
+
 Contexto informado por el dueño: Codex confirmó la actualización real de Shopify desde main (465 cambios verificados, sin tocar precios). No se volvió a comprobar aquí.
 
 ## Qué auditar
 | PR | Base | Commit |
 |---|---|---|
 | [Visor #250](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/250) | `v2` `1322496` | `8ca629b` |
-| [TABLASK #80](https://github.com/kinotracemaster-ux/TABLASK/pull/80) | `main` `5b09373` | `79c2b72` |
+| [TABLASK #80](https://github.com/kinotracemaster-ux/TABLASK/pull/80) | `main` `5b09373` | `aa0021e` (antes `79c2b72`) |
 | [Visor #279](https://github.com/KINOCOMPANYV/viewfinder-kino-Visor/pull/279) | `main` `2c38f0f` | código en `e380d57`; después solo este documento |
 
 ## Cambios
 | PR | Qué |
 |---|---|
 | #250 (v2) | Se borra `ShopifySync::send` y toda `mutation` queda rechazada; `/admin/shopify` solo muestra historial (sin formularios); fuera del menú. `SheetWriter` se niega a escribir en la Hoja master real (sigue usando su copia) |
-| TABLASK #80 | Master/Maestra en solo lectura; el conector rechaza toda `mutation` de Shopify; la pantalla principal solo compara |
+| TABLASK #80 | Master/Maestra en solo lectura; el conector rechaza toda `mutation` de Shopify; la pantalla principal solo compara; botones de escritura ocultos y avisos sin pedir aprobaciones |
 | #279 (main) | Este documento; se borran `PriceImport::applyToVisor` y `sheetWriteNote` (sin uso desde #277) |
 
 **Se conservan las credenciales y servicios de V2** (producción todavía depende de ellos): no quitar `SHOPIFY_*` ni apagar nada.
@@ -25,9 +27,11 @@ Contexto informado por el dueño: Codex confirmó la actualización real de Shop
 |---|---|
 | v2 `/admin/shopify` (POST) | Rechazado. No hay cron ni script que envíe |
 | v2 cargas SYS, `/api/inventario/subir`, KYTE, Ubicación | Escriben solo en la base y la copia V2 |
-| TablasK botones de envío (Flujos, Actualizar Maestra, Sync Maestra, modal Shopify) | **Siguen visibles** en `/admin/*`, pero el servidor los rechaza |
+| TablasK botones de envío (Flujos, Actualizar Maestra, Sync Maestra, modal Shopify) | **Ocultos** (queda un aviso «Solo comparación»); las vistas previas siguen |
 | TablasK tarea automática (modo «auto») | No corre; el modo «review» solo calcula |
 | TablasK `/api/intake/push`, carga por lotes | La escritura en Master se rechaza |
+| TablasK aprobar una revisión | Con ambas restricciones se rechaza y queda pendiente; Telegram y la pantalla no piden aprobar |
+| TablasK hojas hijas y canales API | Se conservan |
 | main | Shopify solo por Admin → 🛍 Shopify (manual, sin cron). Hoja master: Admin → Inventario y Pedidos bodega (Ubicación) |
 
 ## PR obsoletos
@@ -37,7 +41,9 @@ Contexto informado por el dueño: Codex confirmó la actualización real de Shop
 ## Pruebas puntuales
 | Prueba | Resultado |
 |---|---|
-| TablasK `pytest` (incluye: ninguna `mutation` ni escritura en Master sale) y compilación de la pantalla | 308 pasan; compila |
+| TablasK `pytest` y compilación de la pantalla | 309 pasan; compila |
+| Integral por la API con ambas restricciones: comparar funciona; aprobar, enviar y escribir Master se rechazan; nada se escribe | pasa |
+| TablasK `npm run lint` | No corre: el repo no tiene configuración de ESLint (ya era así) |
 | v2: `php -l`, `shopify_plan_test`, pantalla de historial renderizada sin formularios | pasan |
 | v2: `SheetWriter` rechaza el ID de la Hoja master real; `sku_match_test` | pasan |
 | v2: `inventory_sync_test`, `inventory_view_test` | **fallan igual en `v2` sin estos cambios** |
