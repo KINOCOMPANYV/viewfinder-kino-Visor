@@ -8,6 +8,15 @@
  */
 require_once __DIR__ . '/../services/Agotados.php';
 
+/** Códigos que la Hoja master en vivo no respalda (fase 4): no se envían, quedan en «revisar» con el motivo. */
+function agotadosRevisarNote(array $r): string
+{
+    if (empty($r['revisar'])) return '';
+    $list = [];
+    foreach (array_slice($r['revisar'], 0, 20, true) as $c => $why) $list[] = "$c ($why)";
+    return ' ⚠️ No enviados, revisar la Hoja master: ' . implode('; ', $list) . (count($r['revisar']) > 20 ? '…' : '') . '.';
+}
+
 $db = getDB();
 $msg = null;
 $err = null;
@@ -32,7 +41,7 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($r['error']) return "Se anotaron {$n} {$label} ({$what}), pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.';
         $m = "✅ {$n} {$label} ({$what}): enviados {$r['sent']}" . ($r['pending'] ? ", faltan {$r['pending']} (se mandan solos cada 5 min)" : '') . '.';
         if ($r['not_found']) $m .= ' Sin foto aún en los álbumes: ' . count($r['not_found']) . ' (el robot los quita cuando los aprenda).';
-        return $m;
+        return $m . agotadosRevisarNote($r);
     };
     if (!verifyCsrf()) {
         $err = 'Token CSRF inválido. Recarga la página.';
@@ -56,7 +65,8 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($post === 'reintentar') {
         $r = Agotados::flushAll($db, 3, 25);
-        $msg = $r['sent'] ? "✅ Se enviaron {$r['sent']} códigos." : ($r['error'] ?: 'No había nada pendiente.');
+        $msg = $r['sent'] ? "✅ Se enviaron {$r['sent']} códigos." : ($r['error'] ?: ($r['revisar'] ? '' : 'No había nada pendiente.'));
+        $msg .= agotadosRevisarNote($r);
     } elseif (!in_array($post, ['previo', 'enviar'], true)) {
         $err = 'Acción desconocida.';
     } elseif (!$codes) {
@@ -72,8 +82,9 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $n = Agotados::queue($db, $codes, $mode, 'admin', 'admin');
         $r = Agotados::flush($db, 20);
-        $msg = $r['sent'] ? "✅ Se mandaron {$n} códigos a Google Fotos ($mode)." : "Se anotaron {$n} códigos, pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.';
+        $msg = $r['sent'] ? "✅ Se mandaron {$n} códigos a Google Fotos ($mode)." : ($r['error'] ? "Se anotaron {$n} códigos, pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.' : "No se mandó ningún código.");
         if ($r['not_found']) $msg .= ' Sin foto en los álbumes (el robot los quitará cuando los aprenda): ' . implode(', ', array_slice($r['not_found'], 0, 30)) . '.';
+        $msg .= agotadosRevisarNote($r);
     }
     if ($preview === null) {
         $_SESSION['agotados_flash'] = [$msg, $err];
@@ -90,6 +101,17 @@ if ($tableOk) {
     $pending = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
 }
 $configured = Agotados::configured();
+// Modo comparación (fase 4): solo lectura, dos ciclos
+$cmp = null;
+if (isset($_GET['comparar'])) {
+    require_once __DIR__ . '/../services/MasterCompare.php';
+    try {
+        @set_time_limit(180);
+        $cmp = MasterCompare::cycles($db, 2);
+    } catch (\Throwable $e) {
+        $err = 'No se pudo comparar: ' . $e->getMessage();
+    }
+}
 $sys = [];
 $byFolder = [];
 $back = [];
@@ -135,7 +157,7 @@ if ($tableOk) {
         .ag-table th { color:var(--color-text-muted); font-weight:600; font-size:0.78rem; }
         .ag-table .code { font-weight:700; white-space:nowrap; }
         .ag-table .muted { color:var(--color-text-muted); }
-        .ag-st-enviado { color:#34a853; } .ag-st-pendiente { color:#f5a623; } .ag-st-error { color:var(--color-danger); }
+        .ag-st-enviado { color:#34a853; } .ag-st-pendiente { color:#f5a623; } .ag-st-error { color:var(--color-danger); } .ag-st-revisar { color:#f5a623; }
     </style>
 </head>
 
@@ -159,6 +181,24 @@ if ($tableOk) {
             <?php if (!$configured): ?>
                 <div class="ag-msg err">Falta conectar con el panel de Google Fotos: pon <b>AGOTADOS_API_URL</b> y <b>AGOTADOS_API_TOKEN</b> en las variables de Railway. Mientras tanto los códigos solo se anotan.</div>
             <?php endif; ?>
+
+            <section class="ag-card">
+                <p><b>Comparar con la Hoja master</b> (solo mira: no cambia inventario, hoja, precios, Shopify ni Google Fotos).</p>
+                <a class="btn btn-sm btn-secondary" href="/admin/agotados?comparar=1">🔎 Comparar ahora (2 ciclos)</a>
+                <?php if ($cmp): $last = $cmp['ultimo']; ?>
+                    <p><?= $cmp['estable'] ? '✅ Los dos ciclos dieron el mismo resultado.' : '⚠️ El resultado cambió entre ciclos: vuelve a comparar antes de actuar.' ?>
+                        <?= number_format($last['leidos'], 0, ',', '.') ?> códigos en la hoja · <b><?= count($last['rows']) ?></b> diferencias.</p>
+                    <?php foreach (MasterCompare::TIPOS as $tipo => $label): if (!$last['counts'][$tipo]) continue; ?>
+                        <details><summary><?= e($label) ?>: <b><?= (int) $last['counts'][$tipo] ?></b></summary>
+                            <table><thead><tr><th>Código</th><th>Hoja master</th><th>Visor</th><th>Nota</th></tr></thead><tbody>
+                            <?php foreach (array_slice(array_values(array_filter($last['rows'], fn($x) => $x['tipo'] === $tipo)), 0, 300) as $x): ?>
+                                <tr><td><?= e($x['sku']) ?></td><td><?= e((string) ($x['master'] ?? '—')) ?></td><td><?= e((string) ($x['visor'] ?? '—')) ?></td><td><?= e($x['nota']) ?></td></tr>
+                            <?php endforeach; ?>
+                            </tbody></table>
+                        </details>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </section>
 
             <form method="post" action="/admin/agotados">
                 <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">

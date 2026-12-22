@@ -15,6 +15,7 @@
  *   php scripts/cli_sync.php rapido     = revisión barata (cada SYNC_QUICK_MINUTES): si el contenido de la hoja cambió, la respalda
  *                                         en Drive y sincroniza hoja + portadas; solo recorre Drive si la API de cambios dice que
  *                                         algo cambió dentro de la carpeta. SheetWriter la lanza también al escribir la hoja.
+ *   php scripts/cli_sync.php comparar [ciclos] [pausa_seg] = fase 4: compara Hoja master ↔ visor ↔ Google Fotos SIN escribir nada (2 ciclos)
  *   php scripts/cli_sync.php agotados   = reintenta enviar a Google Fotos (KINO CATÁLOGO CONTROL) los agotados que quedaron pendientes
  * Ejecuta el MISMO controlador que el botón del admin (con su seguro de "no ocultar medio catálogo").
  * Un proceso por paso: los controladores terminan con exit al responder.
@@ -43,6 +44,19 @@ if ($step === 'carpetas') {
     $link = $s['product_covers_cleared'] ? DriveIndex::relink($db) : null;
     echo '[' . date('Y-m-d H:i:s') . '] Sincronizar carpetas: ' . json_encode($s + ['relinked' => (bool) $link]) . "\n";
     exit(0);
+}
+if ($step === 'comparar') { // solo lectura
+    require_once __DIR__ . '/../src/services/MasterCompare.php';
+    try {
+        $r = MasterCompare::cycles(getDB(), min(10, max(2, (int) ($argv[2] ?? 2))), max(0, (int) ($argv[3] ?? 0)));
+    } catch (Throwable $e) {
+        fwrite(STDERR, 'Comparación no realizada: ' . $e->getMessage() . "\n");
+        exit(1);
+    }
+    foreach ($r['ciclos'] as $i => $c) echo 'Ciclo ' . ($i + 1) . " {$c['at']}: {$c['total']} diferencias " . json_encode($c['counts']) . ' huella ' . substr($c['fingerprint'], 0, 12) . "\n";
+    echo ($r['estable'] ? 'ESTABLE: mismas diferencias en todos los ciclos.' : 'CAMBIÓ entre ciclos: revisar antes de actuar.') . "\n";
+    foreach (array_slice($r['ultimo']['rows'], 0, 200) as $x) echo "{$x['tipo']}\t{$x['sku']}\t" . ($x['master'] ?? '') . "\t" . ($x['visor'] ?? '') . "\n";
+    exit($r['estable'] ? 0 : 2);
 }
 if ($step === 'agotados') {
     require_once __DIR__ . '/../src/services/Agotados.php';

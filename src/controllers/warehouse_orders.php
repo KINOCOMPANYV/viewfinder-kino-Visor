@@ -105,7 +105,7 @@ if ($woAction === 'agotado') { // el alistador o una lista manda agotados al rob
     }
     Agotados::queue($db, $codes, $act, $src, $cut($input['who'] ?? '', 100), $cut($input['order'] ?? '', 80));
     $r = Agotados::flush($db, 6);
-    jsonResponse(['ok' => true, 'queued' => count($codes), 'sent' => $r['sent'] > 0, 'error' => $r['error'], 'not_found' => $r['not_found']]);
+    jsonResponse(['ok' => true, 'queued' => count($codes), 'sent' => $r['sent'] > 0, 'error' => $r['error'], 'not_found' => $r['not_found'], 'revisar' => $r['revisar']]);
 }
 if ($woAction === 'setloc') { // POST {code, ubicacion}: escribe en la Hoja master y luego en el visor (si la hoja falla, no se guarda nada)
     $code = trim((string) ($input['code'] ?? ''));

@@ -378,7 +378,7 @@
             if (!r.ok) throw new Error(j.error || 'error ' + r.status);
             if (action === 'agotado') { SOLD[code] = true; l.qty = 0; if (!/agotado/i.test(l.note)) l.note = (l.note ? l.note + ' · ' : '') + 'Agotado'; }
             else { delete SOLD[code]; l.note = l.note.replace(/(\s·\s)?Agotado/i, '').trim(); }
-            msg((action === 'agotado' ? '🚫 ' : '↩ ') + code + (j.sent ? ' enviado a Google Fotos.' : ' anotado; ' + (j.error || 'se enviará en unos minutos') + ''));
+            msg((action === 'agotado' ? '🚫 ' : '↩ ') + code + (j.revisar && j.revisar[code] ? ' NO enviado, revisar la Hoja master: ' + j.revisar[code] : j.sent ? ' enviado a Google Fotos.' : ' anotado; ' + (j.error || 'se enviará en unos minutos')));
             $('pbMsg').dataset.keep = '1'; setTimeout(() => { delete $('pbMsg').dataset.keep; }, 6000);
             refresh();
         } catch (e) { msg('⚠️ No se mandó ' + code + ': ' + (e && e.message ? e.message : e)); }
