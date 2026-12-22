@@ -21,8 +21,8 @@ final class MasterCompare
         'duplicado' => 'Código repetido en la Hoja master',
         'falta_visor' => 'En la Hoja master, no en el visor',
         'solo_visor' => 'En el visor como de la hoja, ya no está en la hoja',
-        'retirar' => 'Agotado en la Hoja master, aún no retirado de Google Fotos',
-        'devolver' => 'Retirado de Google Fotos, pero la Hoja master tiene stock',
+        'retirar' => 'Agotado en la Hoja master, sin solicitud de retiro',
+        'devolver' => 'Retiro solicitado (sin confirmar), pero la Hoja master tiene stock',
         'fotos_revisar' => 'Movimiento de Google Fotos sobre un código sin dato confiable',
     ];
 

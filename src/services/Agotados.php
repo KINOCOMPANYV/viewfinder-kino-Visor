@@ -58,24 +58,33 @@ final class Agotados
     }
 
     /**
-     * Envía lo pendiente. Devuelve ['sent' => n, 'failed' => n, 'pending' => n, 'error' => '', 'not_found' => [...]].
+     * Faltante físico que reporta el alistador: queda solo como reporte («revisar»). No toca el pedido, el stock ni Google Fotos.
+     */
+    public static function reportShortage(PDO $db, array $codes, string $who = '', string $ref = ''): int
+    {
+        $ins = $db->prepare("INSERT INTO agotados (code, action, source, who, order_ref, status, response) VALUES (?, 'faltante', 'alistador', ?, ?, 'revisar', 'Faltante físico reportado: verificar en la Hoja master')");
+        $n = 0;
+        foreach (self::parseCodes($codes) as $c) {
+            $ins->execute([$c, mb_substr($who, 0, 100), mb_substr($ref, 0, 80)]);
+            $n++;
+        }
+        return $n;
+    }
+
+    /**
+     * Envía lo pendiente. «enviado» = el panel recibió la solicitud; NO confirma que la foto ya se retiró o devolvió. Devuelve ['sent' => n, 'failed' => n, 'pending' => n, 'error' => '', 'not_found' => [...]].
      * $timeout = segundos de espera al panel (corto cuando lo pide una pantalla).
      */
-    public static function flush(PDO $db, int $timeout = 8, ?array $master = null): array
+    public static function flush(PDO $db, int $timeout = 8): array
     {
-        $res = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'error' => '', 'not_found' => [], 'revisar' => []];
+        $res = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'error' => '', 'not_found' => [], 'revisar' => [], 'confirmed' => []];
         $url = self::endpoint();
         $token = (string) env('AGOTADOS_API_TOKEN', '');
         $rows = $db->query("SELECT id, code, action FROM agotados WHERE status = 'pendiente' ORDER BY id LIMIT " . self::MAX_BATCH)->fetchAll(PDO::FETCH_ASSOC);
         if (!$rows) return $res;
-        if ($url === '' || $token === '') {
-            $res['pending'] = count($rows);
-            $res['error'] = 'Falta conectar con Google Fotos (variables AGOTADOS_API_URL y AGOTADOS_API_TOKEN en Railway).';
-            return $res;
-        }
         // Volver a validar contra la Hoja master en vivo. Sin lectura válida no se envía nada (queda pendiente).
         try {
-            $master ??= self::masterIndex($db);
+            $master = self::masterIndex($db); // se relee antes de cada lote
         } catch (\Throwable $e) {
             $res['pending'] = count($rows);
             $res['error'] = 'No se pudo releer la Hoja master (' . $e->getMessage() . '). No se envió nada; se reintenta solo.';
@@ -83,6 +92,7 @@ final class Agotados
         }
         $all = $rows;
         [$rows, $skip] = self::validate($rows, $master);
+        $res['confirmed'] = array_column($rows, 'code'); // la Hoja master respalda estos (no dice nada sobre Google Fotos)
         if ($skip) {
             $st = $db->prepare("UPDATE agotados SET status = 'revisar', response = ? WHERE id = ? AND status = 'pendiente'");
             $codes = array_column($all, 'code', 'id');
@@ -94,6 +104,11 @@ final class Agotados
         }
         if (!$rows) {
             $res['pending'] = (int) $db->query("SELECT COUNT(*) FROM agotados WHERE status = 'pendiente'")->fetchColumn();
+            return $res;
+        }
+        if ($url === '' || $token === '') {
+            $res['pending'] = count($rows); // Master ya validó; falta el panel
+            $res['error'] = 'Falta conectar con Google Fotos (variables AGOTADOS_API_URL y AGOTADOS_API_TOKEN en Railway).';
             return $res;
         }
         $body = ['agotados' => [], 'disponibles' => []];
@@ -123,6 +138,10 @@ final class Agotados
             $summary = mb_substr('retiros ' . (int) ($json['retiros'] ?? 0) . ', restauraciones ' . (int) ($json['restauraciones'] ?? 0)
                 . ($nf ? ', sin foto aún: ' . count($nf) : ''), 0, 400);
             $db->exec("UPDATE agotados SET status = 'enviado', sent_at = NOW(), attempts = attempts + 1, response = " . $db->quote($summary) . " WHERE id IN ($in)");
+            if ($nf) {
+                $st = $db->prepare("UPDATE agotados SET response = 'El panel no encontró su foto' WHERE id IN ($in) AND code = ?");
+                foreach ($nf as $c) $st->execute([$c]);
+            }
             $res['sent'] = count($ids);
             $res['not_found'] = $nf;
             return $res;
@@ -217,12 +236,8 @@ final class Agotados
     public static function flushAll(PDO $db, int $rounds = 3, int $timeout = 25): array
     {
         $tot = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'error' => '', 'not_found' => [], 'revisar' => []];
-        $master = null;
         for ($i = 0; $i < $rounds; $i++) {
-            if ($master === null && $db->query("SELECT 1 FROM agotados WHERE status = 'pendiente' LIMIT 1")->fetchColumn() && self::configured()) {
-                try { $master = self::masterIndex($db); } catch (\Throwable $e) { /* flush() lo reporta y no envía */ }
-            }
-            $r = self::flush($db, $timeout, $master);
+            $r = self::flush($db, $timeout);
             $tot['sent'] += $r['sent'];
             $tot['failed'] += $r['failed'];
             $tot['not_found'] = array_merge($tot['not_found'], $r['not_found']);

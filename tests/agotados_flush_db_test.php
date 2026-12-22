@@ -46,6 +46,37 @@ $hoja[1][1] = 0;
 Agotados::flushAll($db);
 ok($status('A-1') === 'revisar' && Agotados::lastStates($db)['A-1']['action'] === 'agotado', 'devolución rechazada no olvida que la foto sigue retirada');
 
+// Contradicción: se registra y no confirma (la pantalla no cambia la cantidad). Faltante físico: reporte aparte.
+$db->exec('DELETE FROM agotados');
+Agotados::queue($db, ['A-2'], 'agotado', 'alistador');
+$r = Agotados::flush($db);
+ok($r['confirmed'] === [] && isset($r['revisar']['A-2']) && $status('A-2') === 'revisar', 'contradicción registrada y sin confirmar');
+$sentBefore = file_get_contents($log);
+Agotados::reportShortage($db, ['A-2'], 'Ana', '12');
+$r = Agotados::flush($db);
+clearstatcache();
+ok($db->query("SELECT COUNT(*) FROM agotados WHERE action = 'faltante' AND status = 'revisar'")->fetchColumn() == 1 && file_get_contents($log) === $sentBefore && Agotados::lastStates($db) === [], 'faltante físico: solo reporte, nada a Google Fotos');
+
+// La hoja cambia entre el primer y el segundo lote: el segundo se valida con la lectura nueva
+$db->exec('DELETE FROM agotados');
+$codes = [];
+$hoja = [['SKU', 'STOCK']];
+for ($i = 1; $i <= 501; $i++) { $codes[] = "L-$i"; $hoja[] = ["L-$i", 0]; }
+Agotados::queue($db, $codes, 'agotado', 'admin');
+$reads = 0;
+$base = SheetWriter::$transport;
+SheetWriter::$transport = function (string $m, string $u) use (&$reads, &$hoja, $base) {
+    if ($m === 'GET' && !str_contains($u, 'fields=sheets') && ++$reads === 2) $hoja[501][1] = 9; // L-501 recupera stock
+    return $base($m, $u);
+};
+$r = Agotados::flushAll($db);
+ok($reads === 2 && $r['sent'] === 500 && $status('L-501') === 'revisar', 'Master se relee antes de cada lote');
+SheetWriter::$transport = $base;
+$hoja = [['SKU', 'STOCK'], ['A-1', 0], ['A-2', 3], ['A-3', '']];
+$db->exec('DELETE FROM agotados');
+Agotados::queue($db, ['A-1'], 'agotado', 'admin');
+Agotados::flush($db);
+
 // Dos ciclos completos (hoja + visor + Google Fotos) sin cambiar nada
 $db->exec('DROP TABLE IF EXISTS products');
 $db->exec("CREATE TABLE products (sku VARCHAR(100) PRIMARY KEY, stock INT NULL, in_sheet TINYINT NOT NULL DEFAULT 1, cover_image_url VARCHAR(50) NOT NULL DEFAULT 'x')");

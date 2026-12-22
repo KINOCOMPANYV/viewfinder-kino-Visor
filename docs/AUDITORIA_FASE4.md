@@ -28,19 +28,27 @@ Reemplaza al PR #273 (desactualizado: su migración 057 y `MasterStock.php` ya n
 - **Existencias vacías / fórmulas / repetidos:** «revisar», nunca 0.
 - **Descuentos dobles:** «Facturado» solo pone `invoiced_at`; no toca existencias. Cargas y Shopify escriben valores absolutos (no restan). No hay ningún descuento por pedido en `main`.
 
-## Cambio de comportamiento (confirmar)
-El alistador o una lista marcan «Agotado» y la foto **ya no se retira si la Hoja master todavía muestra stock** (o está vacía, repetida o sin el código). Se avisa en pantalla: corregir la hoja y volver a mandar. Lo mismo para el envío a mano en Admin.
+## Segunda revisión de Codex (confirmado por el dueño: la Hoja master siempre manda)
+| Punto | Corrección |
+|---|---|
+| Master contradice al alistador | Queda registrado (`revisar`) y **la cantidad del pedido no cambia**. Solo pasa a 0 si la hoja confirma el agotado (`confirmed`); si no se puede leer, tampoco cambia |
+| Faltante físico | Botón «📋 Reportar faltante»: fila `faltante` en `agotados`, sin tocar cantidad, stock ni Google Fotos. Se ve en el historial del admin |
+| Releer antes de cada lote | `flushAll` ya no reutiliza la lectura: `flush` lee la hoja en cada lote de 500 |
+| Solicitudes ≠ estado real | «enviado» = el panel recibió la solicitud. Pantallas dicen «solicitud enviada (sin confirmar)»; el visor no recibe confirmación de Google Fotos |
+
+Una foto rechazada no se retira: se corrige la Hoja master y se vuelve a mandar.
 
 ## Pruebas
 | Prueba | Resultado |
 |---|---|
 | `master_compare_test.php` | pasa |
-| `agotados_flush_db_test.php` (MariaDB local, hoja y panel simulados; 2 ciclos sin escrituras) | pasa |
+| `agotados_flush_db_test.php` (MariaDB local, hoja y panel simulados): contradicción, faltante, relectura en el 2.º lote, 2 ciclos sin escrituras | pasa |
 | `inventory_load*`, `shopify*`, `sku_match`, `master_sku_case`, `php -l` | pasan |
 
 ## Sin probar
 - **Dos ciclos con datos reales:** el código no está desplegado. Tras fusionar: `php scripts/cli_sync.php comparar 2 600`, o el botón. Cada diferencia debe quedar explicada antes de mandar fotos.
-- Google Sheets y panel de Google Fotos reales; las pantallas en un navegador.
+- Google Sheets y panel de Google Fotos reales; las pantallas y botones en un navegador (JS solo revisado con `node --check`).
+- Confirmación real del retiro: no existe en el visor; queda fuera de esta fase.
 
 ## Límites
 - Entre releer la hoja y enviar queda un instante en el que alguien puede editarla.
@@ -48,5 +56,5 @@ El alistador o una lista marcan «Agotado» y la foto **ya no se retira si la Ho
 
 ## Reversión
 1. Revertir el PR (`git revert -m 1 <merge>`) y desplegar. No hay migraciones ni variables nuevas, ni datos que deshacer.
-2. Las filas «revisar» de `agotados` quedan solo como historial; el código anterior las trataría como último movimiento, así que antes: `DELETE FROM agotados WHERE status = 'revisar';`
+2. Las filas «revisar» (incluidas las de faltante) de `agotados` quedan solo como historial; el código anterior las trataría como último movimiento, así que antes: `DELETE FROM agotados WHERE status = 'revisar';`
 3. Fotos retiradas o devueltas se corrigen desde el panel de Google Fotos (nada se borra).

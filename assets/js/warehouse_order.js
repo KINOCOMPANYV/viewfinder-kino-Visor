@@ -366,7 +366,7 @@
     const SOLD = {}; // códigos mandados como agotados en esta sesión
     async function sendSold(l, action) {
         const code = l.code;
-        if (action === 'agotado' && !confirm('¿Marcar ' + code + ' como AGOTADO?\nSe quita su foto de los álbumes de Google Fotos (la foto no se borra) y la cantidad queda en 0.')) return;
+        if (action === 'agotado' && !confirm('¿Marcar ' + code + ' como AGOTADO?\nSe pedirá quitar su foto de Google Fotos. La cantidad queda en 0 solo si la Hoja master confirma que está agotado.')) return;
         msg('Mandando ' + code + '…');
         try {
             const r = await fetch('/pedidos-alistar/api/agotado', {
@@ -376,12 +376,34 @@
             });
             const j = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(j.error || 'error ' + r.status);
-            if (action === 'agotado') { SOLD[code] = true; l.qty = 0; if (!/agotado/i.test(l.note)) l.note = (l.note ? l.note + ' · ' : '') + 'Agotado'; }
-            else { delete SOLD[code]; l.note = l.note.replace(/(\s·\s)?Agotado/i, '').trim(); }
-            msg((action === 'agotado' ? '🚫 ' : '↩ ') + code + (j.revisar && j.revisar[code] ? ' NO enviado, revisar la Hoja master: ' + j.revisar[code] : j.sent ? ' enviado a Google Fotos.' : ' anotado; ' + (j.error || 'se enviará en unos minutos')));
+            const bad = j.revisar && j.revisar[code];
+            const ok = (j.confirmed || []).some((c) => String(c).toUpperCase() === String(code).toUpperCase());
+            // La cantidad del pedido solo cambia si la Hoja master lo respalda
+            if (ok && action === 'agotado') { SOLD[code] = true; l.qty = 0; if (!/agotado/i.test(l.note)) l.note = (l.note ? l.note + ' · ' : '') + 'Agotado'; }
+            else if (ok) { delete SOLD[code]; l.note = l.note.replace(/(\s·\s)?Agotado/i, '').trim(); }
+            msg((action === 'agotado' ? '🚫 ' : '↩ ') + code + (bad ? ' no coincide con la Hoja master (' + bad + '). Quedó registrado y la cantidad no cambió. Si falta en el estante, usa «Reportar faltante».'
+                : !ok ? ' anotado sin confirmar; la cantidad no cambió. ' + (j.error || '')
+                : j.sent ? ': solicitud enviada a Google Fotos (falta confirmar en los álbumes).' : ' anotado; ' + (j.error || 'se enviará en unos minutos')));
             $('pbMsg').dataset.keep = '1'; setTimeout(() => { delete $('pbMsg').dataset.keep; }, 6000);
             refresh();
         } catch (e) { msg('⚠️ No se mandó ' + code + ': ' + (e && e.message ? e.message : e)); }
+    }
+    // Faltante físico: solo reporta. No cambia la cantidad ni pide nada a Google Fotos.
+    async function reportMissing(l) {
+        if (!confirm('¿Reportar que ' + l.code + ' falta en el estante?\nLa cantidad del pedido no cambia.')) return;
+        try {
+            const r = await fetch('/pedidos-alistar/api/agotado', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' },
+                body: JSON.stringify({ codes: [l.code], action: 'faltante', source: 'alistador', who: who.trim(), order: String(order.number || SID || '') }),
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+            if (!/faltante reportado/i.test(l.note)) l.note = (l.note ? l.note + ' · ' : '') + 'Faltante reportado';
+            msg('📋 Faltante de ' + l.code + ' reportado. La cantidad no cambió.');
+            $('pbMsg').dataset.keep = '1'; setTimeout(() => { delete $('pbMsg').dataset.keep; }, 6000);
+            refresh();
+        } catch (e) { msg('⚠️ No se reportó ' + l.code + ': ' + (e && e.message ? e.message : e)); }
     }
     function itemHtml(l) {
         const st = status(l), s = sub(l);
@@ -403,8 +425,9 @@
             '<div class="pb-ctl"><textarea class="pb-note" rows="1" maxlength="1000" placeholder="Nota (opcional)" data-act="note" data-id="' + l.id + '">' + esc(l.note) + '</textarea>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="swap" data-id="' + l.id + '">🔄 Cambiar producto</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="addbelow" data-id="' + l.id + '">➕ Agregar producto</button>' +
-            (SOLD[l.code] ? '<button type="button" class="btn btn-sm btn-secondary" data-act="avail" data-id="' + l.id + '" title="Vuelve la foto a Google Fotos">↩ Disponible de nuevo</button>'
-                : '<button type="button" class="btn btn-sm btn-secondary" data-act="sold" data-id="' + l.id + '" title="Quita la foto de Google Fotos">🚫 Agotado</button>') + '</div>' +
+            (SOLD[l.code] ? '<button type="button" class="btn btn-sm btn-secondary" data-act="avail" data-id="' + l.id + '" title="Pide volver a poner la foto en Google Fotos">↩ Disponible de nuevo</button>'
+                : '<button type="button" class="btn btn-sm btn-secondary" data-act="sold" data-id="' + l.id + '" title="Pide quitar la foto de Google Fotos">🚫 Agotado</button>') +
+            '<button type="button" class="btn btn-sm btn-secondary" data-act="missing" data-id="' + l.id + '" title="Solo reporta; no cambia la cantidad">📋 Reportar faltante</button></div>' +
             '<div class="pb-sw" id="ab' + l.id + '" hidden></div>' +
             '<div class="pb-sw" id="sw' + l.id + '" hidden></div></div>';
     }
@@ -486,6 +509,7 @@
         if (act === 'locedit') { const bx = b.closest('.pb-lbox'), inp = bx.querySelector('.pb-locin'); bx.querySelector('.pb-lval').hidden = true; b.hidden = true; inp.hidden = false; inp.focus(); inp.select(); return; }
         if (act === 'sold') { sendSold(l, 'agotado'); return; }
         if (act === 'avail') { sendSold(l, 'disponible'); return; }
+        if (act === 'missing') { reportMissing(l); return; }
         if (act === 'plus') { l.qty++; refresh(); }
         else if (act === 'minus') { l.qty = Math.max(0, l.qty - 1); refresh(); }
         else if (act === 'undo') { Object.assign(l, { code: l.base.code, name: l.base.name, price: l.base.price, photo: l.base.photo }); refresh(); }

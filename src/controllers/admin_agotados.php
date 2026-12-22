@@ -39,7 +39,7 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = Agotados::flushAll($db, 3, 25);
         $label = $action === 'agotado' ? 'agotados' : 'disponibles';
         if ($r['error']) return "Se anotaron {$n} {$label} ({$what}), pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.';
-        $m = "✅ {$n} {$label} ({$what}): enviados {$r['sent']}" . ($r['pending'] ? ", faltan {$r['pending']} (se mandan solos cada 5 min)" : '') . '.';
+        $m = "✅ {$n} {$label} ({$what}): solicitudes enviadas {$r['sent']}" . ($r['pending'] ? ", faltan {$r['pending']} (se mandan solos cada 5 min)" : '') . '.';
         if ($r['not_found']) $m .= ' Sin foto aún en los álbumes: ' . count($r['not_found']) . ' (el robot los quita cuando los aprenda).';
         return $m . agotadosRevisarNote($r);
     };
@@ -65,7 +65,7 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($post === 'reintentar') {
         $r = Agotados::flushAll($db, 3, 25);
-        $msg = $r['sent'] ? "✅ Se enviaron {$r['sent']} códigos." : ($r['error'] ?: ($r['revisar'] ? '' : 'No había nada pendiente.'));
+        $msg = $r['sent'] ? "📤 Se enviaron {$r['sent']} solicitudes." : ($r['error'] ?: ($r['revisar'] ? '' : 'No había nada pendiente.'));
         $msg .= agotadosRevisarNote($r);
     } elseif (!in_array($post, ['previo', 'enviar'], true)) {
         $err = 'Acción desconocida.';
@@ -82,7 +82,7 @@ if ($tableOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $n = Agotados::queue($db, $codes, $mode, 'admin', 'admin');
         $r = Agotados::flush($db, 20);
-        $msg = $r['sent'] ? "✅ Se mandaron {$n} códigos a Google Fotos ($mode)." : ($r['error'] ? "Se anotaron {$n} códigos, pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.' : "No se mandó ningún código.");
+        $msg = $r['sent'] ? "📤 Solicitud enviada a Google Fotos: {$r['sent']} de {$n} ($mode), sin confirmar en los álbumes." : ($r['error'] ? "Se anotaron {$n} códigos, pero aún no llegaron: " . $r['error'] . ' Se reintenta solo cada 5 minutos.' : "No se mandó ningún código.");
         if ($r['not_found']) $msg .= ' Sin foto en los álbumes (el robot los quitará cuando los aprenda): ' . implode(', ', array_slice($r['not_found'], 0, 30)) . '.';
         $msg .= agotadosRevisarNote($r);
     }
@@ -206,16 +206,16 @@ if ($tableOk) {
                     <p>
                         <b>Agotados que el sistema ya conoce</b> (stock 0 en la Hoja master, con foto): <b><?= count($sys) ?></b> en total.
                         <span class="ag-st-pendiente"><?= (int) $counts['nuevo'] ?> nuevos</span> ·
-                        <span class="ag-st-enviado"><?= (int) $counts['enviado'] ?> ya enviados</span> ·
+                        <span class="ag-st-enviado"><?= (int) $counts['enviado'] ?> con solicitud enviada</span> ·
                         <span><?= (int) $counts['pendiente'] ?> pendientes</span><?= $counts['error'] ? ' · <span class="ag-st-error">' . (int) $counts['error'] . ' con error</span>' : '' ?>.
-                        Mandar quita la foto de los álbumes de Google Fotos (no se borra). Las tandas son de 500.
+                        Mandar <b>pide</b> quitar la foto de Google Fotos (no se borra); el visor no recibe confirmación de que ya se quitó. Las tandas son de 500.
                     </p>
                     <div class="ag-row">
                         <?php if ($counts['nuevo']): ?>
-                            <button class="btn btn-primary" type="submit" name="todos" value="1" onclick="return confirm('¿Mandar los <?= (int) $counts['nuevo'] ?> agotados nuevos a Google Fotos, por lotes?\nSe quitan sus fotos de los álbumes (no se borran).')">🚫 Mandar todos los nuevos (<?= (int) $counts['nuevo'] ?>)</button>
+                            <button class="btn btn-primary" type="submit" name="todos" value="1" onclick="return confirm('¿Mandar los <?= (int) $counts['nuevo'] ?> agotados nuevos a Google Fotos, por lotes?\nSe pedirá quitar sus fotos de los álbumes (no se borran).')">🚫 Mandar todos los nuevos (<?= (int) $counts['nuevo'] ?>)</button>
                         <?php else: ?><span class="muted">No hay agotados nuevos por mandar.</span><?php endif; ?>
                         <?php if ($back): ?>
-                            <button class="btn btn-secondary" type="submit" name="devolver" value="1" onclick="return confirm('¿Devolver a los álbumes los <?= count($back) ?> productos que ya tienen stock otra vez?')">✅ Volvieron a tener stock: devolver <?= count($back) ?></button>
+                            <button class="btn btn-secondary" type="submit" name="devolver" value="1" onclick="return confirm('¿Pedir la devolución a los álbumes de los <?= count($back) ?> productos que ya tienen stock otra vez?')">✅ Volvieron a tener stock: devolver <?= count($back) ?></button>
                         <?php endif; ?>
                     </div>
                 </section>
@@ -231,7 +231,7 @@ if ($tableOk) {
                                 <tr>
                                     <td class="code"><?= e($r['sku']) ?></td>
                                     <td><?= e($r['name']) ?></td>
-                                    <td class="<?= $r['state'] === 'enviado' ? 'ag-st-enviado' : ($r['state'] === 'error' ? 'ag-st-error' : 'ag-st-pendiente') ?>"><?= e(['nuevo' => 'nuevo', 'pendiente' => 'pendiente', 'enviado' => '✅ enviado', 'error' => 'error'][$r['state']] ?? $r['state']) ?></td>
+                                    <td class="<?= $r['state'] === 'enviado' ? 'ag-st-enviado' : ($r['state'] === 'error' ? 'ag-st-error' : 'ag-st-pendiente') ?>"><?= e(['nuevo' => 'nuevo', 'pendiente' => 'pendiente', 'enviado' => '📤 solicitud enviada', 'error' => 'error'][$r['state']] ?? $r['state']) ?></td>
                                     <td><?php if ($r['state'] !== 'enviado'): ?><button class="btn btn-sm btn-secondary" type="submit" name="uno" value="<?= e($r['sku']) ?>">🚫 Mandar</button><?php endif; ?></td>
                                 </tr>
                             <?php endforeach; ?></tbody>
@@ -243,8 +243,8 @@ if ($tableOk) {
 
             <section class="ag-card">
                 <p>
-                    <b>A mano:</b> pega los códigos (uno por línea, o separados por coma o espacio). <b>Agotado</b> quita la foto de los álbumes de Google Fotos;
-                    <b>Disponible</b> la vuelve a poner. Las fotos nunca se borran. Máximo 500 por vez.
+                    <b>A mano:</b> pega los códigos (uno por línea, o separados por coma o espacio). <b>Agotado</b> pide quitar la foto de los álbumes de Google Fotos;
+                    <b>Disponible</b> pide volver a ponerla. Las fotos nunca se borran. Máximo 500 por vez.
                 </p>
                 <form method="post" action="/admin/agotados">
                     <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
@@ -274,7 +274,7 @@ if ($tableOk) {
 
             <section class="ag-card">
                 <div class="ag-row" style="margin-top:0;">
-                    <b>Historial (últimos 100)</b>
+                    <b>Historial de solicitudes (últimos 100)</b>
                     <?php if ($pending): ?>
                         <span class="ag-st-pendiente"><?= $pending ?> pendiente<?= $pending === 1 ? '' : 's' ?></span>
                         <form method="post" action="/admin/agotados" style="margin:0;">
@@ -283,17 +283,18 @@ if ($tableOk) {
                         </form>
                     <?php endif; ?>
                 </div>
+                <p class="muted">Muestra lo que se pidió, no el estado real de Google Fotos: revísalo en los álbumes.</p>
                 <?php if (!$history): ?>
                     <p>Aún no se ha mandado nada.</p>
                 <?php else: ?>
                     <div style="overflow-x:auto;"><table class="ag-table">
-                        <thead><tr><th>Código</th><th>Acción</th><th>Origen</th><th>Estado</th><th>Respuesta del panel</th><th>Fecha</th></tr></thead>
+                        <thead><tr><th>Código</th><th>Acción</th><th>Origen</th><th>Solicitud</th><th>Respuesta del panel</th><th>Fecha</th></tr></thead>
                         <tbody><?php foreach ($history as $h): ?>
                             <tr>
                                 <td class="code"><?= e($h['code']) ?></td>
-                                <td><?= $h['action'] === 'agotado' ? '🚫 Agotado' : '✅ Disponible' ?></td>
+                                <td><?= e(['agotado' => '🚫 Retirar', 'disponible' => '✅ Devolver', 'faltante' => '📋 Faltante físico'][$h['action']] ?? $h['action']) ?></td>
                                 <td class="muted"><?= e($h['source'] . ($h['who'] && $h['who'] !== $h['source'] ? ' · ' . $h['who'] : '')) ?></td>
-                                <td class="ag-st-<?= e($h['status']) ?>"><?= e($h['status']) ?><?= $h['status'] !== 'enviado' && $h['attempts'] ? ' (' . (int) $h['attempts'] . ')' : '' ?></td>
+                                <td class="ag-st-<?= e($h['status']) ?>"><?= e($h['action'] === 'faltante' ? 'reporte' : (['enviado' => 'enviada', 'revisar' => 'no enviada: revisar'][$h['status']] ?? $h['status'])) ?><?= $h['status'] !== 'enviado' && $h['attempts'] ? ' (' . (int) $h['attempts'] . ')' : '' ?></td>
                                 <td class="muted"><?= e($h['response']) ?></td>
                                 <td class="muted"><?= e(substr((string) $h['created_at'], 0, 16)) ?></td>
                             </tr>

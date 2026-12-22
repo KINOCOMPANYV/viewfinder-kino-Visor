@@ -4,7 +4,7 @@
  * $woAction: 'list' (GET) | 'create' (POST {order}) | 'get' (GET, $woId) | 'save' (POST {lines, who, checked, total, done}, $woId)
  *   | 'delete' (POST {password}, $woId): borra el pedido si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
  *   | 'invoice' (POST {on}, $woId): marca (on=true) o quita la marca «Facturado» (invoiced_at) de un pedido listo.
- *   | 'agotado' (POST {codes[], action: agotado|disponible, source: alistador|lista, who, order}): anota y envía a Google Fotos (Agotados.php).
+ *   | 'agotado' (POST {codes[], action: agotado|disponible|faltante, source: alistador|lista, who, order}): anota y envía a Google Fotos (Agotados.php).
  *   | 'lock' / 'unlock': sin efecto (el bloqueo se quitó 2026-12-12; rutas dejadas por compatibilidad).
  * El checklist y el PDF siguen en el dispositivo (assets/js/warehouse_order.js); aquí solo se guarda el pedido y su avance.
  */
@@ -103,9 +103,12 @@ if ($woAction === 'agotado') { // el alistador o una lista manda agotados al rob
     if (!$codes || count($codes) > 200) {
         jsonResponse(['error' => 'Manda entre 1 y 200 códigos.'], 400);
     }
+    if (($input['action'] ?? '') === 'faltante') { // reporte aparte: no cambia cantidades ni pide nada a Google Fotos
+        jsonResponse(['ok' => true, 'reported' => Agotados::reportShortage($db, $codes, $cut($input['who'] ?? '', 100), $cut($input['order'] ?? '', 80))]);
+    }
     Agotados::queue($db, $codes, $act, $src, $cut($input['who'] ?? '', 100), $cut($input['order'] ?? '', 80));
     $r = Agotados::flush($db, 6);
-    jsonResponse(['ok' => true, 'queued' => count($codes), 'sent' => $r['sent'] > 0, 'error' => $r['error'], 'not_found' => $r['not_found'], 'revisar' => $r['revisar']]);
+    jsonResponse(['ok' => true, 'queued' => count($codes), 'sent' => $r['sent'] > 0, 'error' => $r['error'], 'not_found' => $r['not_found'], 'revisar' => $r['revisar'], 'confirmed' => $r['confirmed']]);
 }
 if ($woAction === 'setloc') { // POST {code, ubicacion}: escribe en la Hoja master y luego en el visor (si la hoja falla, no se guarda nada)
     $code = trim((string) ($input['code'] ?? ''));
