@@ -200,6 +200,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 
 ## Historial (1 línea por PR)
 - 2026-12-21: Plan fase 1 — Admin → Inventario acepta SYS y KYTE con vista previa, fecha de corte, historial y reversión; escribe la Hoja master, la relee y luego el visor; STOCK vacío = sin dato (migración 043). `docs/AUDITORIA_FASE1.md`.
+- 2026-12-22: PR #277, cuarta auditoría de Codex — una carga ambigua ya no pasa a «Aplicada» al reintentar; estados «sincronizada» / «pendiente de sincronización». Falta repetir en Railway.
 - 2026-12-21: Plan de unificación v1.1 (`docs/PLAN_UNIFICACION_KINO.md`): Hoja master manda; solo el visor main escribe; SYS y KYTE (stock) entran por el visor; 4 fases; documento compartido Claude/Codex.
 - 2026-12-19: Hoja master → respaldo CSV en Drive + sync hoja y portadas automático al cambiar (`SheetBackup`, `cli_sync.php rapido`, `SheetWriter`).
 - 2026-12-19: 📍 Ubicación editable en cada tarjeta de las grillas (inicio, búsqueda, carpetas); guarda en la Hoja master.

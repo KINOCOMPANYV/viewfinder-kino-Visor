@@ -1,4 +1,4 @@
-# Auditoría · Plan de unificación, fase 1 (21 dic 2026, cuarta versión)
+# Auditoría · Plan de unificación, fase 1 (22 dic 2026, quinta versión)
 
 Pedida y aprobada por el dueño. Hecha por Claude. PR #277, rama `claude/project-thread-lpzk7s`, base `main` (e83bb85). **Sin fusionar: producción, Hoja master real y Shopify no se tocaron.**
 
@@ -50,6 +50,59 @@ Pruebas: `tests/inventory_load_db_test.php` (hallazgos 1–7, base real + hoja s
 
 Sobre precios, Codex propone para la fase de precios: manual del admin → PRICE de la Hoja master × multiplicador → si falta, revisar.
 
+## Cuarta auditoría de Codex — 22 diciembre 2026
+
+### Ejecutado de verdad por Codex (Railway PRUEBAS + Google Sheets reales, referencias ficticias, commit `6abdd79`)
+OAuth con Drive; SYS aplicó 5 cambios y KYTE 8; precios intactos; duplicados y vacíos detectados; 4 respaldos automáticos; ambas cargas revertidas y la hoja quedó idéntica. Es el reporte de Codex; Claude no lo ejecutó.
+
+**Las correcciones de esta ronda (`15f1e41`) solo están probadas en simulado** (MariaDB local + Hoja master simulada). Falta repetirlas en Railway.
+
+### A · El reintento aparecía como exitoso (prioridad alta)
+| Campo | Información |
+|---|---|
+| Hallazgo | Con un código duplicado aparecido durante la escritura, el primer intento quedaba incompleto, pero al reintentar salía «Aplicada» con el visor en 5 y la hoja contradictoria |
+| Causa | `apply()` marcaba la fila como aplicada y guardaba el corte **antes** de revisar duplicado o fórmula; el reintento ya no la miraba |
+| Corrección | Se valida primero. Lo enviado y ambiguo queda con `applied = 3` (sin corte, sin visor) y se revalida en cada reintento; la carga sigue «Incompleta». Mientras esté pendiente, un archivo igual o más viejo no la pisa. «Revertir» la devuelve sin tocar el corte anterior |
+| Archivos | `src/services/InventoryLoad.php`: `apply()`, `revert()`, `preview()`, `withPending()` |
+| Prueba | `tests/inventory_load_db_test.php`, casos I (dos variantes de duplicado), J y K |
+| Resultado | Esperado: nunca «Aplicada» con inconsistencia; corte anterior conservado; al quitar el duplicado, reintentar completa sin reescribir. Obtenido: así (simulado). Con el código anterior el caso I falla |
+| Estado | **Corregido** (simulado); pendiente repetir en Railway |
+| Evidencia | Commit `15f1e41` |
+| Reversión | `git revert 15f1e41` (no cambia el esquema) |
+
+**Cómo recuperar en pantalla:** quitar la fila repetida (o la fórmula) en la Hoja master y volver a «Aplicar»; o «Revertir». Si se revierte con el duplicado todavía ahí, no toca nada, queda «Revertida en parte» y se repite «Revertir» al corregir.
+
+### B · «Aplicada» sin nada confirmado en el visor
+| Campo | Información |
+|---|---|
+| Hallazgo | La hoja se actualizó, las referencias no existían en MySQL y el historial mostró «Aplicada» con cero en el visor |
+| Causa | El estado solo dependía de la Hoja master; la falta en el visor era un mensaje que se veía una vez |
+| Corrección | Estados: «Por revisar (sin aplicar)», «Aplicada y sincronizada», «Aplicada en Master, pendiente de sincronización», «Incompleta», «Revertida» (y «Revertida en parte», «Interrumpida», «Descartada»). La pendiente pasa sola a sincronizada al abrir Inventario cuando las referencias ya están en el visor |
+| Archivos | `InventoryLoad.php`: `apply()`, `syncState()`, `usedBy()`; `src/controllers/admin_inventory.php`; `scripts/preparar_hoja.php` |
+| Prueba | Casos H y L. A mano: borrar una referencia del visor, aplicar, sincronizar la hoja y reabrir Inventario |
+| Resultado | Esperado y obtenido (simulado, también por HTTP con una referencia borrada): queda «pendiente de sincronización» y no «✅» |
+| Estado | **Corregido** (simulado). «Sincronizada» significa que la referencia ya está en el visor como producto de la hoja; no vuelve a comparar la cantidad |
+| Evidencia | Commit `15f1e41` |
+| Reversión | `git revert 15f1e41` |
+
+### C · Pruebas pedidas (todas simuladas)
+| Escenario | Casos | Estado |
+|---|---|---|
+| Referencias en la Hoja master y en MySQL a la vez | 2, 4, I, M | Pasa |
+| Archivo antiguo frente a carga reciente | Corte, A, B, I | Pasa |
+| Repetir el mismo archivo | 5, D, L | Pasa |
+| Interrupción durante la escritura | 2, D, D2, F | Pasa |
+| Reversión con cambios posteriores | 2, D | Pasa |
+| Variantes independientes | M | Pasa |
+| Vacío distinto de cero | 2, M | Pasa |
+
+Todas en `tests/inventory_load_db_test.php`, ahora con `products` en otra intercalación que las tablas nuevas. Además, por HTTP sobre la copia de la Hoja master (6.983 filas) con los archivos reales: aplicar SYS y KYTE y revertir ambas = 0 diferencias en la hoja. `php -l` y las demás pruebas sin fallas.
+
+### Pendiente de esta ronda
+- Repetir A, B y C en Railway PRUEBAS con la copia de la hoja.
+- Una carga pendiente que otra **más nueva** reemplace se queda «Incompleta» (gana la nueva); no se cierra sola.
+- Siguen iguales los límites de abajo y la decisión de precios.
+
 ## Prueba real pendiente (Google Sheets + MySQL), antes de fusionar
 1. Copia de la Hoja master (la puede crear Claude con tu OK), acceso «Restringido».
 2. En Railway, servicio **PRUEBAS**: confirmar que tiene **su propia base MySQL** (si usa la de producción, parar), rama `claude/project-thread-lpzk7s`, `GOOGLE_SHEET_ID` = la copia, sin variables `SHOPIFY_*`.
@@ -72,7 +125,7 @@ Base MariaDB aislada, Hoja master **simulada** (copia del 21 dic: 6.983 filas, 8
 | `php -l`, `tests/*_test.php` | Sin fallas |
 
 ## Límites (no probado / pendiente)
-- **No probado contra la API real de Google** ni contra MySQL de Railway (se usó MariaDB).
+- Claude no ha probado contra la API real de Google ni contra MySQL de Railway (usa MariaDB). Lo real es lo que reportó Codex sobre `6abdd79`; esta última ronda no.
 - Google Sheets no tiene escritura condicional: queda una fracción de segundo entre la última lectura y el envío. Recomendación: no editar STOCK a mano mientras se aplica una carga.
 - Si el servidor se cae justo al enviar y no alcanza a releer, esas celdas no se revierten solas.
 - **Precio público:** `recomputePublicPrices()` usa el precio SYS guardado antes que PRICE de la Hoja master; como las cargas ya no lo actualizan, puede quedar viejo. Decisión pendiente.

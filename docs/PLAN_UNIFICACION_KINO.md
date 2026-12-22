@@ -50,7 +50,7 @@ flowchart LR
 
 ## 4. Para después
 
-**Pendientes de la fase 1:** prueba contra la API real de Google y MySQL de Railway · carga de precios SYS (hoy ninguna pantalla los actualiza) · deshacer filas creadas con «Crear».
+**Pendientes de la fase 1:** repetir en Railway PRUEBAS las correcciones de la cuarta auditoría (22 dic) · carga de precios SYS (hoy ninguna pantalla los actualiza) · deshacer filas creadas con «Crear».
 
 Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) · colas complejas · automatizaciones que todavía no hacen falta.
 
@@ -65,5 +65,6 @@ Conciliación avanzada con el kárdex de SYS · varias tiendas a la vez (cupos) 
 | 21 dic | 1 | Segunda auditoría: 5 casos nuevos corregidos; precio público SYS vs Master por decidir | `docs/AUDITORIA_FASE1.md` | Decisión de precio y última auditoría |
 | 21 dic | 1 | Auditoría de Codex: 8 hallazgos corregidos, con pruebas de regresión | `docs/AUDITORIA_FASE1.md` | Probar con copia conectada a Google |
 | 21 dic | 1 | Carga SYS/KYTE con vista previa, historial y reversión. Probada en base aislada y hoja simulada (copia). | PR #277 · `docs/AUDITORIA_FASE1.md` | Revisar, fusionar y probar una carga real |
+| 22 dic | 1 | Cuarta auditoría de Codex: reintento ambiguo y estados Hoja master / visor (probado en simulado) | PR #277 · `15f1e41` | Codex audita |
 
 Plantilla de fila: fecha · fase · PR · qué se cargó (SYS/KYTE, corte) · SKU confirmados / bloqueados · prueba y evidencia · seguir o revertir.
