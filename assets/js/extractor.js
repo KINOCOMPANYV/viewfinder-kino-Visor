@@ -257,7 +257,7 @@ function drawStkWarn() {
 // Agotados de esta lista → Google Fotos (KINO CATÁLOGO CONTROL; plan docs/PLAN_AGOTADOS.md, etapa 2). Pide confirmar antes.
 $('exSendSold').addEventListener('click', async () => {
     const codes = [...new Set(outRows().filter((it) => STK[it.code] && STK[it.code].l === 'cero').map((it) => it.code))], m = $('exSoldMsg'), b = $('exSendSold');
-    if (!codes.length || !confirm('¿Mandar ' + codes.length + ' código(s) sin stock como AGOTADOS?\nSe quitan sus fotos de los álbumes de Google Fotos (no se borran):\n' + codes.slice(0, 15).join(', ') + (codes.length > 15 ? '…' : ''))) return;
+    if (!codes.length || !confirm('¿Mandar ' + codes.length + ' código(s) sin stock como AGOTADOS?\nSe pedirá quitar sus fotos de Google Fotos (no se borran):\n' + codes.slice(0, 15).join(', ') + (codes.length > 15 ? '…' : ''))) return;
     b.disabled = true; m.textContent = 'Mandando…';
     try {
         const r = await fetch('/pedidos-alistar/api/agotado', { method: 'POST', credentials: 'same-origin',
@@ -265,7 +265,8 @@ $('exSendSold').addEventListener('click', async () => {
             body: JSON.stringify({ codes, action: 'agotado', source: 'lista', order: (result && result.order && result.order.number) || '' }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'error ' + r.status);
-        m.textContent = j.sent ? '✅ ' + codes.length + ' enviados a Google Fotos.' : '⏳ Anotados; ' + (j.error || 'se enviarán en unos minutos') ;
+        const res = Object.entries(j.results || {}), bad = res.filter(([, x]) => x.reason).map(([c]) => c), n = res.filter(([, x]) => x.sent).length;
+        m.textContent = (n ? '📤 Solicitud enviada a Google Fotos para ' + n + ' de ' + codes.length + ' (retiro sin confirmar).' : '⏳ Sin enviar todavía. ' + (j.error || '')) + (bad.length ? ' No enviados por la Hoja master: ' + bad.join(', ') : '');
     } catch (e) { m.textContent = '⚠️ No se mandó (' + (e && e.message ? e.message : e) + ').'; }
     b.disabled = false;
 });

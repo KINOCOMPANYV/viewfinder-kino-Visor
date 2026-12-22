@@ -190,6 +190,12 @@ class MasterSheet
             $rows[$sku] = self::normalizeRow($raw, $line);
         }
         fclose($handle);
+        // «815b-2» y «815B-2» son el mismo código para MySQL: también cuentan como repetido
+        $byKey = [];
+        foreach (array_keys($rows) as $sku) $byKey[mb_strtoupper((string) $sku)][] = $sku;
+        foreach ($byKey as $same) {
+            if (count($same) > 1) foreach ($same as $sku) $duplicates[$sku] ??= count($same);
+        }
         foreach ($duplicates as $sku => $_) $rows[$sku]['stock'] = null; // repetido: no se adivina su stock
         $priceFrom = self::fillMissingPrices($rows);
 
