@@ -273,7 +273,14 @@ InventoryLoad::apply($db, $id);
 ok($status($id) === 'pendiente' && $prev($kyte(['A-1' => 8]), 'l1') === $id && $fails(fn() => InventoryLoad::apply($db, $id)), 'L. Cero en el visor: pendiente de sincronización, no «aplicada» (y no se repite)');
 InventoryLoad::syncState($db);
 ok($status($id) === 'pendiente', 'L. Sigue pendiente mientras no llegue al visor');
-$db->exec("INSERT INTO products (sku, stock) VALUES ('A-1', 8)"); // sincronizar la hoja
+$db->exec("ALTER TABLE products MODIFY stock INT NULL");
+$db->exec("INSERT INTO products (sku, stock) VALUES ('A-1', 3)"); // está en el visor, con otra cantidad
+InventoryLoad::syncState($db);
+ok($status($id) === 'pendiente', 'L. Master 8 y visor 3: sigue pendiente');
+$db->exec("UPDATE products SET stock = NULL WHERE sku = 'A-1'");
+InventoryLoad::syncState($db);
+ok($status($id) === 'pendiente', 'L. Stock sin dato en el visor: sigue pendiente');
+$db->exec("UPDATE products SET stock = 8 WHERE sku = 'A-1'"); // sincronizar la hoja
 InventoryLoad::syncState($db);
 ok($status($id) === 'aplicada' && $db->query("SELECT note FROM inventory_load_rows WHERE load_id = $id")->fetchColumn() === '', 'L. Tras sincronizar pasa a «aplicada»');
 $reset(['A-1' => 5]);

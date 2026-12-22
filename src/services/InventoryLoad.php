@@ -282,17 +282,18 @@ class InventoryLoad
         return ['ok' => !$diffs, 'diffs' => $diffs, 'applied' => $done, 'missing' => $missing];
     }
 
-    /** Pasa a «aplicada» las cargas «pendiente» cuyas referencias ya están todas en el visor (p. ej. tras sincronizar la hoja). */
+    /** Pasa a «aplicada» las cargas «pendiente» cuyas referencias ya están todas en el visor y con la cantidad de la carga. */
     public static function syncState(PDO $db): void
     {
         // Sin JOIN con products: sus textos pueden tener otra intercalación (error 1267 de MySQL)
-        $st = $db->prepare("SELECT id, sku FROM inventory_load_rows WHERE applied > 0 AND note = ?");
+        $st = $db->prepare("SELECT id, sku, new_stock FROM inventory_load_rows WHERE applied > 0 AND note = ?");
         $st->execute([self::NOT_IN_VISOR]);
-        $inVisor = $db->prepare("SELECT 1 FROM products WHERE sku = ? AND in_sheet = 1 LIMIT 1");
+        $inVisor = $db->prepare("SELECT stock FROM products WHERE sku = ? AND in_sheet = 1 LIMIT 1");
         $clear = $db->prepare("UPDATE inventory_load_rows SET note = '' WHERE id = ?");
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $inVisor->execute([$r['sku']]);
-            if ($inVisor->fetchColumn()) $clear->execute([$r['id']]);
+            $stock = $inVisor->fetchColumn(); // false = no está; NULL = sin dato (no es 0)
+            if ($stock !== false && self::int($stock) === self::int($r['new_stock'])) $clear->execute([$r['id']]);
         }
         $left = $db->prepare("UPDATE inventory_loads l SET l.status = 'aplicada' WHERE l.status = 'pendiente' AND NOT EXISTS (
             SELECT 1 FROM inventory_load_rows r WHERE r.load_id = l.id AND r.applied > 0 AND r.note = ?)");
