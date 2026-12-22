@@ -121,7 +121,8 @@ $title = $inv ? 'Inventario' : $titles[$view];
                         <label>Observación<textarea id="kyNoteText" rows="2" maxlength="500"></textarea></label>
                         <div class="ky-sum ky-small"><span>Subtotal</span><span id="kySub">$0</span></div>
                         <div class="ky-sum ky-small" id="kyDiscRow" hidden><span>Descuento</span><span id="kyDiscV"></span></div>
-                        <div class="ky-sum"><span>Total</span><b id="kySum">$0</b></div>
+                        <div class="ky-sum"><span id="kySumLabel">Total</span><b id="kySum">$0</b></div>
+                        <p class="ky-warn" id="kyNoPrice" role="status" hidden></p>
                         <button type="button" class="ky-btn" id="kyGo" disabled>Revisar pedido</button>
                     </div>
                 </div>

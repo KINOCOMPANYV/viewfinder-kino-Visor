@@ -10,7 +10,12 @@
     const maxDisc = +document.body.dataset.maxdisc || 0;
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
-    const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert('Este dispositivo no permite guardar.'); } };
+    // false = no se guardó (sin espacio o navegación privada): quien llama no debe dar el cambio por hecho
+    const store = (k, v) => {
+        try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { alert('No se pudo guardar en este dispositivo (sin espacio o navegación privada). El cambio no se aplicó.'); return false; }
+    };
+    const forget = (k) => { try { localStorage.removeItem(k); } catch (e) { /* sin almacenamiento */ } };
+    const noPrice = (items) => items.filter((i) => !(i.price > 0)).map((i) => i.sku);
     const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
     const units = (items) => items.reduce((s, i) => s + i.qty, 0);
     const subtotal = (items) => items.reduce((s, i) => s + i.qty * (i.price || 0), 0);
@@ -34,7 +39,7 @@
     let head = read('kinoDemoCabeza', {}); // {client, disc, note, editing}
     const clients = () => read('kinoDemoClientes', []);
     const orders = () => read('kinoDemoPedidos', []);
-    const resetCart = () => { cart = []; head = {}; store('kinoDemoCarrito', cart); store('kinoDemoCabeza', head); };
+    const resetCart = () => { cart = []; head = {}; forget('kinoDemoCarrito'); forget('kinoDemoCabeza'); };
 
     if (view === 'pedidos') return pedidos();
     if (view === 'clientes') return clientes();
@@ -200,8 +205,9 @@
             if (new Set([inputs[0].value.trim(), ...extra].map((x) => x.toLowerCase())).size < extra.length + 1) {
                 input.value = input.dataset.old; flash(r, 'Ese estante ya está en este producto'); return;
             }
-            demo[sku] = { main: inputs[0].value.trim(), extra };
-            store('kinoDemoUbic', demo);
+            const next = Object.assign({}, demo, { [sku]: { main: inputs[0].value.trim(), extra } });
+            if (!store('kinoDemoUbic', next)) { input.value = input.dataset.old; flash(r, 'No se guardó'); return; }
+            demo = next;
             inputs.forEach((i) => { i.dataset.old = i.value.trim(); });
             flash(r, '✓ Guardado (demo)');
         };
@@ -223,7 +229,7 @@
         });
         $('kyDemoReset').addEventListener('click', () => {
             if (!confirm('¿Borrar las ubicaciones de prueba de este navegador?')) return;
-            demo = {}; store('kinoDemoUbic', demo); load(1);
+            demo = {}; forget('kinoDemoUbic'); load(1);
         });
         start();
         return;
@@ -242,12 +248,13 @@
         if (el && meta[sku]) el.outerHTML = tile(meta[sku]);
     }
     function add(sku, d, set) {
-        let it = cart.find((i) => i.sku === sku);
-        const p = meta[sku];
-        if (!it) { if (!p) return; it = { sku, qty: 0, name: p.name, price: p.price, cover: p.cover }; cart.push(it); }
+        const old = cart.find((i) => i.sku === sku), p = meta[sku];
+        if (!old && !p) return;
+        const it = Object.assign({}, old || { sku, qty: 0, name: p.name, price: p.price, cover: p.cover });
         it.qty = Math.max(0, Math.min(999, set != null ? set : it.qty + d));
-        cart = cart.filter((i) => i.qty > 0);
-        store('kinoDemoCarrito', cart);
+        const next = (old ? cart.map((i) => (i === old ? it : i)) : cart.concat(it)).filter((i) => i.qty > 0);
+        if (!store('kinoDemoCarrito', next)) { paintCart(); paintTile(sku); return; }
+        cart = next;
         const a = document.activeElement, inTile = a && a.closest && a.closest('.ky-tile'); // no perder el foco del teclado
         paintCart(); paintTile(sku);
         if (inTile && !document.body.contains(a)) { const n = document.querySelector('.ky-tile[data-sku="' + CSS.escape(sku) + '"] .ky-pic button'); if (n) n.focus({ preventScroll: true }); }
@@ -257,8 +264,12 @@
         $('kySub').textContent = money(sub);
         $('kyDiscRow').hidden = !d;
         $('kyDiscV').textContent = '−' + money(sub - total) + ' (' + d + ' %)';
+        const missing = noPrice(cart);
         $('kySum').textContent = money(total);
-        $('kyBarT').textContent = money(total);
+        $('kySumLabel').textContent = missing.length ? 'Total parcial' : 'Total';
+        $('kyNoPrice').hidden = !missing.length;
+        $('kyNoPrice').textContent = 'Sin precio: ' + missing.join(', ') + '. Quítalo para confirmar el pedido.';
+        $('kyBarT').textContent = money(total) + (missing.length ? ' (parcial)' : '');
     }
     function paintCart() {
         const u = units(cart);
@@ -298,6 +309,8 @@
     $('kyGo').addEventListener('click', () => {
         const client = (head.client || '').trim();
         if (!client) { alert('Elige o escribe el cliente.'); $('kyClient').focus(); return; }
+        const missing = noPrice(cart);
+        if (missing.length) { alert('No se puede confirmar: sin precio ' + missing.join(', ') + '.'); return; }
         const d = disc();
         openDlg('<h2>Resumen del pedido</h2><p><b>' + esc(client) + '</b></p><ul class="ky-summary">' +
             cart.map((i) => '<li><span>' + i.qty + ' × ' + esc(i.sku) + '</span><span>' + money(i.qty * (i.price || 0)) + '</span></li>').join('') +
@@ -309,7 +322,7 @@
             const list = orders(), old = list.find((o) => o.id === head.editing);
             const id = old ? old.id : 'P-' + (list.reduce((m, o) => Math.max(m, +o.id.slice(2) || 0), 0) + 1);
             const order = { id, date: old ? old.date : new Date().toLocaleDateString('es-CO'), client, disc: d, note: (head.note || '').trim(), items: cart };
-            store('kinoDemoPedidos', old ? list.map((o) => (o.id === id ? order : o)) : [order].concat(list));
+            if (!store('kinoDemoPedidos', old ? list.map((o) => (o.id === id ? order : o)) : [order].concat(list))) { dlg.close(); return; } // el carrito queda intacto
             if (!clients().some((c) => c.name.toLowerCase() === client.toLowerCase())) store('kinoDemoClientes', clients().concat({ name: client, phone: '' }));
             resetCart();
             location.href = '/vender?v=pedidos&ok=' + encodeURIComponent(id);
@@ -332,7 +345,10 @@
             if (!b) return;
             const o = orders().find((x) => x.id === b.closest('[data-id]').dataset.id);
             if (!o || (cart.length && head.editing !== o.id && !confirm('El carrito actual se reemplaza por este pedido. ¿Continuar?'))) return;
-            if (head.editing !== o.id) { store('kinoDemoCarrito', o.items); store('kinoDemoCabeza', { client: o.client, disc: o.disc || '', note: o.note, editing: o.id }); }
+            if (head.editing !== o.id) {
+                if (!store('kinoDemoCarrito', o.items)) return;
+                if (!store('kinoDemoCabeza', { client: o.client, disc: o.disc || '', note: o.note, editing: o.id })) { store('kinoDemoCarrito', cart); return; }
+            }
             location.href = '/vender?v=vender';
         });
     }
@@ -348,15 +364,14 @@
             const name = $('kyNcName').value.trim();
             if (!name) return;
             if (clients().some((c) => c.name.toLowerCase() === name.toLowerCase())) { alert('Ese cliente ya existe.'); return; }
-            store('kinoDemoClientes', clients().concat({ name, phone: $('kyNcPhone').value.trim() }));
+            if (!store('kinoDemoClientes', clients().concat({ name, phone: $('kyNcPhone').value.trim() }))) return;
             e.target.reset(); paint();
         });
         $('kyClients').addEventListener('click', (e) => {
             const b = e.target.closest('[data-sell]');
             if (!b) return;
             head.client = clients()[+b.dataset.sell].name;
-            store('kinoDemoCabeza', head);
-            location.href = '/vender?v=vender';
+            if (store('kinoDemoCabeza', head)) location.href = '/vender?v=vender';
         });
         paint();
     }

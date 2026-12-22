@@ -24,6 +24,10 @@ Hoja master ni stock. No se comparten entre equipos. `/api/vender` solo lee.
 
 De main: `catalogWordsSql`, `catalogFilterSql`, `searchFilterOptions`, `stockSql`, ficha `/producto/{sku}`, tema claro/oscuro.
 
+## Correcciones tras la revisión de Codex
+- Producto sin precio: se puede poner en el carrito, el total sale como «parcial» con los códigos, y no deja confirmar hasta quitarlo.
+- Error al guardar en el navegador: el cambio no se aplica y se avisa; si falla guardar el pedido, el carrito queda intacto.
+
 ## Seguridad
 - Público sin cantidad de stock ni ubicación; inventario exige admin; límite 120/min.
 - Descuento máximo 10 % sin sesión admin (regla de V2). Es un control de pantalla: la fase 3 debe validarlo en el servidor.

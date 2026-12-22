@@ -92,6 +92,7 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-btn { border: 0; border-radius: 10px; min-height: 46px; padding: 0 1rem; font: inherit; font-weight: 700; cursor: pointer; }
 .ky-btn:disabled { opacity: .5; cursor: default; }
 .ky-bar { display: none; }
+.ky-warn { color: var(--color-danger); font-size: .82rem; margin: 0; }
 .ky-bottom { display: none; }
 
 /* Encabezado, tarjetas de pedidos y clientes, ventana */
