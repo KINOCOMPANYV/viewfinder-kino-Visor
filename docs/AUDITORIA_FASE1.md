@@ -81,9 +81,24 @@ OAuth con Drive; SYS aplicó 5 cambios y KYTE 8; precios intactos; duplicados y 
 | Archivos | `InventoryLoad.php`: `apply()`, `syncState()`, `usedBy()`; `src/controllers/admin_inventory.php`; `scripts/preparar_hoja.php` |
 | Prueba | Casos H y L. A mano: borrar una referencia del visor, aplicar, sincronizar la hoja y reabrir Inventario |
 | Resultado | Esperado y obtenido (simulado, también por HTTP con una referencia borrada): queda «pendiente de sincronización» y no «✅» |
-| Estado | **Corregido** (simulado). «Sincronizada» significa que la referencia ya está en el visor como producto de la hoja; no vuelve a comparar la cantidad |
+| Estado | **Corregido** (simulado). «Sincronizada» exige que la referencia esté en el visor y con la cantidad de la carga (ajuste B2) |
 | Evidencia | Commit `15f1e41` |
 | Reversión | `git revert 15f1e41` |
+
+### B2 · Sincronizada con otra cantidad en el visor (revisión de Codex sobre `61be44f`)
+| Campo | Información |
+|---|---|
+| Hallazgo | Master = 8 y visor = 3 aparecía como sincronizada |
+| Causa | `syncState()` solo comprobaba que el código existiera |
+| Corrección | Compara `products.stock` con `inventory_load_rows.new_stock`; si es distinto o NULL sigue pendiente |
+| Archivos | `src/services/InventoryLoad.php`: `syncState()` |
+| Prueba | Caso L (8 contra 3, y NULL) |
+| Resultado | Esperado y obtenido: pendiente; con 8 pasa a sincronizada. 50 comprobaciones pasan (simulado). Codex informa que probó esta corrección en local |
+| Estado | **Corregido** (simulado); pendiente en Railway |
+| Evidencia | Commit `a7f3b42` |
+| Reversión | `git revert a7f3b42` |
+
+Límite: si una carga posterior cambia la cantidad de una referencia que aún estaba pendiente, la carga anterior se queda pendiente.
 
 ### C · Pruebas pedidas (todas simuladas)
 | Escenario | Casos | Estado |
