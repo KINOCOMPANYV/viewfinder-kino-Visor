@@ -43,9 +43,15 @@ Para revertir el código: revertir el PR; las tablas pueden quedarse.
 
 Si al aplicar SYS algún código choca con un conteo sin conciliar no se escribe nada de esa carga: volver a subir el archivo deja ese código «por revisar» y aplica el resto.
 
+## Segunda revisión de Codex (2026-12-23): 2 puntos
+| Punto | Corrección | Prueba |
+|---|---|---|
+| Un traslado podía colarse mientras se aprobaba | Dentro de la transacción se bloquean las ubicaciones del código y se revalidan traslados y estantes; si algo cambió no se aprueba nada. Un traslado simultáneo espera | I1 |
+| Una carga CONT podía casar un código parecido o aplicar filas no aprobadas | CONT exige el SKU exactamente igual al de la Hoja master; al aplicar solo pasan códigos aprobados de esa carga con la cantidad aprobada | I2 |
+
 ## Pruebas (MariaDB local de prueba, Hoja master simulada, Chromium)
 - `php tests/inventario_ubicaciones_test.php`: 28 casos de reglas puras (estantes, traslados, por distribuir, consolidación).
-- `KINO_TEST_DB=1 … php tests/inventario_fase2_db_test.php`: 45 casos: KYTE rechazado (también reintento de carga vieja); extra no escribe Master;
+- `KINO_TEST_DB=1 … php tests/inventario_fase2_db_test.php`: 47 casos: KYTE rechazado (también reintento de carga vieja); extra no escribe Master;
   estante repetido; reintento con el mismo `op_id`; principal escribe UBICACION y no STOCK; conflictos; ejemplo del plan (12 → 7 + 3 → aprobar 10 con
   segundo conteo y motivo; 312-3 intacto); sin la variable no escribe; aplicar dos veces no duplica; traslado 8 + 4 → 6 + 6 con Master igual;
   saldo insuficiente; SYS posterior 12 por revisar, anterior omitido, igual concilia; cobertura parcial, variante dudosa y Master cambiado = cero escrituras; revertir CONT exacto.

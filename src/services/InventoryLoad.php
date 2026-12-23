@@ -107,6 +107,11 @@ class InventoryLoad
             if (count($its) > 1) { $add($t, $it, 'revisar', null, 'Varias filas del archivo caen en este código'); continue; }
             if ($t['formula']) { $add($t, $it, 'revisar', null, 'La celda STOCK de la Hoja master tiene una fórmula'); continue; }
             if ($it['stock'] === null) { $add($t, $it, 'revisar', null, 'Stock vacío o ilegible en el archivo'); continue; }
+            // Conteo físico: solo el SKU escrito exactamente igual (sin mayúsculas, espacios ni parecidos)
+            if (array_key_exists('expect', $it) && $t['sku'] !== (string) $it['code']) {
+                $add($t, $it, 'revisar', null, "El código de la Hoja master ({$t['sku']}) no es exactamente {$it['code']}: corregir antes de aplicar");
+                continue;
+            }
             // Conteo físico: la Hoja master debe seguir con la cantidad que tenía al empezar a contar ese código
             if (array_key_exists('expect', $it) && $t['stock'] !== $it['expect']) {
                 $add($t, $it, 'revisar', null, 'La Hoja master tiene ' . self::show($t['stock']) . ' y al empezar el conteo tenía ' . self::show($it['expect']) . ': volver a contar');
@@ -204,6 +209,13 @@ class InventoryLoad
         if (!in_array($load['status'], ['revision', 'escribiendo', 'incompleta'], true)) throw new RuntimeException('Esta vista previa ya no está vigente (se aplicó, se revirtió o hay una más nueva).');
         if (($other = self::usedBy($db, $load['file_hash'])) && $other !== $id) throw new RuntimeException("Este archivo ya se aplicó en la carga #{$other}.");
         $rows = self::rows($db, $id, "status <> 'revisar' AND applied IN (0, 3)");
+        if ($load['source'] === 'CONT') { // solo lo efectivamente aprobado: mismo SKU exacto y misma cantidad
+            $st = $db->prepare("SELECT sku, approved_qty FROM inventory_count_items WHERE load_id = ? AND decision = 'aprobado'");
+            $st->execute([$id]);
+            $approved = array_column($st->fetchAll(PDO::FETCH_ASSOC), 'approved_qty', 'sku');
+            $rows = array_values(array_filter($rows, fn($r) => isset($approved[$r['sku']]) && (int) $approved[$r['sku']] === self::int($r['new_stock'])));
+            if (!$rows) throw new RuntimeException('Esta carga de conteo no tiene códigos aprobados para aplicar.');
+        }
         $cuts = self::cuts($db);                  // confirmados: son los que se guardan para poder revertir
         $guard = self::withPending($db, $cuts);   // y además lo pendiente de otras cargas: no se pisa con algo más viejo
         $holds = $load['source'] === 'SYS' ? self::countHolds($db) : [];

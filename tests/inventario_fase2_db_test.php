@@ -220,5 +220,51 @@ $x = InventoryLoad::apply($db, $old);
 ok(!$x['ok'] && $cell('H-1') === 10 && InventoryLoad::countHolds($db) !== [], 'H4. SYS con otra cantidad no se aplica sobre el conteo ni lo concilia');
 putenv('KINO_CONTEO_APLICAR');
 
+// ── I. Segunda revisión de Codex ──
+// I1: un traslado entre la revisión y el guardado anula la aprobación; uno durante el guardado espera a que termine
+$seed = function () use ($db, $count) {
+    $c = $count(['I-1' => [10, 'A']], ['I-1' => 10]);
+    $db->exec("INSERT INTO inventory_locations (sku, location, loc_key, qty) VALUES ('I-1', 'A', 'A', 10)");
+    return $c;
+};
+$c = $seed();
+$done = false;
+SheetWriter::$transport = function (string $method, string $url, ?array $body) use ($sheetFake, $other, &$done) {
+    if ($method === 'GET' && !$done) { $done = true; InventoryLocations::transfer($other, 'I-1', 'A', 'B', 2, 'bodega', 'traslado-i1-antes'); }
+    return $sheetFake($method, $url, $body);
+};
+$blocked = $fails(fn() => InventoryCount::approve($db, $c, ['I-1'], [], 'admin'), 'traslado o cambio de estante');
+$clean = $approvedRows() === 0 && $n("SELECT COUNT(*) FROM inventory_loads") === 0 && $locs('I-1') === ['A' => 8, 'B' => 2];
+$c = $seed();
+$child = null;
+$code = 'require "config/database.php"; require "src/helpers.php"; require "src/services/InventoryLocations.php"; usleep(800000);'
+    . ' InventoryLocations::transfer(getDB(), "I-1", "A", "B", 2, "bodega", "traslado-i1-durante"); echo microtime(true);';
+$db->exec("CREATE TRIGGER lenta BEFORE INSERT ON inventory_moves FOR EACH ROW BEGIN IF NEW.kind = 'aprobado' THEN DO SLEEP(2); END IF; END");
+SheetWriter::$transport = function (string $method, string $url, ?array $body) use ($sheetFake, $code, &$child, &$pipes) {
+    if ($method === 'GET' && !$child) $child = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w']], $pipes, __DIR__ . '/..');
+    return $sheetFake($method, $url, $body);
+};
+$start = microtime(true);
+$r = InventoryCount::approve($db, $c, ['I-1'], [], 'admin');
+$movedAt = (float) stream_get_contents($pipes[1]);
+proc_close($child);
+$db->exec("DROP TRIGGER lenta");
+SheetWriter::$transport = $sheetFake;
+ok($blocked && $clean && $r['approved'] === ['I-1'] && $movedAt - $start >= 2 && $locs('I-1') === ['A' => 8, 'B' => 2],
+    'I1. Traslado antes de guardar: no se aprueba; traslado durante la aprobación: espera y se aplica después');
+
+// I2: CONT solo con SKU exacto y solo lo aprobado
+$c = $count(['I-2' => [10, 'A']], ['I-2' => 9]);
+$hoja[1][0] = 'i-2';
+$r = InventoryCount::approve($db, $c, ['I-2'], ['I-2' => 'm'], 'admin');
+$exact = !$r['approved'] && str_contains($r['skipped'][0], 'exactamente') && $n("SELECT COUNT(*) FROM inventory_loads") === 0;
+$c = $count(['I-3' => [10, 'A'], 'I-4' => [5, '']], ['I-3' => 9]);
+putenv('KINO_CONTEO_APLICAR=1');
+$r = InventoryCount::approve($db, $c, ['I-3'], ['I-3' => 'm'], 'admin');
+$db->exec("INSERT INTO inventory_load_rows (load_id, sku, file_code, status, old_stock, new_stock, old_raw) VALUES ({$r['load']}, 'I-4', 'I-4', 'cambio', 5, 1, '5')");
+InventoryLoad::apply($db, $r['load']);
+ok($exact && $cell('I-3') === 9 && $cell('I-4') === 5, 'I2. CONT: SKU distinto no se aprueba y una fila no aprobada no se escribe');
+putenv('KINO_CONTEO_APLICAR');
+
 echo $fail ? "\n$fail fallas\n" : "\nTodo bien\n";
 exit($fail ? 1 : 0);

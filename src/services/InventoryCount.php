@@ -198,6 +198,8 @@ class InventoryCount
         $rev = self::review($db, $id);
         if ($rev['count']['status'] === 'abierta') throw new DomainException('Cierra el conteo antes de aprobar (así nadie captura mientras revisas).');
         $ok = $skipped = [];
+        $shelves = [];
+        foreach (array_keys($rev['rows']) as $s) $shelves[$s] = self::shelves($db, (string) $s); // foto de los estantes revisados
         foreach (array_unique($skus) as $sku) {
             $r = $rev['rows'][$sku] ?? null;
             if (!$r) { $skipped[] = "$sku: no está en este conteo"; continue; }
@@ -205,7 +207,7 @@ class InventoryCount
             if ($r['blockers']) { $skipped[] = "$sku: " . $r['blockers'][0]; continue; }
             $reason = trim(mb_substr((string) ($reasons[$sku] ?? ''), 0, 500));
             if ($r['needsReason'] && $reason === '') { $skipped[] = "$sku: tiene diferencia y falta el motivo"; continue; }
-            $ok[$sku] = $r + ['reason' => $reason];
+            $ok[$sku] = $r + ['reason' => $reason, 'shelves' => $shelves[$sku]];
         }
         if (!$ok) return ['approved' => [], 'skipped' => $skipped, 'load' => 0];
 
@@ -217,10 +219,21 @@ class InventoryCount
         // Aprobación y carga en UNA transacción: si algo falla, no queda ni la carga ni la decisión
         $record = function (int $newLoad, array $planRows) use ($db, $id, $ok, $user, &$approved, &$skipped) {
             $status = [];
-            foreach ($planRows as $p) $status[InventoryImport::exactKey($p['sku'])] = $p;
+            foreach ($planRows as $p) $status[$p['file_code']] = $p;
+            // Bloquea las ubicaciones de estos códigos hasta terminar: un traslado espera, y uno que ya pasó se detecta
+            $lock = $db->prepare('SELECT id FROM inventory_locations WHERE sku = ? FOR UPDATE');
+            $moved = $db->prepare("SELECT id FROM inventory_moves WHERE sku = ? AND kind = 'traslado' AND created_at >= ? LIMIT 1 LOCK IN SHARE MODE");
+            foreach ($ok as $sku => $r) {
+                $lock->execute([(string) $sku]);
+                $lock->fetchAll();
+                $moved->execute([(string) $sku, $r['item']['first_at']]);
+                if ($moved->fetchColumn() !== false || self::shelves($db, (string) $sku, true) !== $r['shelves']) {
+                    throw new DomainException("$sku: hubo un traslado o cambio de estante mientras se aprobaba. No se aprobó nada: volver a contar.");
+                }
+            }
             $mark = $db->prepare("UPDATE inventory_count_items SET decision = 'aprobado', approved_qty = ?, reason = ?, decided_by = ?, decided_at = NOW(), load_id = ? WHERE count_id = ? AND sku = ? AND decision = ''");
             foreach ($ok as $sku => $r) {
-                $p = $status[InventoryImport::exactKey((string) $sku)] ?? null;
+                $p = $status[(string) $sku] ?? null;
                 if (!$p || $p['status'] === 'revisar') { $skipped[] = "$sku: " . ($p['note'] ?? 'no está en la Hoja master'); continue; }
                 $mark->execute([$r['total'], $r['reason'], $user, $newLoad, $id, $sku]);
                 // La condición decision = '' con bloqueo de fila: solo una de dos aprobaciones simultáneas pasa
@@ -239,6 +252,22 @@ class InventoryCount
         }
         if (!$approved) throw new DomainException('Este conteo ya tiene una carga aplicada para esos códigos: recarga la revisión.');
         return ['approved' => $approved, 'skipped' => $skipped, 'load' => $loadId];
+    }
+
+    /** [estante => cantidad] de un código. Con $lock lee lo último confirmado (dentro de la transacción de aprobación) */
+    private static function shelves(PDO $db, string $sku, bool $lock = false): array
+    {
+        if (!$lock) return array_column(InventoryLocations::forSkus($db, [$sku])[$sku]['locs'] ?? [], 'qty', 'key');
+        $st = $db->prepare('SELECT location FROM products WHERE sku = ? LOCK IN SHARE MODE');
+        $st->execute([$sku]);
+        $main = (string) $st->fetchColumn();
+        $st = $db->prepare('SELECT loc_key, qty FROM inventory_locations WHERE sku = ? ORDER BY id FOR UPDATE');
+        $st->execute([$sku]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $l) $out[$l['loc_key']] = $l['qty'] === null ? null : (int) $l['qty'];
+        $mainKey = $main === '' ? '' : InventoryLocations::key($main);
+        if ($mainKey !== '') $out = array_key_exists($mainKey, $out) ? [$mainKey => $out[$mainKey]] + $out : [$mainKey => null] + $out;
+        return $out;
     }
 
     /** Aparta SKU dudosos: no se aplican; quedan para identificar o recontar en otra sesión */
