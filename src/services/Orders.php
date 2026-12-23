@@ -5,6 +5,7 @@
  * Toda operación lleva un op_id: repetirla devuelve el mismo pedido. Los precios y la disponibilidad los pone el servidor.
  * $user = ['id' => int (0 = admin de entorno), 'name', 'role' => 'basico'|'dev', 'edit', 'cancel', 'invoice' => bool, 'max_disc' => int].
  * Consultar es de toda cuenta activa; editar, cancelar y facturar se conceden por vendedor (el admin los tiene todos).
+ * Editar, despachar y cancelar valen solo sobre los pedidos propios, salvo con «others» (pedidos ajenos).
  */
 require_once __DIR__ . '/OrderAvailability.php';
 
@@ -36,6 +37,22 @@ class Orders
             $what = ['edit' => 'crear o editar', 'cancel' => 'cancelar', 'invoice' => 'facturar'][$perm];
             throw new OrderError("Tu cuenta no tiene permiso para $what.", 403);
         }
+    }
+
+    /** ¿Puede modificar o cancelar ESTE pedido? (además del permiso de la acción). $order = fila de orders. */
+    public static function manages(array $user, array $order): bool
+    {
+        return self::isAdmin($user) || !empty($user['others']) || (int) $order['seller_user_id'] === $user['id'];
+    }
+
+    public static function managesId(PDO $db, int $orderId, ?array $user): bool
+    {
+        return $user !== null && self::can($user, 'edit') && self::manages($user, self::row($db, $orderId));
+    }
+
+    private static function needOwn(array $user, array $order): void
+    {
+        if (!self::manages($user, $order)) throw new OrderError('Este pedido es de ' . $order['seller_name'] . ': tu cuenta solo modifica sus propios pedidos.', 403);
     }
 
     public static function maxDiscount(array $user): int
@@ -290,6 +307,7 @@ class Orders
             if ($prev = self::done($db, $op)) return $prev;
             $old = $id ? self::lockOrder($db, $id, $user) : null;
             if ($old) {
+                self::needOwn($user, $old);
                 if ($old['stage'] === 'cancelado') throw new OrderError('Este pedido está cancelado.');
                 if ((int) ($in['version'] ?? 0) !== (int) $old['version']) throw new OrderError('Otra persona cambió este pedido. Vuelve a abrirlo.');
                 if ($old['stage'] === 'confirmado') {
@@ -400,6 +418,7 @@ class Orders
         self::transaction($db, function () use ($db, $id, $reason, $op, $user) {
             if (self::done($db, $op)) return;
             $o = self::lockOrder($db, $id, $user);
+            self::needOwn($user, $o);
             if ($o['stage'] === 'cancelado') return;
             if (self::units($db, $id, ['facturado', 'conciliado'])) throw new OrderError('Ya tiene unidades facturadas: quita primero «Facturado» en Pedidos bodega.');
             self::release($db, $id, 'cancelado');
@@ -537,7 +556,8 @@ class Orders
         $op = self::op($op);
         self::transaction($db, function () use ($db, $id, $op, $user, $action, $fn) {
             if (self::done($db, $op)) return;
-            self::lockOrder($db, $id, $user);
+            $o = self::lockOrder($db, $id, $user);
+            if ($action === 'liberado') self::needOwn($user, $o); // anular es cancelar; facturar lo gobierna su permiso
             if (!self::units($db, $id, ['facturado', 'conciliado']) || !self::units($db, $id, ['reservado'])) throw new OrderError('No hay unidades pendientes después de facturar.');
             $fn();
             self::history($db, $id, $op, $action, 'pendientes', $user);
@@ -555,7 +575,7 @@ class Orders
         if ($guide === '') throw new OrderError('Escribe el número de guía o quién recibió.', 400);
         self::transaction($db, function () use ($db, $id, $lines, $guide, $carrier, $op, $user) {
             if (self::done($db, $op)) return;
-            self::lockOrder($db, $id, $user);
+            self::needOwn($user, self::lockOrder($db, $id, $user));
             $cap = self::units($db, $id, ['facturado', 'conciliado']);
             foreach (self::shipped($db, $id) as $sku => $n) $cap[$sku] = ($cap[$sku] ?? 0) - $n;
             $ins = $db->prepare('INSERT INTO order_shipments (order_id, sku, qty, guide, carrier, created_by) VALUES (?, ?, ?, ?, ?, ?)');
@@ -577,6 +597,9 @@ class Orders
     {
         if (!self::isAdmin($user)) throw new OrderError('Solo el admin concilia con SYS.', 403);
         $op = self::op($op);
+        // Mismo candado que aplicar y revertir cargas: una carga no se revierte mientras se está conciliando con ella.
+        if (!acquireSyncLock($db)) throw new OrderError(SYNC_BUSY_MESSAGE);
+        try {
         self::transaction($db, function () use ($db, $id, $op, $user) {
             if (self::done($db, $op)) return;
             self::lockOrder($db, $id, $user);
@@ -588,9 +611,33 @@ class Orders
             $s->execute([$id]);
             $found = $s->fetchAll(PDO::FETCH_KEY_PAIR);
             if (!$found) throw new OrderError('Aún no hay una carga SYS confirmada, con corte posterior a la factura, para estos códigos.');
-            $up = $db->prepare("UPDATE stock_commits SET status = 'conciliado', released_at = NOW(), reason = ? WHERE id = ?");
-            foreach ($found as $commit => $load) $up->execute(["SYS carga $load", $commit]);
+            $up = $db->prepare("UPDATE stock_commits SET status = 'conciliado', released_at = NOW(), reason = 'SYS', load_id = ? WHERE id = ?");
+            foreach ($found as $commit => $load) $up->execute([$load, $commit]);
             self::history($db, $id, $op, 'conciliado', count($found) . ' líneas, carga SYS ' . implode(', ', array_unique($found)), $user);
+        });
+        } finally {
+            $db->query("SELECT RELEASE_LOCK('vf_sync')");
+        }
+        return self::get($db, $id, $user);
+    }
+
+    /**
+     * Solo admin, con motivo: las unidades conciliadas vuelven a «facturado» (restan disponibilidad otra vez). Es el paso
+     * previo para poder revertir la carga SYS con la que se conciliaron.
+     */
+    public static function unreconcile(PDO $db, int $id, string $reason, mixed $op, array $user): array
+    {
+        if (!self::isAdmin($user)) throw new OrderError('Solo el admin deshace una conciliación.', 403);
+        $op = self::op($op);
+        $reason = trim($reason);
+        if ($reason === '') throw new OrderError('Escribe el motivo.', 400);
+        self::transaction($db, function () use ($db, $id, $reason, $op, $user) {
+            if (self::done($db, $op)) return;
+            self::lockOrder($db, $id, $user);
+            $s = $db->prepare("UPDATE stock_commits SET status = 'facturado', released_at = NULL, reason = '', load_id = NULL WHERE order_id = ? AND status = 'conciliado'");
+            $s->execute([$id]);
+            if (!$s->rowCount()) throw new OrderError('Este pedido no tiene unidades conciliadas.');
+            self::history($db, $id, $op, 'sin conciliar', $reason, $user);
         });
         return self::get($db, $id, $user);
     }
@@ -635,6 +682,7 @@ class Orders
         o.expires_at IS NOT NULL AND o.expires_at < NOW() AS expired,
         (SELECT COALESCE(SUM(qty), 0) FROM stock_commits c WHERE c.order_id = o.id AND c.status = 'reservado') AS reserved,
         (SELECT COALESCE(SUM(qty), 0) FROM stock_commits c WHERE c.order_id = o.id AND c.status IN ('facturado', 'conciliado')) AS invoiced,
+        (SELECT COALESCE(SUM(qty), 0) FROM stock_commits c WHERE c.order_id = o.id AND c.status = 'conciliado') AS reconciled,
         (SELECT COALESCE(SUM(qty), 0) FROM order_shipments s WHERE s.order_id = o.id) AS shipped
         FROM orders o LEFT JOIN warehouse_orders w ON w.id = o.warehouse_order_id";
 
@@ -655,11 +703,11 @@ class Orders
         return [
             'id' => (int) $o['id'], 'number' => $o['number'], 'state' => $state, 'stage' => $o['stage'], 'version' => (int) $o['version'],
             'customer_id' => (int) $o['customer_id'], 'client' => $o['customer_name'], 'phone' => $o['customer_phone'],
-            'seller' => $o['seller_name'], 'mine' => null, 'items_count' => (int) $o['items_count'],
+            'seller' => $o['seller_name'], 'items_count' => (int) $o['items_count'],
             'total' => (int) round((float) $o['total']), 'disc' => (float) $o['discount_pct'], 'delivery' => (int) round((float) $o['delivery_fee']),
             'deposit' => (int) round((float) $o['deposit']), 'balance' => (int) round((float) $o['total'] - (float) $o['deposit']),
             'note' => $o['note'], 'date' => $o['created_at'], 'expires' => $reserved && !$invoiced ? $o['expires_at'] : null,
-            'expired' => $reserved && !$invoiced && $o['expired'], 'reserved' => $reserved, 'invoiced' => $invoiced, 'shipped' => $shipped,
+            'expired' => $reserved && !$invoiced && $o['expired'], 'reserved' => $reserved, 'invoiced' => $invoiced, 'shipped' => $shipped, 'reconciled' => (int) $o['reconciled'],
             'pending' => $o['stage'] === 'confirmado' ? $pending : 0, 'warehouse' => $o['warehouse_order_id'] ? (int) $o['warehouse_order_id'] : null,
             'editable' => $o['stage'] === 'borrador' || ($o['stage'] === 'confirmado' && !$o['w_started'] && $o['w_status'] !== 'listo'),
         ];
@@ -672,7 +720,8 @@ class Orders
         $o = $s->fetch(PDO::FETCH_ASSOC);
         if (!$o || !self::canSee($o, $user)) throw new OrderError('Ese pedido no existe.', 404);
         $out = self::present($o);
-        $out['editable'] = $out['editable'] && self::can($user, 'edit');
+        $out['manage'] = self::manages($user, $o);
+        $out['editable'] = $out['editable'] && $out['manage'] && self::can($user, 'edit');
         $out['lines'] = array_map(fn($l) => ['sku' => $l['sku'], 'name' => $l['name'], 'qty' => (int) $l['qty'], 'price' => (int) round((float) $l['price'])], self::orderLines($db, $id));
         $billed = self::units($db, $id, ['facturado', 'conciliado']);
         $sent = self::shipped($db, $id);

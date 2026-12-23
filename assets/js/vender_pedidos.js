@@ -127,10 +127,11 @@ window.KyReal = (function () {
             const btn = (k, t) => '<button type="button" class="ky-btn2" data-act="' + k + '">' + t + '</button>';
             const actions = [
                 o.editable ? btn('editar', 'Editar') : '', b.edit ? btn('repetir', 'Repetir') : '', btn('copiar', 'Copiar resumen'), bodega,
-                b.edit && canSend.length ? btn('despachar', 'Despachar') : '',
-                o.invoiced && o.reserved ? (b.invoice ? btn('facturar_pendientes', 'Facturar pendientes') : '') + (b.cancel ? btn('liberar_pendientes', 'Anular pendientes') : '') : '',
+                b.edit && o.manage && canSend.length ? btn('despachar', 'Despachar') : '',
+                o.invoiced && o.reserved ? (b.invoice ? btn('facturar_pendientes', 'Facturar pendientes') : '') + (b.cancel && o.manage ? btn('liberar_pendientes', 'Anular pendientes') : '') : '',
                 b.admin && o.invoiced ? btn('conciliar', 'Conciliar con SYS') : '',
-                b.cancel && o.stage !== 'cancelado' && !o.invoiced ? btn('cancelar', 'Cancelar pedido') : '',
+                b.admin && o.reconciled ? btn('deshacer_conciliacion', 'Deshacer conciliación') : '',
+                b.cancel && o.manage && o.stage !== 'cancelado' && !o.invoiced ? btn('cancelar', 'Cancelar pedido') : '',
             ].join(' ');
             openDlg('<h2>' + esc(o.number) + ' · ' + esc(o.client) + '</h2><p class="ky-help">' + esc(stateName[o.state] || o.state) + ' · ' + esc(o.seller) +
                 (o.expires ? ' · reserva propuesta hasta ' + esc(o.expires.slice(0, 16)) : '') + '</p>' + (msg ? '<p class="ky-note" role="status">' + esc(msg) + '</p>' : '') +
@@ -149,6 +150,7 @@ window.KyReal = (function () {
                 if (k === 'repetir') return loadCart(o, false);
                 if (k === 'copiar') return navigator.clipboard.writeText(summaryText(o)).then(() => { el.textContent = 'Copiado ✓'; }, () => alert(summaryText(o)));
                 if (k === 'cancelar') { const reason = prompt('Motivo de la cancelación:'); return reason ? post({ a: 'cancelar', reason }, 'Pedido cancelado.') : null; }
+                if (k === 'deshacer_conciliacion') { const reason = prompt('Motivo para deshacer la conciliación:'); return reason ? post({ a: k, reason }, 'Conciliación deshecha.') : null; }
                 if (k === 'despachar') {
                     $('kyAct').innerHTML = '<form class="ky-move" id="kySend">' + canSend.map((l) => '<label>' + esc(l.sku) + ' (máx. ' + (l.invoiced - l.shipped) + ')<input inputmode="numeric" data-sku="' + esc(l.sku) + '" value="' + (l.invoiced - l.shipped) + '"></label>').join('') +
                         '<label>Guía o quién recibe<input name="guide" maxlength="100" required></label><label>Transportadora<input name="carrier" maxlength="100"></label><button class="ky-btn">Registrar despacho</button></form>';
@@ -211,7 +213,7 @@ window.KyReal = (function () {
         const load = async () => {
             const users = (await call(null, { a: 'vendedores' })).users;
             box.innerHTML = users.map((u) => '<article class="ky-card" data-id="' + u.id + '" data-active="' + u.is_active + '"><div><b>' + esc(u.name || u.username) + '</b><small>' + esc(u.username) + (+u.is_active ? '' : ' · desactivado') + '</small></div>' +
-                '<span class="ky-perms">' + [['can_edit', 'edit', 'Editar'], ['can_cancel', 'cancel', 'Cancelar'], ['can_invoice', 'invoice', 'Facturar']].map(([c, n, t]) => '<label><input type="checkbox" name="' + n + '"' + (+u[c] ? ' checked' : '') + '> ' + t + '</label>').join('') +
+                '<span class="ky-perms">' + [['can_edit', 'edit', 'Editar'], ['can_cancel', 'cancel', 'Cancelar'], ['can_invoice', 'invoice', 'Facturar'], ['can_others', 'others', 'Pedidos ajenos']].map(([c, n, t]) => '<label><input type="checkbox" name="' + n + '"' + (+u[c] ? ' checked' : '') + '> ' + t + '</label>').join('') +
                 '<label>Descuento máx. % <input name="max_disc" inputmode="numeric" maxlength="3" value="' + (+u.max_disc) + '"></label><button type="button" class="ky-btn2" data-perms>Guardar permisos</button></span>' +
                 '<button type="button" class="ky-btn2" data-pass>Cambiar clave</button><button type="button" class="ky-btn2" data-toggle>' + (+u.is_active ? 'Desactivar' : 'Activar') + '</button></article>').join('') || '<p class="ky-help">Aún no hay vendedores.</p>';
         };
@@ -225,7 +227,7 @@ window.KyReal = (function () {
             const body = { a: 'vendedor_editar', id: +card.dataset.id };
             if (e.target.closest('[data-toggle]')) body.active = !+card.dataset.active;
             else if (e.target.closest('[data-perms]')) {
-                ['edit', 'cancel', 'invoice'].forEach((n) => { body[n] = card.querySelector('[name=' + n + ']').checked; });
+                ['edit', 'cancel', 'invoice', 'others'].forEach((n) => { body[n] = card.querySelector('[name=' + n + ']').checked; });
                 const d = card.querySelector('[name=max_disc]').value.trim();
                 body.max_disc = /^\d{1,3}$/.test(d) ? +d : -1;
             } else { body.password = prompt('Nueva clave (mínimo 8 caracteres):') || ''; if (!body.password) return; }

@@ -232,9 +232,26 @@
     const comRows = (fin) => {
         const c = com();
         if (!c) return [];
-        return [[c.disc ? 'Alistado con ' + c.disc + ' % + envío' : 'Alistado + envío', money(Math.round(fin * (1 - c.disc / 100)) + c.delivery)],
-            ['Total del pedido', money(c.total)], ['Anticipo', money(c.deposit)], [c.balance < 0 ? 'Saldo a favor' : 'Saldo', money(Math.abs(c.balance))]];
+        const old = comStale ? [['Aviso', 'Sin conexión: estos valores podrían estar desactualizados']] : [];
+        return old.concat([[c.disc ? 'Alistado con ' + c.disc + ' % + envío' : 'Alistado + envío', money(Math.round(fin * (1 - c.disc / 100)) + c.delivery)],
+            ['Total del pedido', money(c.total)], ['Anticipo', money(c.deposit)], [c.balance < 0 ? 'Saldo a favor' : 'Saldo', money(Math.abs(c.balance))]]);
     };
+    // Antes del PDF: valores del pedido recién leídos del servidor. Sin respuesta, se usan los guardados y se advierte.
+    let comStale = false;
+    async function refreshCom() {
+        try {
+            const r = await fetch('/pedidos-alistar/api/' + SID, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+            if (r.status === 404) throw Object.assign(new Error('el pedido fue cancelado'), { gone: true });
+            const j = await r.json();
+            if (!r.ok || !j.commercial) throw new Error('sin respuesta');
+            srv.commercial = j.commercial;
+            comStale = false;
+        } catch (e) {
+            if (e.gone) throw e;
+            comStale = true;
+        }
+        drawTotal();
+    }
     function totals() {
         let orig = 0, fin = 0, noPrice = 0;
         lines.forEach((l) => {
@@ -791,7 +808,12 @@
     $('pbPdfBtn').addEventListener('click', async () => {
         if (busy) return;
         busy = true;
-        try { pdfFile = await build(); $('pbName').value = defName(); await showPreview(); msg(''); } catch (e) { msg('⚠️ No se pudo armar el PDF: ' + (e && e.message ? e.message : e)); }
+        try {
+            await refreshCom();
+            pdfFile = await build(); $('pbName').value = defName(); await showPreview();
+            msg(comStale ? '⚠️ Sin conexión: los valores del PDF podrían estar desactualizados.' : '');
+            if (comStale) alert('Sin conexión: los valores del PDF (total, anticipo y saldo) podrían estar desactualizados.');
+        } catch (e) { msg('⚠️ No se pudo armar el PDF: ' + (e && e.message ? e.message : e)); }
         busy = false;
     });
     $('pbDone').addEventListener('click', async () => {

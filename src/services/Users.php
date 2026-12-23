@@ -19,16 +19,16 @@ class Users
     /** Sesión vigente: cuenta activa y sin cambio de clave desde que entró. */
     public static function session(PDO $db, int $id, int $version): ?array
     {
-        $s = $db->prepare('SELECT id, name, username, can_edit, can_cancel, can_invoice, max_disc FROM users WHERE id = ? AND is_active = 1 AND auth_version = ?');
+        $s = $db->prepare('SELECT id, name, username, can_edit, can_cancel, can_invoice, can_others, max_disc FROM users WHERE id = ? AND is_active = 1 AND auth_version = ?');
         $s->execute([$id, $version]);
         $u = $s->fetch(PDO::FETCH_ASSOC);
         return $u ? ['id' => (int) $u['id'], 'name' => $u['name'] !== '' ? $u['name'] : $u['username'], 'role' => 'basico',
-            'edit' => (bool) $u['can_edit'], 'cancel' => (bool) $u['can_cancel'], 'invoice' => (bool) $u['can_invoice'], 'max_disc' => (int) $u['max_disc']] : null;
+            'edit' => (bool) $u['can_edit'], 'cancel' => (bool) $u['can_cancel'], 'invoice' => (bool) $u['can_invoice'], 'others' => (bool) $u['can_others'], 'max_disc' => (int) $u['max_disc']] : null;
     }
 
     public static function all(PDO $db): array
     {
-        return $db->query('SELECT id, username, name, is_active, can_edit, can_cancel, can_invoice, max_disc, last_login_at FROM users ORDER BY is_active DESC, username')->fetchAll(PDO::FETCH_ASSOC);
+        return $db->query('SELECT id, username, name, is_active, can_edit, can_cancel, can_invoice, can_others, max_disc, last_login_at FROM users ORDER BY is_active DESC, username')->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public static function create(PDO $db, string $username, string $name, string $password): void
@@ -57,11 +57,11 @@ class Users
     }
 
     /** Permisos y descuento máximo; valen desde la siguiente petición (se leen en cada una). */
-    public static function permissions(PDO $db, int $id, bool $edit, bool $cancel, bool $invoice, int $maxDisc): void
+    public static function permissions(PDO $db, int $id, bool $edit, bool $cancel, bool $invoice, bool $others, int $maxDisc): void
     {
         if ($maxDisc < 0 || $maxDisc > 100) throw new InvalidArgumentException('El descuento máximo va de 0 a 100 %.');
-        $db->prepare('UPDATE users SET can_edit = ?, can_cancel = ?, can_invoice = ?, max_disc = ? WHERE id = ?')
-            ->execute([(int) $edit, (int) $cancel, (int) $invoice, $maxDisc, $id]);
+        $db->prepare('UPDATE users SET can_edit = ?, can_cancel = ?, can_invoice = ?, can_others = ?, max_disc = ? WHERE id = ?')
+            ->execute([(int) $edit, (int) $cancel, (int) $invoice, (int) $others, $maxDisc, $id]);
     }
 
     private static function checkPassword(string $p): void

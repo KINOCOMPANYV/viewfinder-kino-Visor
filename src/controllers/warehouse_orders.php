@@ -223,6 +223,10 @@ if ($woAction === 'save') {
     }
     $done = !empty($input['done']);
     $linePrices = [];
+    // Un vendedor sin la clave de bodega solo cambia el alistado de sus propios pedidos (lo alistado es lo que se factura).
+    if ($linked && !isAdminLoggedIn() && !hasBodegaKey() && !Orders::managesId($db, $linked, kinoUser())) {
+        jsonResponse(['error' => 'Ese pedido es de otro vendedor: para alistarlo usa la clave de bodega.'], 403);
+    }
     if ($linked) { // el guardado y una edición del vendedor no se pisan: ambos bloquean esta fila
         $db->beginTransaction(); // si algo sale por jsonResponse, MySQL deshace solo al cerrar la conexión
         $cur = $db->prepare('SELECT order_json, invoiced_at, deleted_at FROM warehouse_orders WHERE id = ? FOR UPDATE');

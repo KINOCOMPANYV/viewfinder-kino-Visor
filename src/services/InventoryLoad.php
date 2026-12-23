@@ -354,6 +354,7 @@ class InventoryLoad
         self::lock($db);
         $load = self::load($db, $id);
         if (!in_array($load['status'], ['aplicada', 'pendiente', 'incompleta', 'parcial', 'escribiendo'], true)) throw new RuntimeException('Esta carga no se puede revertir.');
+        self::assertNotReconciled($db, $id);
         $rows = self::rows($db, $id, '(applied > 0 OR intent = 1)');
         $cuts = self::cuts($db);
 
@@ -462,6 +463,21 @@ class InventoryLoad
     }
 
     /** Candado obligatorio: el mismo de la sincronización. Sin candado no se toca el inventario. */
+    /** Una carga con la que se conciliaron pedidos no se revierte: antes hay que deshacer esas conciliaciones (Vender → Pedidos). */
+    private static function assertNotReconciled(PDO $db, int $id): void
+    {
+        try {
+            $s = $db->prepare("SELECT DISTINCT o.number FROM stock_commits c JOIN orders o ON o.id = c.order_id WHERE c.load_id = ? AND c.status = 'conciliado' ORDER BY o.number");
+            $s->execute([$id]);
+        } catch (PDOException $e) {
+            if ($e->getCode() === '42S02') return; // sin tablas de pedidos no hay conciliaciones
+            throw $e; // cualquier otra duda: no revertir
+        }
+        if ($orders = $s->fetchAll(PDO::FETCH_COLUMN)) {
+            throw new RuntimeException('No se puede revertir: hay ventas conciliadas con esta carga (' . implode(', ', array_slice($orders, 0, 20)) . '). En Vender → Pedidos usa «Deshacer conciliación» y vuelve a intentar.');
+        }
+    }
+
     private static function lock(PDO $db): void
     {
         if ((int) $db->query("SELECT GET_LOCK('vf_sync', 0)")->fetchColumn() !== 1) throw new RuntimeException(SYNC_BUSY_MESSAGE);

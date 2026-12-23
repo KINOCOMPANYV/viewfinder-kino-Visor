@@ -165,7 +165,7 @@ function kinoUser(): ?array
 {
     if (!kyteOrdersEnabled()) return null;
     if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev',
-        'edit' => true, 'cancel' => true, 'invoice' => true, 'max_disc' => 100];
+        'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => true, 'max_disc' => 100];
     if (empty($_SESSION['kino_uid'])) return null;
     require_once __DIR__ . '/services/Users.php';
     return Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
@@ -220,7 +220,14 @@ function isBodegaAllowed(): bool
     if ($want === '') {
         return true; // decisión del dueño (2026-11-28): sin PEDIDOS_CLAVE, Pedidos bodega queda abierto como antes
     }
-    return hash_equals($want, (string) ($_COOKIE['kino_bodega'] ?? ''));
+    return hasBodegaKey();
+}
+
+/** Este equipo escribió la clave de bodega (es quien alista, no solo un vendedor con sesión). */
+function hasBodegaKey(): bool
+{
+    $want = bodegaCookieValue();
+    return $want !== '' && hash_equals($want, (string) ($_COOKIE['kino_bodega'] ?? ''));
 }
 
 function requireBodega(): void

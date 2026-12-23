@@ -8,9 +8,10 @@ if (getenv('KINO_TEST_DB') !== '1' || !str_contains((string) getenv('DB_DATABASE
 require __DIR__ . '/../config/database.php';
 require __DIR__ . '/../src/helpers.php';
 require __DIR__ . '/../src/services/Orders.php';
+require __DIR__ . '/../src/services/InventoryLoad.php';
 
 $db = getDB();
-$full = ['role' => 'basico', 'edit' => true, 'cancel' => true, 'invoice' => true, 'max_disc' => 10];
+$full = ['role' => 'basico', 'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => false, 'max_disc' => 10];
 $ana = ['id' => 1, 'name' => 'Ana'] + $full;
 $beto = ['id' => 2, 'name' => 'Beto'] + $full;
 $admin = ['id' => 0, 'name' => 'admin', 'role' => 'dev'];
@@ -61,9 +62,16 @@ ok($again['id'] === $o['id'] && $n("SELECT COUNT(*) FROM orders WHERE stage = 'c
 ok($n('SELECT stock FROM products WHERE sku = "312-2"') === 12, 'STOCK no cambia');
 ok(Orders::preview($db, [$line('312-2', 10)])[0]['available'] === 9, 'la reserva resta disponibilidad');
 
-ok($err(fn() => Orders::save($db, $base([$line('312-2', 4)], ['id' => $o['id'], 'version' => 0]), $beto), 'Otra persona'), 'edición con versión vieja: conflicto');
+ok($err(fn() => Orders::save($db, $base([$line('312-2', 4)], ['id' => $o['id'], 'version' => 0]), $ana), 'Otra persona'), 'edición con versión vieja: conflicto');
+$mine = fn(array $u) => $err(fn() => Orders::save($db, $base([$line('312-2', 3)], ['id' => $o['id'], 'version' => $o['version']]), $u), 'solo modifica sus propios');
+ok($mine($beto) && $err(fn() => Orders::cancel($db, $o['id'], 'm', $op(), $beto), 'solo modifica') && !Orders::get($db, $o['id'], $beto)['editable'] && !Orders::get($db, $o['id'], $beto)['manage'], 'pedido ajeno: ni editar ni cancelar');
+ok(!Orders::managesId($db, $o['id'], $beto) && Orders::managesId($db, $o['id'], $ana) && Orders::managesId($db, $o['id'], $admin) && Orders::managesId($db, $o['id'], ['others' => true] + $beto), 'bodega por sesión: propio, permiso de ajenos o admin');
+$g = Orders::save($db, $base([$line('312-3', 1)], ['id' => null]), $ana);
+$g = Orders::save($db, $base([$line('312-3', 2)], ['id' => $g['id'], 'version' => $g['version']]), ['others' => true] + $beto);
+$g = Orders::save($db, $base([$line('312-3', 1)], ['id' => $g['id'], 'version' => $g['version']]), $admin);
+ok(Orders::cancel($db, $g['id'], 'prueba', $op(), ['others' => true] + $beto)['state'] === 'cancelado', 'con permiso de ajenos o admin sí se gestiona');
 $o = Orders::save($db, $base([$line('312-2', 10), $line('312-3', 1)], ['id' => $o['id'], 'version' => $o['version']]), $ana);
-ok($held('312-2', 'reservado') === 10 && $n('SELECT COUNT(*) FROM warehouse_orders') === 1, 'editar reemplaza la reserva y conserva un solo pedido de bodega');
+ok($held('312-2', 'reservado') === 10 && $n('SELECT COUNT(*) FROM warehouse_orders WHERE deleted_at IS NULL') === 1, 'editar reemplaza la reserva y conserva un solo pedido de bodega');
 
 $clientes = [1, 2];
 $at = microtime(true) + 0.6;
@@ -110,6 +118,18 @@ ok($err(fn() => $rec($admin), 'carga SYS'), 'corte suelto, KYTE, conteo, vista p
 $load('SYS', 'aplicada', 1, '+ INTERVAL 1 DAY');
 $rec($admin);
 ok($held('312-2', 'conciliado') === 8 && $held('312-2', 'facturado') === 0 && $held('312-3', 'facturado') === 1, 'concilia solo los códigos con SYS confirmada');
+$sys = (int) $db->query('SELECT MAX(load_id) FROM stock_commits')->fetchColumn();
+$blocked = '';
+try { InventoryLoad::revert($db, $sys); } catch (RuntimeException $e) { $blocked = $e->getMessage(); }
+$db->query("SELECT RELEASE_LOCK('vf_sync')");
+ok(str_contains($blocked, 'ventas conciliadas') && str_contains($blocked, $o['number']), 'una carga SYS con conciliaciones no se revierte');
+ok($err(fn() => Orders::unreconcile($db, $o['id'], 'x', $op(), $ana), 'admin') && $err(fn() => Orders::unreconcile($db, $o['id'], ' ', $op(), $admin), 'motivo'), 'deshacer conciliación: solo admin y con motivo');
+Orders::unreconcile($db, $o['id'], 'revertir carga', $op(), $admin);
+ok($held('312-2', 'facturado') === 8 && $held('312-2', 'conciliado') === 0, 'deshecha, las unidades vuelven a restar');
+$check = new ReflectionMethod(InventoryLoad::class, 'assertNotReconciled');
+$check->setAccessible(true);
+ok($check->invoke(null, $db, $sys) === null, 'sin conciliaciones la carga ya puede revertirse');
+$rec($admin);
 
 // Regresión 3: anular pendientes recalcula total y saldo (8×312-2 + 1×312-3, sin las 2 pendientes)
 $before = Orders::get($db, $o['id'], $ana);
@@ -130,8 +150,8 @@ ok($err(fn() => Orders::transaction($db, fn() => Orders::setInvoiced($db, $y['id
 $mayorista = ['max_disc' => 25] + $beto;
 $z = Orders::save($db, $base([$line('312-3', 1)], ['disc' => 25]), $mayorista);
 ok($z['total'] === 75000 && $err(fn() => Orders::save($db, $base([$line('312-3', 1)], ['disc' => 26]), $mayorista), 'descuento'), 'descuento máximo configurable');
-$z = Orders::save($db, $base([$line('312-3', 1)], ['disc' => 25, 'id' => $z['id'], 'version' => $z['version']]), $ana);
-ok($z['disc'] === 25.0 && $err(fn() => Orders::save($db, $base([$line('312-3', 1)], ['disc' => 26, 'id' => $z['id'], 'version' => $z['version']]), $ana), 'descuento'), 'otro vendedor conserva el descuento autorizado, no lo sube');
+$z = Orders::save($db, $base([$line('312-3', 1)], ['disc' => 25, 'id' => $z['id'], 'version' => $z['version']]), ['others' => true] + $ana);
+ok($z['disc'] === 25.0 && $err(fn() => Orders::save($db, $base([$line('312-3', 1)], ['disc' => 26, 'id' => $z['id'], 'version' => $z['version']]), ['others' => true] + $ana), 'descuento'), 'otro vendedor conserva el descuento autorizado, no lo sube');
 
 // Regresión 4: bodega y pedido usan los mismos valores; un producto cambiado no queda pendiente
 $m = Orders::save($db, $base([$line('312-2', 1)], ['disc' => 10, 'delivery' => 12000, 'deposit' => 20000]), $ana);
@@ -146,7 +166,7 @@ $x = Orders::save($db, $base([$line('312-3', 4)]), $beto);
 $cancel = $op();
 Orders::cancel($db, $x['id'], 'Cliente desistió', $cancel, $beto);
 Orders::cancel($db, $x['id'], 'Cliente desistió', $cancel, $beto);
-ok($n("SELECT COUNT(*) FROM stock_commits WHERE order_id = {$x['id']} AND status = 'reservado'") === 0 && $n('SELECT COUNT(*) FROM warehouse_orders WHERE deleted_at IS NOT NULL') === 1 && $n("SELECT COUNT(*) FROM order_history WHERE action = 'cancelado'") === 1, 'cancelar libera una sola vez y sale de bodega');
+ok($n("SELECT COUNT(*) FROM stock_commits WHERE order_id = {$x['id']} AND status = 'reservado'") === 0 && $n("SELECT COUNT(*) FROM warehouse_orders WHERE deleted_at IS NOT NULL AND id = {$x['warehouse']}") === 1 && $n("SELECT COUNT(*) FROM order_history WHERE action = 'cancelado' AND order_id = {$x['id']}") === 1, 'cancelar libera una sola vez y sale de bodega');
 ok(count(Orders::all($db, $beto, $c['id'])) >= 2, 'historial por cliente');
 
 echo $fail ? "$fail FALLAS\n" : "TODO BIEN\n";

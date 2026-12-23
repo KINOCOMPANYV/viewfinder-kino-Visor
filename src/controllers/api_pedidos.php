@@ -39,6 +39,7 @@ try {
         'liberar_pendientes' => Orders::releasePending($db, $id, $in['op'] ?? null, $user),
         'despachar' => Orders::dispatch($db, $id, $in['items'] ?? null, $str('guide'), $str('carrier'), $in['op'] ?? null, $user),
         'conciliar' => Orders::reconcile($db, $id, $in['op'] ?? null, $user),
+        'deshacer_conciliacion' => Orders::unreconcile($db, $id, $str('reason'), $in['op'] ?? null, $user),
         default => null,
     };
     if ($order) jsonResponse(['order' => $order]);
@@ -51,7 +52,7 @@ try {
     if ($admin && $a === 'vendedor_editar') {
         Users::update($db, $id, isset($in['active']) ? !empty($in['active']) : null, $str('password') !== '' ? $str('password') : null);
         if (isset($in['max_disc'])) {
-            Users::permissions($db, $id, !empty($in['edit']), !empty($in['cancel']), !empty($in['invoice']), is_int($in['max_disc']) ? $in['max_disc'] : -1);
+            Users::permissions($db, $id, !empty($in['edit']), !empty($in['cancel']), !empty($in['invoice']), !empty($in['others']), is_int($in['max_disc']) ? $in['max_disc'] : -1);
         }
         jsonResponse(['ok' => true]);
     }
