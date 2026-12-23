@@ -171,7 +171,7 @@ $head('Conteo #' . $id); ?>
 </form>
 <?php $pend = array_filter($rev['rows'], fn($r) => $r['decision'] === 'aprobado' && empty($r['item']['reconciled_at'])); if ($pend): ?>
 <h2>Conciliar con SYS</h2>
-<p class="ky-help">Mientras no se concilie, un archivo SYS posterior con otra cantidad para estos códigos queda «por revisar». Si SYS trae la misma cantidad, se concilia solo.</p>
+<p class="ky-help">Mientras no se concilie, un archivo SYS posterior con otra cantidad para estos códigos queda «por revisar». Si SYS trae la misma cantidad, se concilia solo al aplicar esa carga (la vista previa no concilia).</p>
 <form method="post" class="ky-cnt-bar"><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="accion" value="conciliar">
     <select name="codigo"><?php foreach (array_keys($pend) as $s): ?><option><?= e($s) ?></option><?php endforeach; ?></select>
     <input name="nota" maxlength="255" required placeholder="Cómo se ajustó o explicó en SYS"><button class="ky-btn2">Marcar conciliado</button>

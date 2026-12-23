@@ -468,3 +468,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-22: fase 3 preparada (bloqueos en TablasK y v2, auditoría; se borró código sin uso de cargas viejas).
 - 2026-12-22: plan unificado v1.1; fase 1 tipo KYTE (demostración) en #281 (fusionado).
 - 2026-12-22: fase 2 del plan v1.1: inventario por ubicaciones, traslados, conteo físico con aprobación; KYTE solo compara (`docs/AUDITORIA_KYTE_F2.md`).
+- 2026-12-23: PR #283, 4 hallazgos de Codex corregidos (Master contra el conteo, aprobación indivisible, sin doble aprobación, conciliar SYS solo al aplicar).

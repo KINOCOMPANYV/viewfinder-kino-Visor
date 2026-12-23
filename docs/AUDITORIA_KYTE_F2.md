@@ -28,13 +28,24 @@ Para revertir el código: revertir el PR; las tablas pueden quedarse.
 - **Aprobación** (con el conteo cerrado), por SKU, bloquea: estantes conocidos sin contar, marcas de revisión, Master cambió desde la 1.ª captura,
   traslado durante el conteo, Master vacío, fuera de la Hoja master, y con diferencia exige segundo conteo igual por estante + motivo.
   Aprobar guarda el reparto y crea la carga CONT (vista previa). Aplicar relee Master, respalda en Drive, escribe solo STOCK, relee y luego actualiza el visor.
-- **Conciliación con SYS:** un SYS anterior al conteo se omite (corte); uno posterior con otra cantidad queda «por revisar»; si trae la misma, se concilia solo;
+- **Conciliación con SYS:** un SYS anterior al conteo se omite (corte); uno posterior con otra cantidad queda «por revisar»; si trae la misma, se concilia solo al aplicarla;
   también «Marcar conciliado» con nota. Los demás códigos siguen normales.
+  La conciliación automática ocurre **solo al aplicar** y confirmar la carga SYS; ver la vista previa no concilia.
 - Historial por código (`inventory_moves`) y CSV del conteo (capturas, diferencias y bloqueos) para el responsable de SYS.
+
+## Auditoría de Codex al PR #283 (2026-12-23): 4 hallazgos corregidos
+| Hallazgo | Corrección | Prueba |
+|---|---|---|
+| La aprobación no comparaba la Hoja master actual con la cantidad original del conteo (solo el visor) | La carga CONT lleva esa cantidad; si Master ya no la tiene, el código no se aprueba («volver a contar») | H1 |
+| Aprobación y carga se guardaban por separado | Carga, decisión, reparto e historial en una sola transacción | H2 |
+| Dos aprobaciones simultáneas podían duplicar | La decisión solo se toma si sigue vacía (con bloqueo de fila); si no, se deshace todo, incluida la carga | H3 |
+| SYS se conciliaba con solo ver la vista previa | Se concilia solo lo aplicado y confirmado; aplicar también respeta un conteo sin conciliar, aunque la vista previa fuera anterior | H4 (2 casos) |
+
+Si al aplicar SYS algún código choca con un conteo sin conciliar no se escribe nada de esa carga: volver a subir el archivo deja ese código «por revisar» y aplica el resto.
 
 ## Pruebas (MariaDB local de prueba, Hoja master simulada, Chromium)
 - `php tests/inventario_ubicaciones_test.php`: 28 casos de reglas puras (estantes, traslados, por distribuir, consolidación).
-- `KINO_TEST_DB=1 … php tests/inventario_fase2_db_test.php`: 40 casos: KYTE rechazado (también reintento de carga vieja); extra no escribe Master;
+- `KINO_TEST_DB=1 … php tests/inventario_fase2_db_test.php`: 45 casos: KYTE rechazado (también reintento de carga vieja); extra no escribe Master;
   estante repetido; reintento con el mismo `op_id`; principal escribe UBICACION y no STOCK; conflictos; ejemplo del plan (12 → 7 + 3 → aprobar 10 con
   segundo conteo y motivo; 312-3 intacto); sin la variable no escribe; aplicar dos veces no duplica; traslado 8 + 4 → 6 + 6 con Master igual;
   saldo insuficiente; SYS posterior 12 por revisar, anterior omitido, igual concilia; cobertura parcial, variante dudosa y Master cambiado = cero escrituras; revertir CONT exacto.

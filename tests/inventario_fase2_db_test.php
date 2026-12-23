@@ -129,14 +129,17 @@ ok($locs('312-2')['A-03X'] === 5 && $cell('312-2', 3) === 'A-03X', 'D. Corregir 
 
 // ── E. SYS después del conteo: conciliar ──
 $rows = fn(int $id) => $db->query("SELECT sku, status, note FROM inventory_load_rows WHERE load_id = $id")->fetchAll(PDO::FETCH_ASSOC);
-$s1 = InventoryLoad::preview($db, $sys(['312-2' => 12]), 's1.xlsx', str_repeat('b', 64), '2026-12-23 08:00:00', 'admin');
+$s1 = InventoryLoad::preview($db, $sys(['312-2' => 12]), 's1.xlsx', str_repeat('b', 64), '2027-01-01 08:00:00', 'admin');
 ok($rows($s1)[0]['status'] === 'revisar' && str_contains($rows($s1)[0]['note'], 'Conteo físico'), 'E. SYS posterior que vuelve a decir 12: queda por revisar hasta conciliar');
 $s0 = InventoryLoad::preview($db, $sys(['312-2' => 12]), 's0.xlsx', str_repeat('c', 64), '2026-12-01 08:00:00', 'admin');
 ok($rows($s0)[0]['status'] === 'revisar', 'E. SYS anterior al conteo: se omite (corte más reciente)');
-$s2 = InventoryLoad::preview($db, $sys(['312-2' => 10, '312-3' => 4, 'Z-9' => 4]), 's2.xlsx', str_repeat('d', 64), '2026-12-23 09:00:00', 'admin');
-$ci = $db->query("SELECT reconciled_at FROM inventory_count_items WHERE sku = '312-2'")->fetchColumn();
+$s2 = InventoryLoad::preview($db, $sys(['312-2' => 10, '312-3' => 4, 'Z-9' => 4]), 's2.xlsx', str_repeat('d', 64), '2027-01-01 09:00:00', 'admin');
+$reconciled = fn() => $db->query("SELECT reconciled_at FROM inventory_count_items WHERE sku = '312-2'")->fetchColumn();
 $sx = array_column($rows($s2), 'status', 'sku');
-ok($ci !== null && array_keys(InventoryLoad::countHolds($db)) === ['312-3'], 'E. SYS posterior con la misma cantidad (10): conciliado solo');
+// Hallazgo 4: la vista previa no concilia; solo una carga aplicada y confirmada
+ok($reconciled() === null && isset(InventoryLoad::countHolds($db)['312-2']), 'H4. Ver la vista previa de SYS no concilia nada');
+InventoryLoad::apply($db, $s2);
+ok($reconciled() !== null && array_keys(InventoryLoad::countHolds($db)) === ['312-3'], 'E. SYS aplicado con la misma cantidad (10): conciliado solo');
 ok($sx['312-3'] === 'revisar' && $sx['Z-9'] === 'cambio', 'E. 312-3 (contado 5, SYS dice 4) por revisar; los códigos no contados siguen normales');
 InventoryCount::reconcile($db, 1, '312-3', 'SYS ajustado con nota 123', 'admin');
 ok(InventoryLoad::countHolds($db) === [], 'E. Conciliar a mano libera el código');
@@ -166,6 +169,55 @@ $r = InventoryCount::approve($db, $c, ['R-1'], ['R-1' => 'Faltante'], 'admin');
 InventoryLoad::apply($db, $r['load']);
 $back = InventoryLoad::revert($db, $r['load']);
 ok($cell('R-1') === 9 && !$back['skipped'] && $status($r['load']) === 'revertida', 'G. Revertir la carga del conteo devuelve el valor exacto anterior');
+putenv('KINO_CONTEO_APLICAR');
+
+// ── H. Hallazgos de la auditoría del PR #283 ──
+$count = function (array $master, array $qty) use ($db, $reset, $op) {
+    $reset($master);
+    $c = InventoryCount::open($db, 'Zona H', 'Ana', 'admin');
+    foreach ($qty as $sku => $n) for ($i = 0; $i < 2; $i++) InventoryCount::capture($db, $c, $op(), $sku, 'A', $n, 'normal', 'admin');
+    InventoryCount::close($db, $c);
+    return $c;
+};
+$n = fn(string $sql) => (int) $db->query($sql)->fetchColumn();
+$approvedRows = fn() => $n("SELECT COUNT(*) FROM inventory_count_items WHERE decision = 'aprobado'");
+
+// H1: la Hoja master cambió (el visor aún no lo sabe): se compara contra la cantidad original del conteo
+$c = $count(['H-1' => [12, 'A']], ['H-1' => 10]);
+$hoja[1][2] = 11;
+$r = InventoryCount::approve($db, $c, ['H-1'], ['H-1' => 'm'], 'admin');
+ok(!$r['approved'] && $r['load'] === 0 && str_contains($r['skipped'][0], 'volver a contar') && $approvedRows() === 0 && $n("SELECT COUNT(*) FROM inventory_loads") === 0,
+    'H1. Master pasó de 12 a 11 después del conteo: no se aprueba ni se crea carga');
+
+// H2: fallo a mitad de la aprobación → no queda carga, decisión, reparto ni historial
+$c = $count(['H-1' => [12, 'A'], 'H-2' => [5, 'A']], ['H-1' => 10, 'H-2' => 4]);
+$db->exec("CREATE TRIGGER falla_h2 BEFORE INSERT ON inventory_moves FOR EACH ROW BEGIN IF NEW.kind = 'aprobado' AND NEW.sku = 'H-2' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fallo simulado'; END IF; END");
+$failed = $fails(fn() => InventoryCount::approve($db, $c, ['H-1', 'H-2'], ['H-1' => 'm', 'H-2' => 'm'], 'admin'), 'fallo simulado');
+$db->exec("DROP TRIGGER falla_h2");
+ok($failed && $approvedRows() === 0 && $n("SELECT COUNT(*) FROM inventory_loads") === 0 && $n("SELECT COUNT(*) FROM inventory_locations WHERE qty IS NOT NULL") === 0
+    && $moves('aprobado') === 0, 'H2. Aprobación y carga son indivisibles: un fallo deshace todo');
+
+// H3: otra aprobación gana después de leer la revisión y antes de guardar (conexión aparte)
+$c = $count(['H-1' => [12, 'A']], ['H-1' => 10]);
+$other = new PDO('mysql:host=' . env('DB_HOST') . ';dbname=' . env('DB_DATABASE') . ';charset=utf8mb4', env('DB_USERNAME'), env('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$sheetFake = SheetWriter::$transport;
+SheetWriter::$transport = function (string $method, string $url, ?array $body) use ($sheetFake, $other, $c) {
+    if ($method === 'GET') $other->exec("UPDATE inventory_count_items SET decision = 'aprobado', approved_qty = 10, load_id = 999 WHERE count_id = $c AND decision = ''");
+    return $sheetFake($method, $url, $body);
+};
+$lost = $fails(fn() => InventoryCount::approve($db, $c, ['H-1'], ['H-1' => 'm'], 'admin'), 'otra persona ya decidió');
+SheetWriter::$transport = $sheetFake;
+ok($lost && $n("SELECT COUNT(*) FROM inventory_loads") === 0 && $n("SELECT load_id FROM inventory_count_items WHERE count_id = $c") === 999,
+    'H3. Aprobación simultánea: la segunda no crea carga ni pisa la primera');
+
+// H4b: un SYS visto antes de que el conteo llegara a Master tampoco puede pisarlo al aplicarlo después
+$c = $count(['H-1' => [12, 'A']], ['H-1' => 10]);
+putenv('KINO_CONTEO_APLICAR=1');
+$r = InventoryCount::approve($db, $c, ['H-1'], ['H-1' => 'm'], 'admin');
+$old = InventoryLoad::preview($db, $sys(['H-1' => 12]), 'h.xlsx', str_repeat('e', 64), '2027-01-01 08:00:00', 'admin');
+InventoryLoad::apply($db, $r['load']);
+$x = InventoryLoad::apply($db, $old);
+ok(!$x['ok'] && $cell('H-1') === 10 && InventoryLoad::countHolds($db) !== [], 'H4. SYS con otra cantidad no se aplica sobre el conteo ni lo concilia');
 putenv('KINO_CONTEO_APLICAR');
 
 echo $fail ? "\n$fail fallas\n" : "\nTodo bien\n";

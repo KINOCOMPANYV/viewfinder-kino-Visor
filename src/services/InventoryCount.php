@@ -209,26 +209,36 @@ class InventoryCount
         }
         if (!$ok) return ['approved' => [], 'skipped' => $skipped, 'load' => 0];
 
-        // Carga CONT: mismo cruce que SYS contra la Hoja master leída ahora (repetidos, fórmulas, corte más reciente → por revisar)
-        $items = array_map(fn($sku, $r) => ['code' => (string) $sku, 'desc' => 'Conteo #' . $id, 'stock' => $r['total']], array_keys($ok), $ok);
+        // Carga CONT: mismo cruce que SYS contra la Hoja master leída ahora. «expect» = cantidad que tenía al empezar el conteo
+        $items = array_map(fn($sku, $r) => ['code' => (string) $sku, 'desc' => 'Conteo #' . $id, 'stock' => $r['total'], 'expect' => $r['master_open']], array_keys($ok), $ok);
         $hash = hash('sha256', 'conteo-' . $id . '-' . implode('|', array_keys($ok)));
-        $loadId = InventoryLoad::previewItems($db, ['source' => 'CONT', 'items' => $items], "Conteo #{$id} · {$rev['count']['zone']}", $hash, $rev['count']['cut_at'], $user);
-
-        $db->beginTransaction();
-        try {
+        $approved = [];
+        $loadId = 0;
+        // Aprobación y carga en UNA transacción: si algo falla, no queda ni la carga ni la decisión
+        $record = function (int $newLoad, array $planRows) use ($db, $id, $ok, $user, &$approved, &$skipped) {
+            $status = [];
+            foreach ($planRows as $p) $status[InventoryImport::exactKey($p['sku'])] = $p;
             $mark = $db->prepare("UPDATE inventory_count_items SET decision = 'aprobado', approved_qty = ?, reason = ?, decided_by = ?, decided_at = NOW(), load_id = ? WHERE count_id = ? AND sku = ? AND decision = ''");
             foreach ($ok as $sku => $r) {
-                $mark->execute([$r['total'], $r['reason'], $user, $loadId, $id, $sku]);
+                $p = $status[InventoryImport::exactKey((string) $sku)] ?? null;
+                if (!$p || $p['status'] === 'revisar') { $skipped[] = "$sku: " . ($p['note'] ?? 'no está en la Hoja master'); continue; }
+                $mark->execute([$r['total'], $r['reason'], $user, $newLoad, $id, $sku]);
+                // La condición decision = '' con bloqueo de fila: solo una de dos aprobaciones simultáneas pasa
+                if ($mark->rowCount() !== 1) throw new DomainException("$sku: otra persona ya decidió este código. No se aprobó nada: recarga la revisión.");
                 InventoryLocations::setCounted($db, (string) $sku, $r['byLoc'], $user);
                 InventoryLocations::log($db, 'aprobado', (string) $sku, '', '', $r['total'],
-                    "Conteo #{$id}: Master " . self::show($r['master_open']) . " → contado {$r['total']}" . ($r['reason'] !== '' ? " · {$r['reason']}" : '') . " · carga #{$loadId}", $user);
+                    "Conteo #{$id}: Master " . self::show($r['master_open']) . " → contado {$r['total']}" . ($r['reason'] !== '' ? " · {$r['reason']}" : '') . " · carga #{$newLoad}", $user);
+                $approved[] = (string) $sku;
             }
-            $db->commit();
-        } catch (Throwable $e) {
-            $db->rollBack();
-            throw $e;
+            if (!$approved) throw new UnderflowException('nada que aprobar'); // deshace la carga vacía
+        };
+        try {
+            $loadId = InventoryLoad::previewItems($db, ['source' => 'CONT', 'items' => $items], "Conteo #{$id} · {$rev['count']['zone']}", $hash, $rev['count']['cut_at'], $user, $record);
+        } catch (UnderflowException $e) {
+            return ['approved' => [], 'skipped' => $skipped, 'load' => 0];
         }
-        return ['approved' => array_map('strval', array_keys($ok)), 'skipped' => $skipped, 'load' => $loadId];
+        if (!$approved) throw new DomainException('Este conteo ya tiene una carga aplicada para esos códigos: recarga la revisión.');
+        return ['approved' => $approved, 'skipped' => $skipped, 'load' => $loadId];
     }
 
     /** Aparta SKU dudosos: no se aplican; quedan para identificar o recontar en otra sesión */

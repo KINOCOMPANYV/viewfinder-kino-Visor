@@ -107,6 +107,11 @@ class InventoryLoad
             if (count($its) > 1) { $add($t, $it, 'revisar', null, 'Varias filas del archivo caen en este código'); continue; }
             if ($t['formula']) { $add($t, $it, 'revisar', null, 'La celda STOCK de la Hoja master tiene una fórmula'); continue; }
             if ($it['stock'] === null) { $add($t, $it, 'revisar', null, 'Stock vacío o ilegible en el archivo'); continue; }
+            // Conteo físico: la Hoja master debe seguir con la cantidad que tenía al empezar a contar ese código
+            if (array_key_exists('expect', $it) && $t['stock'] !== $it['expect']) {
+                $add($t, $it, 'revisar', null, 'La Hoja master tiene ' . self::show($t['stock']) . ' y al empezar el conteo tenía ' . self::show($it['expect']) . ': volver a contar');
+                continue;
+            }
             $new = max(0, $it['stock']);
             $last = $cuts[$key] ?? null;
             if ($last !== null && ($cut < $last || ($cut === $last && $new !== $t['stock']))) {
@@ -135,7 +140,7 @@ class InventoryLoad
      * Vista previa a partir de artículos ya leídos. La usan el archivo (SYS/KYTE) y el conteo físico aprobado (CONT, fase 2).
      * @param array{source:string, items:array, skipped?:array} $file
      */
-    public static function previewItems(PDO $db, array $file, string $fileName, string $hash, string $cut, string $user): int
+    public static function previewItems(PDO $db, array $file, string $fileName, string $hash, string $cut, string $user, ?callable $inside = null): int
     {
         $file += ['skipped' => []];
         self::lock($db);
@@ -146,7 +151,6 @@ class InventoryLoad
         // Conteos aprobados sin conciliar: un SYS posterior que diga otra cosa queda «por revisar» (plan v1.1, §3 paso 5)
         $holds = $file['source'] === 'SYS' ? self::countHolds($db) : [];
         $plan = self::plan($file['items'], $cut, $sheet, $cuts, $holds);
-        if ($holds) self::reconcileCounts($db, $plan['rows'], $holds, $cut);
 
         // Solo SYS: códigos con existencias que no están en la Hoja master (botón «Crear», sin precio)
         $crear = [];
@@ -178,6 +182,8 @@ class InventoryLoad
                 if (mb_strlen($r['old_raw']) > 255) { $r['status'] = 'revisar'; $r['old_raw'] = '""'; $r['note'] = 'Texto demasiado largo en STOCK'; }
                 $ins->execute(array_merge([$id], array_map(fn($c) => $r[$c], $cols)));
             }
+            // Lo que el llamador necesita guardar junto con la carga (aprobación del conteo): todo o nada
+            if ($inside) $inside($id, $plan['rows']);
             $db->commit();
         } catch (Throwable $e) {
             $db->rollBack();
@@ -200,11 +206,12 @@ class InventoryLoad
         $rows = self::rows($db, $id, "status <> 'revisar' AND applied IN (0, 3)");
         $cuts = self::cuts($db);                  // confirmados: son los que se guardan para poder revertir
         $guard = self::withPending($db, $cuts);   // y además lo pendiente de otras cargas: no se pisa con algo más viejo
+        $holds = $load['source'] === 'SYS' ? self::countHolds($db) : [];
 
         $sent = [];      // [id de fila => true] celdas que van en el envío
         $marked = false;
         $posted = false; // ¿llegó a salir el envío?
-        $build = function (array $values) use ($rows, $guard, $load, $id, &$sent) {
+        $build = function (array $values) use ($rows, $guard, $holds, $load, $id, &$sent) {
             $sheet = self::sheetMap($values);
             $diffs = $cells = $sent = [];
             foreach ($rows as $r) {
@@ -212,7 +219,9 @@ class InventoryLoad
                 $now = $sheet[$sku] ?? null;
                 $new = self::int($r['new_stock']);
                 $last = $guard[InventoryImport::exactKey($sku)] ?? null;
+                $hold = $holds[InventoryImport::exactKey($sku)] ?? null;
                 if ($last && $last['cut_at'] > $load['cut_at']) $diffs[] = "$sku: se aplicó un corte más reciente";
+                elseif ($hold && $load['cut_at'] > $hold['cut_at'] && $new !== $hold['qty']) $diffs[] = "$sku: el conteo físico #{$hold['count']} dejó {$hold['qty']}; conciliar antes de aplicar SYS";
                 elseif (!$now || $now['count'] > 1 || $now['formula']) $diffs[] = "$sku: ya no está, quedó repetido o tiene fórmula en la Hoja master";
                 elseif ($last && $last['cut_at'] === $load['cut_at'] && (int) $last['load_id'] !== $id && $now['stock'] !== $new) $diffs[] = "$sku: otra carga con la misma fecha de corte dejó otra cantidad";
                 elseif ($now['stock'] === $new && ($r['intent'] || self::int($r['old_stock']) === $new)) continue; // ya está (reintento o sin cambio)
@@ -253,7 +262,7 @@ class InventoryLoad
         // Releer de inmediato, haya fallado o no el envío: solo cuenta lo que la hoja confirma ahora
         $sheet = self::sheetMap(SheetWriter::read($db, 'FORMULA')['values']);
         $diffs = $error === null ? [] : ["El envío falló: $error"];
-        $untouched = $missing = [];
+        $untouched = $missing = $confirmed = [];
         $done = 0;
         $doubt = false; // quedó algo ambiguo: la carga no vuelve a «por revisar»
         $db->beginTransaction();
@@ -285,8 +294,11 @@ class InventoryLoad
                 else $missing[] = $r['sku'];
                 $mark->execute([$owner, $found ? '' : self::NOT_IN_VISOR, $r['id']]);
                 $cutSet->execute([InventoryImport::exactKey($r['sku']), $load['cut_at'], $id]);
+                $confirmed[] = $r;
                 $done++;
             }
+            // SYS confirmado en la Hoja master con la misma cantidad del conteo = SYS ya lo incorporó: se concilia (nunca en la vista previa)
+            if ($holds && $confirmed) self::reconcileCounts($db, $confirmed, $holds, $load['cut_at']);
             if ($error !== null && !$done && !$doubt) $restore($untouched, $load['status']);
             else {
                 if ($untouched) $restore($untouched, 'incompleta');
@@ -411,13 +423,13 @@ class InventoryLoad
         return $out;
     }
 
-    /** Un SYS posterior que trae la misma cantidad que el conteo = SYS ya lo incorporó: queda conciliado */
+    /** Filas de un SYS posterior ya confirmadas en la Hoja master con la misma cantidad que el conteo: quedan conciliadas */
     private static function reconcileCounts(PDO $db, array $rows, array $holds, string $cut): void
     {
         $st = $db->prepare("UPDATE inventory_count_items SET reconciled_at = NOW(), reconciled_note = ? WHERE count_id = ? AND sku = ? AND reconciled_at IS NULL");
         foreach ($rows as $r) {
             $h = $holds[InventoryImport::exactKey($r['sku'])] ?? null;
-            if ($h && $cut > $h['cut_at'] && in_array($r['status'], ['igual', 'cambio'], true) && self::int($r['new_stock']) === $h['qty']) {
+            if ($h && $cut > $h['cut_at'] && self::int($r['new_stock']) === $h['qty']) {
                 $st->execute(['SYS con corte ' . substr($cut, 0, 16) . ' trae la misma cantidad', $h['count'], $r['sku']]);
             }
         }
