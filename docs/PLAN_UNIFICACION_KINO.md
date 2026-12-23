@@ -39,9 +39,9 @@ flowchart LR
 | Fase | Trabajo | Estado 21 dic | Sale cuando |
 |---|---|---|---|
 | 1 | Unificar reglas SYS, KYTE y Hoja master en el visor (comparar → aprobar → escribir → releer; vacío ≠ 0; corte más reciente) | Programada, con las dos auditorías de Codex corregidas (falta decidir el precio público); **falta probar contra Google real, fusionar y hacer la primera carga** | Una carga SYS y una KYTE en copia, repetidas, sin cambios dobles |
-| 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Programada, sin fusionar ni probar contra Shopify (`docs/AUDITORIA_FASE2.md`) | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
-| 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | Programada, sin fusionar (`docs/AUDITORIA_FASE3.md`) | Un solo emisor por destino durante un día supervisado |
-| 4 | Consolidar inventario «Master manda» (modo comparar; reemplaza #273) y automatizaciones | Programada en modo comparación, sin fusionar ni probar con datos reales (`docs/AUDITORIA_FASE4.md`) | Dos ciclos sin diferencias inexplicadas |
+| 2 | Shopify en main: unir #251 (base) con lo útil de #252; reserva 3, ×2,8, vista previa | Fusionada (#278); falta piloto real contra Shopify (`docs/AUDITORIA_FASE2.md`) | Piloto con pocas variantes; Shopify releído coincide con la vista previa |
+| 3 | Retirar escrituras alternativas: TABLASK #80 (Hoja master solo lectura) y V2 #250 (sin «Enviar a Shopify»). **Solo después de comprobar la fase 2.** | #279 y v2 #250 fusionados; TABLASK #80 abierto (`docs/AUDITORIA_FASE3.md`) | Un solo emisor por destino durante un día supervisado |
+| 4 | Consolidar inventario «Master manda» (modo comparar; reemplaza #273) y automatizaciones | Fusionada (#280) en modo comparación; falta probar con datos reales (`docs/AUDITORIA_FASE4.md`) | Dos ciclos sin diferencias inexplicadas |
 
 **Notas técnicas verificadas**
 - Las migraciones se registran por **nombre de archivo** (`migrate.php`): `042_shopify_pushes.sql` no choca con `042_agotados.sql`. Igual se renumera al unir #251/#252 (no está aplicada).

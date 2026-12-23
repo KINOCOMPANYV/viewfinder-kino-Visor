@@ -198,7 +198,7 @@ Mostrar también las cantidades excluidas por datos faltantes. Evitar puntuar a 
 
 | Fecha | Fase | Estado |
 |---|---|---|
-| 22/12/2026 | 1 | PR #281 en revisión de Codex, sin fusionar. Vender, Productos, Pedidos, Clientes e Inventario de demostración tras `KINO_KYTE` / `KINO_KYTE_INVENTARIO`. Falta: validación con usuarios y datos reales y comparar contra V2. Ver `docs/AUDITORIA_KYTE_F1.md` |
-| — | 2 | Sin empezar. Incluye dejar KYTE solo como comparación (servidor, pantalla y cargas previas) antes de habilitar conteos |
+| 22/12/2026 | 1 | PR #281 fusionado en main. Vender, Productos, Pedidos, Clientes e Inventario de demostración tras `KINO_KYTE` / `KINO_KYTE_INVENTARIO`. Falta: validación con usuarios y datos reales y comparar contra V2. Ver `docs/AUDITORIA_KYTE_F1.md` |
+| 22/12/2026 | 2 | PR de fase 2 abierto, sin fusionar. Buscador con filtros, ubicación principal (Master) y extras con cantidad, traslados, conteo desde celular sin señal, revisión con segundo conteo y motivo, aprobación → carga CONT con respaldo y reversión, conciliación con SYS, historial. KYTE bloqueado en servidor, pantalla y cargas previas. Escritura de conteos apagada hasta el piloto (`KINO_CONTEO_APLICAR=1`). Falta: piloto en dos estantes con datos reales. Ver `docs/AUDITORIA_KYTE_F2.md` |
 | — | 3 | Sin empezar |
 | — | 4 | Sin empezar |

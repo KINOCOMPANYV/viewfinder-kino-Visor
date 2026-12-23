@@ -2,7 +2,8 @@
 /**
  * /vender: pantallas tipo KYTE con identidad KINO (plan docs/PLAN_KINO_UNIFICADO.md, fase 1).
  *   ?v=vender (por defecto) | productos | pedidos | clientes;  ?v=productos&modo=inventario (admin)
- * DEMOSTRACIÓN: carrito, pedidos, clientes y ubicaciones editadas viven solo en este navegador. El servidor solo lee.
+ * DEMOSTRACIÓN: carrito, pedidos y clientes viven solo en este navegador. Inventario (fase 2) guarda ubicaciones y traslados
+ * en el servidor (/api/inventario) sin cambiar STOCK de la Hoja master.
  */
 $admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
@@ -33,7 +34,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
     <link rel="stylesheet" href="/assets/css/vender.css?v=<?= APP_VERSION ?>">
 </head>
-<body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $admin ? 100 : 10 ?>">
+<body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $admin ? 100 : 10 ?>"<?= $inv ? ' data-csrf="' . e(csrfToken()) . '"' : '' ?>>
 <div class="ky-shell">
     <aside class="ky-side" id="kySide">
         <div class="ky-brand"><b>KINO COMPANY S.A.S</b><span>Sistema Kino</span></div>
@@ -53,7 +54,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
         <header class="ky-top" data-theme-host>
             <button type="button" class="ky-burger" id="kyBurger" aria-label="Abrir menú" aria-controls="kySide" aria-expanded="false">☰</button>
             <h1><?= e($title) ?></h1>
-            <span class="ky-demo">Demostración</span>
+            <span class="ky-demo"><?= $inv ? 'Modo inventario: tocar la foto solo amplía' : 'Demostración' ?></span>
             <span class="ky-total" id="kyTotalN" aria-live="polite"></span>
             <?php if ($view === 'productos' && kyteInventoryEnabled() && $admin): ?>
                 <span class="ky-switch">
@@ -78,7 +79,10 @@ $title = $inv ? 'Inventario' : $titles[$view];
                 <select data-f="orden" aria-label="Orden"><option value="">Código A-Z</option><option value="codigo-desc">Código Z-A</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option></select>
                 <?php if ($inv): ?>
                 <select data-f="foto" aria-label="Fotografía"><option value="">Con y sin foto</option><option value="con">Con foto</option><option value="sin">Sin foto</option></select>
-                <select data-f="ubic" aria-label="Ubicación"><option value="">Toda ubicación</option><option value="sin">Sin ubicación en Master</option><option value="extra">Con ubicación extra</option></select>
+                <select data-f="ubic" aria-label="Ubicación"><option value="">Toda ubicación</option><option value="sin">Sin ubicación</option><option value="extra">Con ubicación extra</option></select>
+                <select data-f="conteo" aria-label="Conteo"><option value="">Contados y sin contar</option><option value="sin">Sin contar</option></select>
+                <select data-f="dif" aria-label="Diferencias"><option value="">Con y sin diferencias</option><option value="1">Con diferencias (reparto ≠ Master)</option></select>
+                <input data-f="color" maxlength="50" placeholder="Color" aria-label="Color">
                 <?php endif; ?>
                 <button type="button" class="ky-link" id="kyClear">Limpiar filtros</button>
             </div>
@@ -86,7 +90,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
         <?php endif; ?>
 
         <?php if ($inv): ?>
-        <p class="ky-note"><b>Modo inventario (demostración).</b> Las ubicaciones que edites quedan solo en este navegador: no se escribe en la Hoja master ni cambia el stock. <button type="button" class="ky-link" id="kyDemoReset">Borrar cambios de prueba</button></p>
+        <p class="ky-note"><b>Modo inventario.</b> Toca una ubicación para editarla (Enter guarda y pasa a la siguiente, Esc cancela). La principal se guarda en la Hoja master (UBICACION); las extra, en el visor. Editar o trasladar <b>no cambia el stock</b>: solo SYS o un conteo aprobado lo cambian. <a href="/inventario/contar">Contar desde el celular</a> · <a href="/inventario/conteos">Conteos y aprobación</a></p>
         <?php endif; ?>
 
         <div class="ky-work">

@@ -52,7 +52,7 @@ $fails = function (callable $f): bool { try { $f(); return false; } catch (Throw
 // 1. Ediciones simultáneas: el cambio ajeno llega durante la aplicación (antes de la última lectura)
 foreach (['BACKUP' => 'al respaldar', 'GET' => 'antes de la última lectura'] as $moment => $label) {
     $reset(['A-1' => 5]);
-    $id = $prev($kyte(['A-1' => 8]), 'c' . $moment);
+    $id = $prev($sys(['A-1' => 8]), 'c' . $moment);
     $seen = 0;
     $hook = function (string $method) use (&$hoja, &$seen, $moment) {
         if ($method === 'BACKUP' && $moment === 'BACKUP') $hoja[1][2] = 99;
@@ -65,12 +65,12 @@ foreach (['BACKUP' => 'al respaldar', 'GET' => 'antes de la última lectura'] as
 
 // 2. Reversión: exacta cuando puede y nunca «completa» si algo quedó sin restaurar
 $reset(['A-1' => 5, 'B-1' => '']);
-$id = $prev($kyte(['A-1' => 8, 'B-1' => 2]), 'r1');
+$id = $prev($sys(['A-1' => 8, 'B-1' => 2]), 'r1');
 InventoryLoad::apply($db, $id);
 $r = InventoryLoad::revert($db, $id);
 ok($cell('A-1') === 5 && $cell('B-1') === '' && !$r['skipped'] && $status($id) === 'revertida', '2. Revertir devuelve el contenido exacto (también el vacío)');
 $reset(['A-1' => 5, 'B-1' => 3]);
-$id = $prev($kyte(['A-1' => 8, 'B-1' => 2]), 'r2');
+$id = $prev($sys(['A-1' => 8, 'B-1' => 2]), 'r2');
 InventoryLoad::apply($db, $id);
 $hook = function (string $method) { if ($method === 'POST') throw new RuntimeException('Google falló'); };
 ok($fails(fn() => InventoryLoad::revert($db, $id)) && $status($id) === 'aplicada', '2. Si falla la restauración no se informa éxito');
@@ -82,7 +82,7 @@ $hoja[1][2] = 8;
 InventoryLoad::revert($db, $id);
 ok($cell('A-1') === 5 && $status($id) === 'revertida', '2. Se puede reintentar hasta completarla');
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'r3');
+$id = $prev($sys(['A-1' => 8]), 'r3');
 $hook = function (string $method) use (&$hoja) { if ($method === 'POST') { $hoja[1][2] = 8; throw new RuntimeException('se cayó después de escribir'); } };
 $r = InventoryLoad::apply($db, $id);
 $hook = null;
@@ -93,7 +93,7 @@ ok($cell('A-1') === 8 && count($r['skipped']) === 1 && $status($id) === 'parcial
 // 3. Solo Drive: fuera de la Hoja master no se actualiza
 $reset(['A-1' => 5]);
 $db->exec("INSERT INTO products (sku, stock, sys_stock, in_sheet) VALUES ('SOLO-1', 0, 2, 0)");
-$id = $prev($kyte(['A-1' => 6, 'SOLO-1' => 11]), 's1');
+$id = $prev($sys(['A-1' => 6, 'SOLO-1' => 11]), 's1');
 InventoryLoad::apply($db, $id);
 ok((int) $db->query("SELECT sys_stock FROM products WHERE sku = 'SOLO-1'")->fetchColumn() === 2
     && $db->query("SELECT " . stockSql() . " FROM products WHERE sku = 'SOLO-1'")->fetchColumn() === null, '3. Solo Drive no cambia ni muestra stock sin Master');
@@ -107,30 +107,30 @@ ok($hoja[1][1] === 100 && (float) $p[0] === 100.0 && (float) $p[1] === 200.0 && 
 
 // 5. Dos vistas previas del mismo archivo
 $reset(['A-1' => 5]);
-$a = $prev($kyte(['A-1' => 8]), 'd1');
-$b = $prev($kyte(['A-1' => 8]), 'd1', '2026-12-20 09:00:00');
+$a = $prev($sys(['A-1' => 8]), 'd1');
+$b = $prev($sys(['A-1' => 8]), 'd1', '2026-12-20 09:00:00');
 ok($a !== $b && $fails(fn() => InventoryLoad::apply($db, $a)), '5. La vista previa anterior ya no se puede aplicar');
 InventoryLoad::apply($db, $b);
-ok($fails(fn() => InventoryLoad::apply($db, $b)) && $prev($kyte(['A-1' => 8]), 'd1') === $b && $writes === 1, '5. El mismo archivo no se aplica dos veces');
+ok($fails(fn() => InventoryLoad::apply($db, $b)) && $prev($sys(['A-1' => 8]), 'd1') === $b && $writes === 1, '5. El mismo archivo no se aplica dos veces');
 $db->exec("UPDATE inventory_loads SET status = 'revision' WHERE id = $a");
 ok($fails(fn() => InventoryLoad::apply($db, $a)), '5. Ni siquiera forzando dos vistas previas abiertas');
 
 // 6. Repetidos idénticos
 $reset(['A-1' => 5]);
-$id = $prev(array_merge($kyte(['A-1' => 8]), [['x', 'A-1', 8]]), 'i1');
+$id = $prev(array_merge($sys(['A-1' => 8]), [['A-1', 8, '999']]), 'i1');
 InventoryLoad::apply($db, $id);
 ok($cell('A-1') === 5 && $writes === 0, '6. Código repetido idéntico: por revisar');
 
 // 7. Sin respaldo no se escribe, ni una sola celda
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'b1');
+$id = $prev($sys(['A-1' => 8]), 'b1');
 $hook = function (string $method) { if ($method === 'BACKUP') throw new RuntimeException('Drive no respondió'); };
 ok($fails(fn() => InventoryLoad::apply($db, $id)) && $cell('A-1') === 5 && $status($id) === 'revision', '7. Carga de una celda sin respaldo: no escribe');
 
 // Corte: un archivo más viejo, preparado antes, no pisa uno más nuevo aplicado después
 $reset(['A-1' => 5]);
-$old = $prev($kyte(['A-1' => 1]), 'old', '2026-12-18 08:00:00');
-$new = $prev($kyte(['A-1' => 8]), 'new', '2026-12-20 08:00:00');
+$old = $prev($sys(['A-1' => 1]), 'old', '2026-12-18 08:00:00');
+$new = $prev($sys(['A-1' => 8]), 'new', '2026-12-20 08:00:00');
 InventoryLoad::apply($db, $new);
 ok(!InventoryLoad::apply($db, $old)['ok'] && $cell('A-1') === 8 && (int) $stockDb('A-1') === 8, 'Corte: la vista previa vieja se detiene');
 
@@ -138,17 +138,17 @@ ok(!InventoryLoad::apply($db, $old)['ok'] && $cell('A-1') === 8 && (int) $stockD
 // A. Dos archivos con la misma fecha de corte, ambas vistas previas preparadas (en los dos órdenes)
 foreach ([[8, 5], [5, 8]] as [$x, $y]) {
     $reset(['A-1' => 5]);
-    $a = $prev($kyte(['A-1' => $x]), "same$x");
-    $b = $prev($kyte(['A-1' => $y]), "same$y");
+    $a = $prev($sys(['A-1' => $x]), "same$x");
+    $b = $prev($sys(['A-1' => $y]), "same$y");
     InventoryLoad::apply($db, $a);
     ok(!InventoryLoad::apply($db, $b)['ok'] && $cell('A-1') === $x, "A. Mismo corte, $x y luego $y: la segunda se detiene");
 }
 
 // B. El código cambia de mayúsculas entre cargas: la antigua no pisa
 $reset(['ab-1' => 5]);
-InventoryLoad::apply($db, $prev($kyte(['ab-1' => 8]), 'm1'));
+InventoryLoad::apply($db, $prev($sys(['ab-1' => 8]), 'm1'));
 $hoja[1][0] = 'AB-1';
-$id = $prev($kyte(['AB-1' => 1]), 'm2', '2026-12-18 08:00:00');
+$id = $prev($sys(['AB-1' => 1]), 'm2', '2026-12-18 08:00:00');
 InventoryLoad::apply($db, $id);
 ok($cell('AB-1') === 8, 'B. Cambio de mayúsculas: el corte viejo no pisa');
 
@@ -156,7 +156,7 @@ ok($cell('AB-1') === 8, 'B. Cambio de mayúsculas: el corte viejo no pisa');
 $many = [];
 for ($i = 1; $i <= 2500; $i++) $many["C-$i"] = 1;
 $reset($many);
-$id = $prev($kyte(array_map(fn() => 2, $many)), 'big');
+$id = $prev($sys(array_map(fn() => 2, $many)), 'big');
 $posts = 0;
 $hook = function (string $method) use (&$posts) { if ($method === 'POST') $posts++; };
 InventoryLoad::apply($db, $id);
@@ -164,7 +164,7 @@ ok($posts === 1 && $writes === 2500, 'C. 2.500 celdas van en un solo envío');
 
 // D. Envío fallido y luego otra persona cambia la celda: revertir no la toca
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'f1');
+$id = $prev($sys(['A-1' => 8]), 'f1');
 $hook = function (string $method) { if ($method === 'POST') throw new RuntimeException('Google falló'); };
 $r = InventoryLoad::apply($db, $id);
 $hook = null;
@@ -172,7 +172,7 @@ $hoja[1][2] = 8;
 ok(!$r['ok'] && $status($id) === 'revision' && $fails(fn() => InventoryLoad::revert($db, $id)) && $cell('A-1') === 8, 'D. Envío fallido: no hay nada que revertir y no se pisa a nadie');
 // D2. Se cae todo (no se puede ni releer) y la celda aparece con el valor nuevo: no se restaura sola
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'f2');
+$id = $prev($sys(['A-1' => 8]), 'f2');
 $down = false;
 $hook = function (string $method) use (&$down) { if ($method === 'POST') $down = true; if ($down && $method !== 'BACKUP') throw new RuntimeException('sin conexión'); };
 $fails(fn() => InventoryLoad::apply($db, $id));
@@ -180,18 +180,18 @@ $hook = null;
 $hoja[1][2] = 8;
 $r = InventoryLoad::revert($db, $id);
 ok($cell('A-1') === 8 && count($r['skipped']) === 1 && $status($id) === 'parcial', 'D. Sin confirmación: se avisa para revisar a mano');
-ok($prev($kyte(['A-1' => 8]), 'f2') === $id && $fails(fn() => InventoryLoad::apply($db, $id)) && $cell('A-1') === 8, 'D. Subir de nuevo el archivo no cambia nada');
+ok($prev($sys(['A-1' => 8]), 'f2') === $id && $fails(fn() => InventoryLoad::apply($db, $id)) && $cell('A-1') === 8, 'D. Subir de nuevo el archivo no cambia nada');
 
 // E. Aparece un duplicado con otras mayúsculas entre la vista previa y aplicar
 $reset(['ab-1' => 5]);
-$id = $prev($kyte(['ab-1' => 8]), 'e1');
+$id = $prev($sys(['ab-1' => 8]), 'e1');
 $hoja[] = ['AB-1', 100, 3];
 ok(!InventoryLoad::apply($db, $id)['ok'] && $cell('ab-1') === 5 && $writes === 0, 'E. Duplicado nuevo con otra capitalización: se detiene');
 
 // Tercera auditoría
 // F. Se interrumpe antes del envío y alguien escribe a mano el mismo valor: no es de la carga
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'g1');
+$id = $prev($sys(['A-1' => 8]), 'g1');
 $seen = false;
 $hook = function (string $method) use (&$seen, &$hoja) {
     if ($method === 'BACKUP') $seen = true;
@@ -203,7 +203,7 @@ ok($threw && $writes === 0 && $status($id) === 'revision' && $fails(fn() => Inve
 
 // G. Aparece un duplicado durante el envío: no se informa éxito
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'g2');
+$id = $prev($sys(['A-1' => 8]), 'g2');
 $hook = function (string $method) use (&$hoja) { if ($method === 'POST') $hoja[] = ['a-1', 100, 3]; };
 $r = InventoryLoad::apply($db, $id);
 $hook = null;
@@ -212,7 +212,7 @@ ok(!$r['ok'] && $r['applied'] === 0 && $status($id) === 'incompleta' && (int) $s
 // H. Está en la Hoja master pero no en el visor
 $reset(['A-1' => 5, 'B-1' => 5]);
 $db->exec("DELETE FROM products WHERE sku = 'B-1'");
-$r = InventoryLoad::apply($db, $prev($kyte(['A-1' => 8, 'B-1' => 9]), 'g3'));
+$r = InventoryLoad::apply($db, $prev($sys(['A-1' => 8, 'B-1' => 9]), 'g3'));
 ok($r['missing'] === ['B-1'] && $cell('B-1') === 9 && (int) $stockDb('A-1') === 8, 'H. Falta en el visor: se informa, no se da por actualizado');
 
 // Cuarta auditoría (22 dic 2026)
@@ -223,11 +223,11 @@ $dupDuring = function (string $sku, $value) use (&$hoja, &$hook) {
 };
 foreach (['otra capitalización' => 'a-1', 'mismo texto' => 'A-1'] as $label => $dupSku) {
     $reset(['A-1' => 4]);
-    $first = $prev($kyte(['A-1' => 5]), 'i0', '2026-12-10 08:00:00');
+    $first = $prev($sys(['A-1' => 5]), 'i0', '2026-12-10 08:00:00');
     InventoryLoad::apply($db, $first);
     $before = $cutOf('A-1');
-    $id = $prev($kyte(['A-1' => 8]), 'i1' . $dupSku);
-    $older = $prev($kyte(['A-1' => 2]), 'i2' . $dupSku, '2026-12-15 08:00:00');
+    $id = $prev($sys(['A-1' => 8]), 'i1' . $dupSku);
+    $older = $prev($sys(['A-1' => 2]), 'i2' . $dupSku, '2026-12-15 08:00:00');
     $dupDuring($dupSku, 3);
     $r = InventoryLoad::apply($db, $id);
     $hook = null;
@@ -248,7 +248,7 @@ foreach (['otra capitalización' => 'a-1', 'mismo texto' => 'A-1'] as $label => 
 
 // J. Pendiente y resuelto el duplicado: se puede revertir sin reintentar antes
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'j1');
+$id = $prev($sys(['A-1' => 8]), 'j1');
 $dupDuring('a-1', 3);
 InventoryLoad::apply($db, $id);
 $hook = null;
@@ -258,7 +258,7 @@ ok(!$r['skipped'] && $cell('A-1') === 5 && $status($id) === 'revertida' && $cutO
 
 // K. Aparece una fórmula después de una escritura dudosa: tampoco se da por aplicada
 $reset(['A-1' => 5]);
-$id = $prev($kyte(['A-1' => 8]), 'k1');
+$id = $prev($sys(['A-1' => 8]), 'k1');
 $n = 0;
 $hook = function (string $method) use (&$hoja, &$n, &$writes) { if ($method === 'GET' && $writes && !$n++) $hoja[1][2] = '=4+4'; };
 $r = InventoryLoad::apply($db, $id);
@@ -268,9 +268,9 @@ ok(!$r['ok'] && $status($id) === 'incompleta' && (int) $stockDb('A-1') === 5 && 
 // L. Estados Hoja master / visor
 $reset(['A-1' => 5]);
 $db->exec("DELETE FROM products");
-$id = $prev($kyte(['A-1' => 8]), 'l1');
+$id = $prev($sys(['A-1' => 8]), 'l1');
 InventoryLoad::apply($db, $id);
-ok($status($id) === 'pendiente' && $prev($kyte(['A-1' => 8]), 'l1') === $id && $fails(fn() => InventoryLoad::apply($db, $id)), 'L. Cero en el visor: pendiente de sincronización, no «aplicada» (y no se repite)');
+ok($status($id) === 'pendiente' && $prev($sys(['A-1' => 8]), 'l1') === $id && $fails(fn() => InventoryLoad::apply($db, $id)), 'L. Cero en el visor: pendiente de sincronización, no «aplicada» (y no se repite)');
 InventoryLoad::syncState($db);
 ok($status($id) === 'pendiente', 'L. Sigue pendiente mientras no llegue al visor');
 $db->exec("ALTER TABLE products MODIFY stock INT NULL");
@@ -285,14 +285,14 @@ InventoryLoad::syncState($db);
 ok($status($id) === 'aplicada' && $db->query("SELECT note FROM inventory_load_rows WHERE load_id = $id")->fetchColumn() === '', 'L. Tras sincronizar pasa a «aplicada»');
 $reset(['A-1' => 5]);
 $db->exec("DELETE FROM products");
-$id = $prev($kyte(['A-1' => 8]), 'l2');
+$id = $prev($sys(['A-1' => 8]), 'l2');
 InventoryLoad::apply($db, $id);
 InventoryLoad::revert($db, $id);
 ok($cell('A-1') === 5 && $status($id) === 'revertida', 'L. Una pendiente de sincronizar se puede revertir');
 
 // M. Variantes independientes y vacío ≠ 0
 $reset(['A-1' => 5, 'A-2' => 7, 'B-1' => '', 'C-1' => 0, 'D-1' => 3]);
-$id = $prev($kyte(['A-1' => 0, 'B-1' => 0, 'C-1' => '', 'D-1' => '']), 'm1');
+$id = $prev($sys(['A-1' => 0, 'B-1' => 0, 'C-1' => '', 'D-1' => '']), 'm1');
 InventoryLoad::apply($db, $id);
 ok($cell('A-1') === 0 && $cell('A-2') === 7 && (int) $stockDb('A-2') === 7, 'M. Agotar una variante no toca las otras');
 ok($cell('B-1') === 0 && $cell('C-1') === 0 && $cell('D-1') === 3, 'M. Vacío en el archivo no es 0; vacío en la hoja sí se llena con 0');

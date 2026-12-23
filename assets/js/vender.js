@@ -1,6 +1,7 @@
 /*
  * /vender (plan unificado, fase 1): Vender, Productos, Inventario, Pedidos y Clientes.
- * DEMOSTRACIÓN: todo lo que se guarda va a localStorage (kinoDemo*). Contra el servidor solo se hacen lecturas.
+ * DEMOSTRACIÓN: carrito, pedidos y clientes van a localStorage (kinoDemo*). Inventario (fase 2) sí guarda en el servidor:
+ * ubicaciones, traslados e historial (/api/inventario); nunca cambia STOCK de la Hoja master.
  * Filtros en la URL; páginas cargadas y posición en sessionStorage.
  */
 (function () {
@@ -45,12 +46,11 @@
     if (view === 'clientes') return clientes();
 
     // ── Buscador (Vender, Productos, Inventario) ──
-    const KEYS = ['q', 'cat', 'marca', 'genero', 'stock', 'precio', 'orden', 'foto', 'ubic'];
+    const KEYS = ['q', 'cat', 'marca', 'genero', 'stock', 'precio', 'orden', 'foto', 'ubic', 'color', 'conteo', 'dif'];
     const url = new URLSearchParams(location.search);
     const st = { page: 0, pages: 1, seq: 0 };
     KEYS.forEach((k) => { st[k] = url.get(k) || ''; });
     const meta = {};
-    let demo = read('kinoDemoUbic', {}); // {sku: {main, extra: []}}
     const posKey = 'kinoPos_' + (inv ? 'inv' : view);
     const stateQs = () => {
         const p = new URLSearchParams({ v: view });
@@ -67,13 +67,7 @@
         ['genero', 'stock', 'foto'].forEach((k) => { if (st[k]) p.set(k, st[k]); });
         if (st.precio) { const [a, b] = st.precio.split('-'); if (+a) p.set('pmin', a); if (b) p.set('pmax', b); }
         if (st.orden) { const [k, d] = st.orden.split('-'); p.set(k === 'precio' ? 'oprecio' : 'ocodigo', d); }
-        if (inv) {
-            const skus = (f) => Object.keys(demo).filter((s) => f(demo[s]));
-            if (st.ubic === 'sin') p.set('ubic', 'sin');
-            if (st.ubic === 'extra') p.set('solo', skus((d) => (d.extra || []).length).join(','));
-            const t = st.q.toLowerCase();
-            if (t) p.set('extra', skus((d) => [d.main].concat(d.extra || []).some((x) => x && x.toLowerCase().includes(t))).join(','));
-        }
+        if (inv) ['ubic', 'color', 'conteo', 'dif'].forEach((k) => { if (st[k]) p.set(k, st[k]); });
         p.set('p', page);
         return p;
     }
@@ -99,21 +93,35 @@
                 : '<button type="button" class="ky-add" data-d="1">Agregar</button>') +
             '<a class="ky-detail" href="/producto/' + encodeURIComponent(p.sku) + '">Detalle</a></div></article>';
     }
+    // Inventario (fase 2): ubicaciones reales con cantidad por estante. La principal es la UBICACION de la Hoja master.
+    const fmtDate = (d) => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + ' ' + d.slice(11, 16) : '';
+    function locField(l, kind, sku) {
+        const val = l ? l.location : '';
+        const qty = l && l.qty != null ? '<i class="ky-lq" title="' + (l.counted_at ? 'Contado ' + esc(fmtDate(l.counted_at)) : 'Por traslado') + '">' + l.qty + ' u.</i>' : '';
+        return '<span class="ky-locw"><input class="ky-locin" data-kind="' + kind + '" data-old="' + esc(val) + '" data-key="' + esc(l ? l.key : '') + '" data-v="' + (l ? l.version : 0) + '" value="' + esc(val) + '" maxlength="100" placeholder="' + (kind === 'main' ? 'Sin ubicación' : 'Agregar') + '" aria-label="' + (kind === 'main' ? 'Ubicación principal' : 'Ubicación extra') + ' de ' + esc(sku) + '">' + qty + '</span>';
+    }
     function locCell(p) {
-        const d = demo[p.sku] || {};
-        const main = d.main != null ? d.main : p.location;
-        const field = (val, idx, label) => '<input class="ky-locin" data-i="' + idx + '" data-old="' + esc(val) + '" value="' + esc(val) + '" maxlength="100" placeholder="' + (idx ? 'Agregar' : 'Sin ubicación') + '" aria-label="' + label + ' de ' + esc(p.sku) + '">';
-        const extra = (d.extra || []).length ? d.extra : [''];
-        return '<div class="ky-cell ky-loc1"><span>Ubicación principal</span>' + field(main, 0, 'Ubicación principal') + '</div>' +
-            '<div class="ky-cell ky-loc2"><span>Ubicación extra</span>' + extra.map((x, i) => field(x, i + 1, 'Ubicación extra')).join('') +
-            '<button type="button" class="ky-link" data-otra>+ otra</button></div>';
+        const locs = p.locs || [];
+        const main = locs.find((l) => l.main) || null;
+        const extra = locs.filter((l) => !l.main);
+        const last = locs.map((l) => l.counted_at).filter(Boolean).sort().pop();
+        const notes = [];
+        if (p.porDistribuir != null) notes.push('<b class="ky-out">Por distribuir: ' + (p.porDistribuir > 0 ? '+' : '') + p.porDistribuir + '</b>');
+        if (last) notes.push('Último conteo ' + esc(fmtDate(last)));
+        return '<div class="ky-cell ky-loc1"><span>Ubicación principal ✎</span>' + (p.inSheet ? locField(main, 'main', p.sku) : '<small>Solo Drive: sin ubicación en Master</small>') + '</div>' +
+            '<div class="ky-cell ky-loc2"><span>Ubicación extra ✎</span>' + (extra.length ? extra : [null]).map((l) => locField(l, 'extra', p.sku)).join('') +
+            '<button type="button" class="ky-link" data-otra>+ otra</button></div>' +
+            '<div class="ky-cell ky-acts"><span>Acción</span><a class="ky-link" href="/inventario/contar?sku=' + encodeURIComponent(p.sku) + '">Contar</a>' +
+            (locs.some((l) => l.qty > 0) ? '<button type="button" class="ky-link" data-mover>Trasladar</button>' : '') +
+            '<button type="button" class="ky-link" data-hist>Historial</button></div>' +
+            (notes.length ? '<small class="ky-locnote">' + notes.join(' · ') + '</small>' : '');
     }
     function row(p) {
         return '<article class="ky-row" data-sku="' + esc(p.sku) + '">' +
             '<button type="button" class="ky-thumb" data-zoom aria-label="Ampliar foto de ' + esc(p.sku) + '">' + img(p) + '</button>' +
-            '<div class="ky-name"><b>' + esc(p.sku) + '</b><small>' + esc(p.name) + '</small><small>' + esc(p.category) + '</small></div>' +
+            '<div class="ky-name"><b>' + esc(p.sku) + '</b><small>' + esc(p.name) + '</small><small>' + esc([p.color, p.category].filter(Boolean).join(' · ')) + '</small></div>' +
             '<div class="ky-cell ky-stock"><span>Stock Master</span><b class="' + (p.in === false ? 'ky-out' : '') + '">' + (p.stock == null ? 'Sin dato' : p.stock) + '</b></div>' +
-            locCell(p) + '<span class="ky-saved" role="status"></span></article>';
+            '<div class="ky-locs">' + locCell(p) + '</div><span class="ky-saved" role="status"></span></article>';
     }
     const draw = (p) => (inv ? row(p) : tile(p));
 
@@ -194,42 +202,105 @@
     }
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
-    // ── Inventario de demostración: ubicaciones en este navegador ──
+    // ── Inventario real (fase 2): cada cambio va al servidor con un identificador único (reintentar no duplica) ──
     if (inv) {
-        const flash = (r, text) => { const s = r.querySelector('.ky-saved'); s.textContent = text; };
-        const save = (input) => {
-            if (input.value.trim() === input.dataset.old) return;
-            const r = input.closest('.ky-row'), sku = r.dataset.sku;
-            const inputs = [...r.querySelectorAll('.ky-locin')];
-            const extra = inputs.slice(1).map((i) => i.value.trim()).filter(Boolean);
-            if (new Set([inputs[0].value.trim(), ...extra].map((x) => x.toLowerCase())).size < extra.length + 1) {
-                input.value = input.dataset.old; flash(r, 'Ese estante ya está en este producto'); return;
+        const csrf = document.body.dataset.csrf;
+        const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+        const rowOf = (sku) => [...document.querySelectorAll('.ky-row')].find((r) => r.dataset.sku === sku);
+        const flash = (r, html) => { r.querySelector('.ky-saved').innerHTML = html; };
+        async function send(body) {
+            const r = await fetch('/api/inventario', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, Accept: 'application/json' }, body: JSON.stringify(body) });
+            if (r.status === 401) { location.href = '/admin/login'; throw new Error('login'); }
+            return { status: r.status, j: await r.json().catch(() => ({})) };
+        }
+        function repaint(sku, fila) {
+            if (!fila || !meta[sku]) return;
+            meta[sku].locs = fila.locs; meta[sku].location = fila.main; meta[sku].porDistribuir = fila.porDistribuir;
+            const r = rowOf(sku);
+            if (r) r.querySelector('.ky-locs').innerHTML = locCell(meta[sku]);
+        }
+        // Guardando → Guardado | Reintentar (mismo op) | conflicto (se muestra lo que hay ahora)
+        async function run(sku, body, focusNext) {
+            const r = rowOf(sku);
+            flash(r, 'Guardando…');
+            let res;
+            try { res = await send(body); } catch (e) { res = { status: 0, j: {} }; }
+            if (res.status === 200 && res.j.ok) {
+                repaint(sku, res.j.fila);
+                flash(rowOf(sku), '✓ Guardado' + (res.j.qty ? ': ' + res.j.qty + ' u. de ' + esc(res.j.from) + ' a ' + esc(res.j.to) + ' (total igual)' : ''));
+                if (focusNext) focusNext();
+                return true;
             }
-            const next = Object.assign({}, demo, { [sku]: { main: inputs[0].value.trim(), extra } });
-            if (!store('kinoDemoUbic', next)) { input.value = input.dataset.old; flash(r, 'No se guardó'); return; }
-            demo = next;
-            inputs.forEach((i) => { i.dataset.old = i.value.trim(); });
-            flash(r, '✓ Guardado (demo)');
+            if (res.status === 409 || res.status === 400) {
+                repaint(sku, res.j.fila);
+                flash(rowOf(sku), '<span class="ky-out">' + esc(res.j.error || 'No se pudo guardar') + '</span>');
+                return false;
+            }
+            flash(r, '<span class="ky-out">' + esc(res.j.error || 'Sin conexión.') + '</span> <button type="button" class="ky-link" data-retry>Reintentar</button>');
+            r.querySelector('[data-retry]').onclick = () => run(sku, body, focusNext); // mismo op: si ya había llegado, no se repite
+            return false;
+        }
+        const nextInput = (input) => () => {
+            const rows = [...document.querySelectorAll('.ky-row')], i = rows.indexOf(input.closest('.ky-row'));
+            const n = rows[i + 1] && rows[i + 1].querySelector('.ky-locin[data-kind="' + input.dataset.kind + '"]');
+            if (n) n.focus();
         };
-        $('kyItems').addEventListener('change', (e) => { if (e.target.classList.contains('ky-locin')) save(e.target); });
+        function save(input, advance) {
+            const val = input.value.trim(), old = input.dataset.old, sku = input.closest('.ky-row').dataset.sku;
+            if (val === old) { if (advance) nextInput(input)(); return; }
+            const op = uuid(), next = advance ? nextInput(input) : null;
+            if (input.dataset.kind === 'main') return run(sku, { accion: 'principal', op, sku, ubicacion: val, antes: old }, next);
+            if (!input.dataset.key) return val ? run(sku, { accion: 'extra', op, sku, ubicacion: val }, next) : null;
+            if (!val && !confirm('¿Quitar la ubicación «' + old + '»?')) { input.value = old; return; }
+            return run(sku, val ? { accion: 'renombrar', op, sku, de: old, a: val, version: +input.dataset.v } : { accion: 'quitar', op, sku, ubicacion: old, version: +input.dataset.v }, next);
+        }
+        let enterSave = null;
         $('kyItems').addEventListener('keydown', (e) => {
             const i = e.target;
             if (!i.classList || !i.classList.contains('ky-locin')) return;
-            if (e.key === 'Enter') { e.preventDefault(); i.blur(); }
+            if (e.key === 'Enter') { e.preventDefault(); enterSave = i; save(i, true); }
             if (e.key === 'Escape') { i.value = i.dataset.old; i.blur(); }
         });
-        $('kyItems').addEventListener('click', (e) => {
-            const b = e.target.closest('[data-otra]');
-            if (!b) return;
-            const all = b.parentNode.querySelectorAll('.ky-locin'), last = all[all.length - 1];
-            if (!last.value.trim()) { last.focus(); return; }
-            const n = last.cloneNode();
-            n.value = ''; n.dataset.old = ''; n.dataset.i = +last.dataset.i + 1;
-            b.before(n); n.focus();
+        $('kyItems').addEventListener('change', (e) => {
+            if (!e.target.classList.contains('ky-locin')) return;
+            if (enterSave === e.target) { enterSave = null; return; } // ya lo guardó el Enter
+            save(e.target, false);
         });
-        $('kyDemoReset').addEventListener('click', () => {
-            if (!confirm('¿Borrar las ubicaciones de prueba de este navegador?')) return;
-            demo = {}; forget('kinoDemoUbic'); load(1);
+        $('kyItems').addEventListener('click', async (e) => {
+            const r = e.target.closest('.ky-row');
+            if (!r) return;
+            const sku = r.dataset.sku, p = meta[sku];
+            if (e.target.closest('[data-otra]')) {
+                const b = e.target.closest('[data-otra]');
+                const all = b.parentNode.querySelectorAll('.ky-locin'), last = all[all.length - 1];
+                if (!last.value.trim() || !last.dataset.key) { last.focus(); return; }
+                b.insertAdjacentHTML('beforebegin', locField(null, 'extra', sku));
+                b.previousElementSibling.querySelector('input').focus();
+            } else if (e.target.closest('[data-mover]')) {
+                const locs = p.locs || [];
+                const from = locs.filter((l) => l.qty > 0), opt = (l) => '<option value="' + esc(l.location) + '">' + esc(l.location) + (l.qty != null ? ' (' + l.qty + ' u.)' : '') + '</option>';
+                openDlg('<h2>Trasladar ' + esc(sku) + '</h2><p class="ky-help">Cambia el reparto entre estantes. El total (' + esc(p.stock == null ? 'sin dato' : p.stock) + ' en Master) no cambia.</p>' +
+                    '<form id="kyMove" class="ky-move"><label>De<select name="de">' + from.map(opt).join('') + '</select></label>' +
+                    '<label>A<input name="a" list="kyMoveTo" maxlength="100" required placeholder="Estante destino"><datalist id="kyMoveTo">' + locs.map(opt).join('') + '</datalist></label>' +
+                    '<label>Unidades<input name="n" inputmode="numeric" required></label><p class="ky-help" id="kyMoveMsg"></p><button class="ky-btn">Trasladar</button></form>');
+                const f = $('kyMove'), op = uuid(); // un op por diálogo: doble toque = un solo traslado
+                f.addEventListener('submit', async (ev) => {
+                    ev.preventDefault();
+                    const n = parseInt(f.n.value, 10), src = from.find((l) => l.location === f.de.value);
+                    if (!(n > 0)) { $('kyMoveMsg').textContent = 'Escribe cuántas unidades.'; return; }
+                    if (src && n > src.qty) { $('kyMoveMsg').textContent = 'Saldo insuficiente: en ' + src.location + ' hay ' + src.qty + '.'; return; }
+                    f.querySelector('button').disabled = true;
+                    const okMove = await run(sku, { accion: 'trasladar', op, sku, de: f.de.value, a: f.a.value.trim(), cantidad: n });
+                    if (okMove) dlg.close(); else { f.querySelector('button').disabled = false; $('kyMoveMsg').innerHTML = rowOf(sku).querySelector('.ky-saved').innerHTML; }
+                });
+            } else if (e.target.closest('[data-hist]')) {
+                openDlg('<h2>Historial ' + esc(sku) + '</h2><p class="ky-help">Cargando…</p>');
+                try {
+                    const j = await (await fetch('/api/inventario?historial=' + encodeURIComponent(sku), { credentials: 'same-origin' })).json();
+                    const names = { ubicacion: 'Ubicación principal', extra: 'Ubicación extra', renombrar: 'Renombrar', quitar: 'Quitar', traslado: 'Traslado', aprobado: 'Conteo aprobado', separado: 'Conteo separado', conciliado: 'Conciliado con SYS' };
+                    dlg.querySelector('.ky-help').outerHTML = j.items.length ? '<ul class="ky-summary">' + j.items.map((h) => '<li><span>' + esc(fmtDate(h.created_at)) + ' · ' + esc(names[h.kind] || h.kind) + (h.from_loc || h.to_loc ? ': ' + esc(h.from_loc || '—') + ' → ' + esc(h.to_loc || '—') : '') + (h.qty != null ? ' · ' + h.qty + ' u.' : '') + (h.detail ? ' · ' + esc(h.detail) : '') + '</span><small>' + esc(h.created_by) + '</small></li>').join('') + '</ul>' : '<p class="ky-help">Sin movimientos todavía.</p>';
+                } catch (err) { dlg.querySelector('.ky-help').textContent = 'No se pudo cargar.'; }
+            }
         });
         start();
         return;

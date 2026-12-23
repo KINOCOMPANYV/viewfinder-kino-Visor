@@ -261,6 +261,18 @@ if ($uri === '/api/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inven
     exit;
 }
 
+// Inventario por ubicaciones y conteo físico (plan v1.1, fase 2). Solo admin y con KINO_KYTE_INVENTARIO=1.
+if ($uri === '/api/inventario' && kyteInventoryEnabled()) {
+    checkRateLimit(240);
+    include __DIR__ . '/src/controllers/api_inventario.php';
+    exit;
+}
+
+if (($uri === '/inventario/contar' || $uri === '/inventario/conteos') && kyteInventoryEnabled()) {
+    include __DIR__ . '/src/controllers/inventory_count.php';
+    exit;
+}
+
 if ($uri === '/mi-seleccion') {
     include __DIR__ . '/templates/client/my_selection.php';
     exit;

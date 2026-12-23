@@ -3,12 +3,14 @@
  * GET /api/vender: productos para la pantalla /vender. Solo lee MySQL.
  *   q, marca[], cat[], genero, pmin, pmax, stock=con|sin, oprecio|ocodigo=asc|desc, p=página
  *   skus=A,B         → datos actuales de esos códigos (carrito)
- *   modo=inventario  → solo admin: incluye productos sin foto, cantidad de la Hoja master y ubicación; ubic=sin, foto=con|sin,
- *                      extra=códigos (se suman a la búsqueda), solo=códigos (filtra a esos)
+ *   modo=inventario  → solo admin: incluye productos sin foto, cantidad de la Hoja master, color y ubicaciones con cantidad
+ *                      (fase 2, inventory_locations). Busca también por cualquier ubicación. Filtros: ubic=sin|extra,
+ *                      foto=con|sin, color=texto, conteo=sin (nunca contado), dif=1 (reparto ≠ Master o «por distribuir»)
  * El público ve «In Stock / Out stock» sin cantidad (decisión del dueño 2026-11-20).
  */
 require_once __DIR__ . '/../services/DriveIndex.php';
 require_once __DIR__ . '/../services/SearchIndex.php';
+require_once __DIR__ . '/../services/InventoryLocations.php';
 
 $admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
@@ -17,7 +19,7 @@ session_write_close();
 header('Cache-Control: no-store');
 
 $db = getDB();
-$cols = 'p.sku, p.name, p.category, p.cover_image_url, p.price_suggested, p.location, p.in_sheet, ' . stockSql('p') . ' AS stock';
+$cols = 'p.sku, p.name, p.category, p.color, p.cover_image_url, p.price_suggested, p.location, p.in_sheet, ' . stockSql('p') . ' AS stock';
 $public = "p.archived = 0 AND p.cover_image_url > ''";
 $map = function (array $r) use ($admin, $inv): array {
     $cover = (string) $r['cover_image_url'] !== '' ? parseStoredCover($r['cover_image_url'], 400)['url'] : '';
@@ -34,6 +36,7 @@ $map = function (array $r) use ($admin, $inv): array {
     if ($inv) {
         $out['location'] = (string) $r['location'];
         $out['inSheet'] = !empty($r['in_sheet']);
+        $out['color'] = (string) $r['color'];
     }
     return $out;
 };
@@ -59,30 +62,31 @@ $f['foto'] = false;
 $where = $inv ? '1' : $public;
 if ($parts) {
     $match = implode(' AND ', $parts);
-    if ($inv) { // en inventario también se busca por ubicación; «extra» = códigos cuya ubicación de demostración coincide
-        $match = "($match) OR p.location LIKE ?";
-        $params[] = '%' . addcslashes($q, '%_\\') . '%';
-        $extra = array_slice(array_filter(explode(',', (string) ($_GET['extra'] ?? '')), 'strlen'), 0, 200);
-        if ($extra) {
-            $match .= ' OR p.sku IN (' . implode(',', array_fill(0, count($extra), '?')) . ')';
-            array_push($params, ...$extra);
-        }
+    if ($inv) { // en inventario también se busca por cualquier ubicación (principal o extra); EXISTS = el código sale una sola vez
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        $match = "($match) OR p.location LIKE ? OR EXISTS (SELECT 1 FROM inventory_locations il WHERE il.sku = p.sku AND il.location LIKE ?)";
+        array_push($params, $like, $like);
     }
     $where .= " AND ($match)";
 }
 $where .= $fSql;
 $params = array_merge($params, $fParams);
-if ($inv && isset($_GET['solo'])) { // «con ubicación extra»: solo esos códigos
-    $solo = array_slice(array_filter(explode(',', (string) $_GET['solo']), 'strlen'), 0, 200) ?: [''];
-    $where .= ' AND p.sku IN (' . implode(',', array_fill(0, count($solo), '?')) . ')';
-    array_push($params, ...$solo);
-}
 if (in_array($_GET['genero'] ?? '', ['hombre', 'mujer', 'unisex'], true)) {
     $where .= ' AND p.gender = ?';
     $params[] = $_GET['genero'];
 }
 if ($inv) {
-    if (($_GET['ubic'] ?? '') === 'sin') $where .= " AND p.location = ''";
+    if (($_GET['ubic'] ?? '') === 'sin') $where .= " AND p.location = '' AND NOT EXISTS (SELECT 1 FROM inventory_locations il WHERE il.sku = p.sku)";
+    if (($_GET['ubic'] ?? '') === 'extra') $where .= " AND EXISTS (SELECT 1 FROM inventory_locations il WHERE il.sku = p.sku AND il.loc_key <> UPPER(p.location))";
+    if (is_string($_GET['color'] ?? null) && trim($_GET['color']) !== '') {
+        $where .= ' AND p.color LIKE ?';
+        $params[] = '%' . addcslashes(mb_substr(trim($_GET['color']), 0, 50), '%_\\') . '%';
+    }
+    if (($_GET['conteo'] ?? '') === 'sin') $where .= " AND NOT EXISTS (SELECT 1 FROM inventory_locations il WHERE il.sku = p.sku AND il.counted_at IS NOT NULL)";
+    if (($_GET['dif'] ?? '') === '1') { // hay reparto verificado y no cuadra con la Hoja master
+        $where .= " AND EXISTS (SELECT 1 FROM inventory_locations il WHERE il.sku = p.sku AND il.qty IS NOT NULL)
+            AND COALESCE(" . stockSql('p') . ", -1) <> (SELECT COALESCE(SUM(il.qty), 0) FROM inventory_locations il WHERE il.sku = p.sku)";
+    }
     if (($_GET['foto'] ?? '') === 'con') $where .= " AND p.cover_image_url > ''";
     if (($_GET['foto'] ?? '') === 'sin') $where .= " AND COALESCE(p.cover_image_url, '') = ''";
 }
@@ -103,7 +107,16 @@ $total = (int) $cnt->fetchColumn();
 $st = $db->prepare("SELECT $cols FROM products p WHERE $where ORDER BY $order LIMIT $per OFFSET " . (($page - 1) * $per));
 $st->execute(array_merge($params, $orderArgs));
 
-$out = ['items' => array_map($map, $st->fetchAll(PDO::FETCH_ASSOC)), 'total' => $total, 'page' => $page, 'pages' => max(1, (int) ceil($total / $per))];
+$items = array_map($map, $st->fetchAll(PDO::FETCH_ASSOC));
+if ($inv && $items) { // ubicaciones con cantidad (fase 2): principal primero
+    $locs = InventoryLocations::forSkus($db, array_column($items, 'sku'));
+    foreach ($items as &$it) {
+        $it['locs'] = $locs[$it['sku']]['locs'] ?? [];
+        $it['porDistribuir'] = InventoryLocations::undistributed($it['stock'], array_column($it['locs'], 'qty'));
+    }
+    unset($it);
+}
+$out = ['items' => $items, 'total' => $total, 'page' => $page, 'pages' => max(1, (int) ceil($total / $per))];
 if (!empty($_GET['facets'])) {
     $o = searchFilterOptions($db);
     $out['facets'] = ['brands' => $o['brands'], 'categories' => $o['categories']];
