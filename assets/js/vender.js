@@ -36,14 +36,17 @@
     $('kyScrim').addEventListener('click', () => menu(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu(false); document.body.classList.remove('ky-cartopen'); } });
 
-    let cart = read('kinoDemoCarrito', []).filter((i) => i && i.sku && i.qty > 0);
-    let head = read('kinoDemoCabeza', {}); // {client, disc, note, editing}
+    const real = window.KyReal || null; // fase 3: pedidos, clientes y confirmación en el servidor
+    const cartKey = real ? real.keys.cart : 'kinoDemoCarrito', headKey = real ? real.keys.head : 'kinoDemoCabeza';
+    let cart = read(cartKey, []).filter((i) => i && i.sku && i.qty > 0);
+    let head = read(headKey, {}); // {client, disc, note, editing}
     const clients = () => read('kinoDemoClientes', []);
     const orders = () => read('kinoDemoPedidos', []);
-    const resetCart = () => { cart = []; head = {}; forget('kinoDemoCarrito'); forget('kinoDemoCabeza'); };
+    const resetCart = () => { cart = []; head = {}; forget(cartKey); forget(headKey); };
 
-    if (view === 'pedidos') return pedidos();
-    if (view === 'clientes') return clientes();
+    if (view === 'pedidos') return real ? real.pedidos(openDlg, dlg) : pedidos();
+    if (view === 'clientes') return real ? real.clientes(openDlg, dlg) : clientes();
+    if (view === 'vendedores') return real && real.vendedores();
 
     // ── Buscador (Vender, Productos, Inventario) ──
     const KEYS = ['q', 'cat', 'marca', 'genero', 'stock', 'precio', 'orden', 'foto', 'ubic', 'color', 'conteo', 'dif'];
@@ -324,7 +327,7 @@
         const it = Object.assign({}, old || { sku, qty: 0, name: p.name, price: p.price, cover: p.cover });
         it.qty = Math.max(0, Math.min(999, set != null ? set : it.qty + d));
         const next = (old ? cart.map((i) => (i === old ? it : i)) : cart.concat(it)).filter((i) => i.qty > 0);
-        if (!store('kinoDemoCarrito', next)) { paintCart(); paintTile(sku); return; }
+        if (!store(cartKey, next)) { paintCart(); paintTile(sku); return; }
         cart = next;
         const a = document.activeElement, inTile = a && a.closest && a.closest('.ky-tile'); // no perder el foco del teclado
         paintCart(); paintTile(sku);
@@ -373,9 +376,10 @@
         $('kyDisc').value = head.disc || '';
         $('kyNoteText').value = head.note || '';
     }
-    $('kyClientList').innerHTML = clients().map((c) => '<option value="' + esc(c.name) + '">' + esc(c.phone || '') + '</option>').join('');
-    [['kyClient', 'client'], ['kyDisc', 'disc'], ['kyNoteText', 'note']].forEach(([id, k]) => $(id).addEventListener('input', () => { head[k] = $(id).value; store('kinoDemoCabeza', head); paintSums(); }));
-    $('kyDisc').addEventListener('change', () => { head.disc = disc() || ''; store('kinoDemoCabeza', head); $('kyDisc').value = head.disc; });
+    if (real) real.cartInit(() => head, () => store(headKey, head));
+    else $('kyClientList').innerHTML = clients().map((c) => '<option value="' + esc(c.name) + '">' + esc(c.phone || '') + '</option>').join('');
+    [['kyClient', 'client'], ['kyDisc', 'disc'], ['kyNoteText', 'note']].forEach(([id, k]) => $(id).addEventListener('input', () => { head[k] = $(id).value; store(headKey, head); paintSums(); }));
+    $('kyDisc').addEventListener('change', () => { head.disc = disc() || ''; store(headKey, head); $('kyDisc').value = head.disc; });
 
     $('kyGo').addEventListener('click', () => {
         const client = (head.client || '').trim();
@@ -383,6 +387,7 @@
         const missing = noPrice(cart);
         if (missing.length) { alert('No se puede confirmar: sin precio ' + missing.join(', ') + '.'); return; }
         const d = disc();
+        if (real) return real.checkout({ head, items: cart, disc: d, openDlg, dlg, done: resetCart });
         openDlg('<h2>Resumen del pedido</h2><p><b>' + esc(client) + '</b></p><ul class="ky-summary">' +
             cart.map((i) => '<li><span>' + i.qty + ' × ' + esc(i.sku) + '</span><span>' + money(i.qty * (i.price || 0)) + '</span></li>').join('') +
             '</ul><p>' + nUnits(units(cart)) + ' · Subtotal ' + money(subtotal(cart)) + (d ? ' · Descuento ' + d + ' %' : '') + '</p><p class="ky-big">Total ' + money(totalOf(cart, d)) + '</p>' +
@@ -399,7 +404,7 @@
             location.href = '/vender?v=pedidos&ok=' + encodeURIComponent(id);
         }, { once: true });
     });
-    window.addEventListener('pageshow', (e) => { if (e.persisted) { cart = read('kinoDemoCarrito', []); head = read('kinoDemoCabeza', {}); fillHead(); paintCart(); cart.forEach((i) => paintTile(i.sku)); } });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { cart = read(cartKey, []); head = read(headKey, {}); fillHead(); paintCart(); cart.forEach((i) => paintTile(i.sku)); } });
     fillHead();
     paintCart();
     start();
@@ -417,8 +422,8 @@
             const o = orders().find((x) => x.id === b.closest('[data-id]').dataset.id);
             if (!o || (cart.length && head.editing !== o.id && !confirm('El carrito actual se reemplaza por este pedido. ¿Continuar?'))) return;
             if (head.editing !== o.id) {
-                if (!store('kinoDemoCarrito', o.items)) return;
-                if (!store('kinoDemoCabeza', { client: o.client, disc: o.disc || '', note: o.note, editing: o.id })) { store('kinoDemoCarrito', cart); return; }
+                if (!store(cartKey, o.items)) return;
+                if (!store(headKey, { client: o.client, disc: o.disc || '', note: o.note, editing: o.id })) { store(cartKey, cart); return; }
             }
             location.href = '/vender?v=vender';
         });
@@ -442,7 +447,7 @@
             const b = e.target.closest('[data-sell]');
             if (!b) return;
             head.client = clients()[+b.dataset.sell].name;
-            if (store('kinoDemoCabeza', head)) location.href = '/vender?v=vender';
+            if (store(headKey, head)) location.href = '/vender?v=vender';
         });
         paint();
     }
