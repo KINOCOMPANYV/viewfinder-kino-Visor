@@ -83,7 +83,10 @@ if ($woAction === 'get') {
     if (!$r) {
         jsonResponse(['error' => 'Ese pedido no existe.'], 404);
     }
-    jsonResponse($woRow($r, true));
+    $out = $woRow($r, true);
+    // Pedido de Vender: mismos valores comerciales en bodega y su PDF (solo para quien ya puede abrirlo).
+    if ($orderId = Orders::byWarehouse($db, $woId)) $out['commercial'] = Orders::commercial($db, $orderId);
+    jsonResponse($out);
 }
 
 $raw = file_get_contents('php://input');
@@ -185,6 +188,7 @@ if ($woAction === 'invoice') {
     if ($linked) {
         $user = kinoUser();
         if (!$user) jsonResponse(['error' => 'Para facturar un pedido de ventas inicia sesión en /vender/entrar.'], 403);
+        if (!Orders::can($user, 'invoice')) jsonResponse(['error' => 'Tu cuenta no tiene permiso para facturar.'], 403);
         try {
             Orders::transaction($db, fn() => Orders::setInvoiced($db, $linked, $woId, $on, $user));
         } catch (OrderError $e) {
@@ -237,6 +241,7 @@ if ($woAction === 'save') {
             $k = (string) ($l['base']['code'] ?? $l['code'] ?? '');
             $got[$k] = ($got[$k] ?? 0) + (int) ($l['origQty'] ?? 0);
         }
+        $com = Orders::commercial($db, $linked);
         ksort($want);
         ksort($got);
         if ($want !== $got) jsonResponse(['error' => 'El vendedor cambió el pedido. Recarga la página.'], 409);
@@ -307,6 +312,7 @@ if ($woAction === 'save') {
             $total += $price * $qty;
         }
     }
+    if ($linked) $total = Orders::total($total, $com['disc'], $com['delivery']);
     $st = $db->prepare("UPDATE warehouse_orders SET lines_json = ?, checked_by = ?, checked_count = ?, items_count = ?, total_final = ?,
         finished_at = IF(? = 1 AND status <> 'listo', NOW(), finished_at), status = IF(? = 1, 'listo', status) WHERE id = ?");
     $st->execute([json_encode($lines, JSON_UNESCAPED_UNICODE), $cut($input['who'] ?? '', 80), max(0, (int) ($input['checked'] ?? 0)),

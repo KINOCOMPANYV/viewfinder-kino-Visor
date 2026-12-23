@@ -3,7 +3,8 @@
  * Pedidos reales y reservas (plan v1.1, fase 3). El pedido es uno solo: al confirmar nace su fila en warehouse_orders
  * (bodega) y sus reservas en stock_commits, en la misma transacción. Nunca escribe STOCK (ni en la Hoja master ni en products).
  * Toda operación lleva un op_id: repetirla devuelve el mismo pedido. Los precios y la disponibilidad los pone el servidor.
- * $user = ['id' => int (0 = admin de entorno), 'name' => string, 'role' => 'basico'|'dev'].
+ * $user = ['id' => int (0 = admin de entorno), 'name', 'role' => 'basico'|'dev', 'edit', 'cancel', 'invoice' => bool, 'max_disc' => int].
+ * Consultar es de toda cuenta activa; editar, cancelar y facturar se conceden por vendedor (el admin los tiene todos).
  */
 require_once __DIR__ . '/OrderAvailability.php';
 
@@ -22,6 +23,38 @@ class Orders
     public static function isAdmin(array $user): bool
     {
         return ($user['role'] ?? '') === 'dev';
+    }
+
+    public static function can(array $user, string $perm): bool
+    {
+        return self::isAdmin($user) || !empty($user[$perm]);
+    }
+
+    public static function need(array $user, string $perm): void
+    {
+        if (!self::can($user, $perm)) {
+            $what = ['edit' => 'crear o editar', 'cancel' => 'cancelar', 'invoice' => 'facturar'][$perm];
+            throw new OrderError("Tu cuenta no tiene permiso para $what.", 403);
+        }
+    }
+
+    public static function maxDiscount(array $user): int
+    {
+        return self::isAdmin($user) ? 100 : (int) ($user['max_disc'] ?? 0);
+    }
+
+    /** Total comercial: subtotal con descuento, redondeado una sola vez, más el envío. Bodega y su PDF usan esta misma cuenta. */
+    public static function total(float $subtotal, float $disc, float $delivery): int
+    {
+        return (int) (round($subtotal * (1 - $disc / 100)) + round($delivery));
+    }
+
+    /** Descuento, envío, anticipo, total y saldo del pedido enlazado a bodega. */
+    public static function commercial(PDO $db, int $orderId): array
+    {
+        $o = self::row($db, $orderId);
+        return ['disc' => (float) $o['discount_pct'], 'delivery' => (int) round((float) $o['delivery_fee']), 'deposit' => (int) round((float) $o['deposit']),
+            'total' => (int) round((float) $o['total']), 'balance' => (int) round((float) $o['total'] - (float) $o['deposit'])];
     }
 
     /** Horas que se propone mantener una reserva sin facturar. Al vencer solo se avisa: liberar es una decisión de una persona. */
@@ -141,6 +174,7 @@ class Orders
     /** Crea o actualiza una ficha. Se identifica por id o por teléfono, nunca por nombre (hay homónimos). */
     public static function saveCustomer(PDO $db, array $in, array $user): array
     {
+        self::need($user, 'edit');
         $cut = fn(string $k, int $n) => mb_substr(trim((string) (is_scalar($in[$k] ?? '') ? ($in[$k] ?? '') : '')), 0, $n);
         $id = (int) ($in['id'] ?? 0);
         $name = $cut('name', 120);
@@ -236,12 +270,13 @@ class Orders
      */
     public static function save(PDO $db, array $in, array $user): array
     {
+        self::need($user, 'edit');
         $op = self::op($in['op'] ?? null);
         $lines = self::lines($in['items'] ?? null);
         $confirm = !empty($in['confirm']);
         $id = (int) ($in['id'] ?? 0);
         $disc = is_numeric($in['disc'] ?? 0) ? (float) ($in['disc'] ?? 0) : -1;
-        if ($disc < 0 || $disc > (self::isAdmin($user) ? 100 : 10)) throw new OrderError('El descuento permitido es de 0 a ' . (self::isAdmin($user) ? 100 : 10) . ' %.', 403);
+        if ($disc < 0 || $disc > 100) throw new OrderError('Revisa el descuento.', 400);
         $money = function (string $k) use ($in): int {
             $v = $in[$k] ?? 0;
             if (!is_numeric($v) || $v < 0 || $v > 999999999) throw new OrderError('Revisa el envío y el anticipo.', 400);
@@ -263,6 +298,9 @@ class Orders
                     if (!$w || $w['lines_json'] !== null || $w['status'] === 'listo') throw new OrderError('Bodega ya empezó a alistar este pedido: no se puede editar.');
                 }
             }
+            // Cada vendedor tiene su tope; al editar puede conservar (no subir) un descuento que autorizó el admin.
+            $max = max(self::maxDiscount($user), $old ? (float) $old['discount_pct'] : 0);
+            if ($disc > $max) throw new OrderError('El descuento permitido es de 0 a ' . (float) $max . ' %.', 403);
             $customer = self::customer($db, (int) ($in['customer_id'] ?? 0));
             $products = self::products($db, array_column($lines, 'code'), true);
             if ($prev = self::done($db, $op)) return $prev; // otro envío de la misma operación terminó mientras se esperaba el bloqueo
@@ -281,7 +319,7 @@ class Orders
             }
             $sub = 0;
             foreach ($rows as $r) $sub += $r['qty'] * $r['price'];
-            $total = (int) round($sub * (1 - $disc / 100)) + $delivery;
+            $total = self::total($sub, $disc, $delivery);
             if ($deposit > $total) throw new OrderError('El anticipo no puede ser mayor que el total.', 400);
             $stage = $confirm ? 'confirmado' : 'borrador';
             $data = [$stage, $customer['id'], $customer['name'], $customer['phone'], count($rows), $total, $disc, $delivery, $deposit, $note];
@@ -339,6 +377,12 @@ class Orders
         return $s->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
+    /** Hora de Colombia, la misma del corte SYS que escribe la persona (la de MySQL puede ser UTC). */
+    private static function now(): string
+    {
+        return (new DateTime('now', new DateTimeZone('America/Bogota')))->format('Y-m-d H:i:s');
+    }
+
     private static function release(PDO $db, int $orderId, string $reason): void
     {
         $db->prepare("UPDATE stock_commits SET status = 'liberado', reason = ?, released_at = NOW() WHERE order_id = ? AND status = 'reservado'")
@@ -349,6 +393,7 @@ class Orders
 
     public static function cancel(PDO $db, int $id, string $reason, mixed $op, array $user): array
     {
+        self::need($user, 'cancel');
         $op = self::op($op);
         $reason = trim($reason);
         if ($reason === '') throw new OrderError('Escribe el motivo de la cancelación.', 400);
@@ -372,6 +417,7 @@ class Orders
      */
     public static function setInvoiced(PDO $db, int $orderId, int $warehouseId, bool $on, array $user): void
     {
+        self::need($user, 'invoice');
         $o = self::lockOrder($db, $orderId, $user);
         if ($o['stage'] !== 'confirmado') throw new OrderError('Este pedido no está activo.');
         $w = self::lockWarehouse($db, $warehouseId);
@@ -382,6 +428,7 @@ class Orders
             if (self::units($db, $orderId, ['conciliado'])) throw new OrderError('Ya se concilió con SYS: no se puede quitar «Facturado».');
             if (self::shipped($db, $orderId)) throw new OrderError('Ya tiene despachos: no se puede quitar «Facturado».');
             $db->prepare("UPDATE stock_commits SET status = 'reservado', invoiced_at = NULL WHERE order_id = ? AND status = 'facturado'")->execute([$orderId]);
+            self::reprice($db, $orderId, []);
             self::history($db, $orderId, null, 'sin facturar', '', $user);
             return;
         }
@@ -400,13 +447,50 @@ class Orders
         $sold = [];
         foreach ($items as $i) $sold[$i['code']] = ($sold[$i['code']] ?? 0) + $i['qty'];
         $db->prepare("UPDATE stock_commits SET status = 'liberado', reason = 'facturado', released_at = NOW() WHERE order_id = ? AND status = 'reservado'")->execute([$orderId]);
-        $ins = $db->prepare('INSERT INTO stock_commits (order_id, sku, qty, status, created_at, invoiced_at) VALUES (?, ?, ?, ?, NOW(), IF(? = 1, NOW(), NULL))');
-        foreach ($sold as $sku => $qty) $ins->execute([$orderId, $sku, $qty, 'facturado', 1]);
-        foreach ($reserved as $sku => $qty) { // faltante: queda pendiente
-            $left = $qty - ($sold[$sku] ?? 0);
-            if ($left > 0) $ins->execute([$orderId, $sku, $left, 'reservado', 0]);
+        $ins = $db->prepare('INSERT INTO stock_commits (order_id, sku, qty, status, created_at, invoiced_at) VALUES (?, ?, ?, ?, NOW(), ?)');
+        foreach ($sold as $sku => $qty) $ins->execute([$orderId, $sku, $qty, 'facturado', self::now()]);
+        $swapped = []; // un producto cambiado en bodega ya no queda pendiente: lo reemplazó el otro
+        $prices = [];
+        foreach (json_decode((string) $w['lines_json'], true) ?: [] as $l) {
+            $code = (string) ($l['code'] ?? '');
+            if (is_numeric($l['price'] ?? null)) $prices[$code] = (float) $l['price'];
+            $base = (string) ($l['base']['code'] ?? '');
+            if (!empty($l['orig']) && $base !== '' && $base !== $code) $swapped[$base] = ($swapped[$base] ?? 0) + (int) ($l['origQty'] ?? 0);
         }
+        foreach ($reserved as $sku => $qty) { // faltante: queda pendiente
+            $left = $qty - ($sold[$sku] ?? 0) - ($swapped[$sku] ?? 0);
+            if ($left > 0) $ins->execute([$orderId, $sku, $left, 'reservado', null]);
+        }
+        self::reprice($db, $orderId, $prices);
         self::history($db, $orderId, null, 'facturado', '', $user);
+    }
+
+    /**
+     * Deja las líneas y el total del pedido iguales a lo vigente (facturado + pendiente). El precio es el del pedido;
+     * para un producto que bodega cambió o agregó, el que quedó en bodega ($prices, puesto por el servidor).
+     */
+    private static function reprice(PDO $db, int $orderId, array $prices): void
+    {
+        $known = [];
+        $names = [];
+        foreach (self::orderLines($db, $orderId) as $l) {
+            $known[$l['sku']] = (float) $l['price'];
+            $names[$l['sku']] = $l['name'];
+        }
+        $units = self::units($db, $orderId, ['reservado', 'facturado', 'conciliado']);
+        $new = array_map('strval', array_keys(array_diff_key($units, $known)));
+        $products = self::products($db, $new, false);
+        $db->prepare('DELETE FROM order_lines WHERE order_id = ?')->execute([$orderId]);
+        $ins = $db->prepare('INSERT INTO order_lines (order_id, sku, name, qty, price) VALUES (?, ?, ?, ?, ?)');
+        $sub = 0;
+        foreach ($units as $sku => $qty) {
+            $price = $known[$sku] ?? $prices[$sku] ?? (float) ($products[$sku]['price'] ?? 0);
+            $ins->execute([$orderId, $sku, mb_substr((string) ($names[$sku] ?? $products[$sku]['name'] ?? ''), 0, 255), $qty, $price]);
+            $sub += $qty * $price;
+        }
+        $o = self::row($db, $orderId);
+        $total = $units ? self::total($sub, (float) $o['discount_pct'], (float) $o['delivery_fee']) : 0;
+        $db->prepare('UPDATE orders SET total = ?, items_count = ?, version = version + 1 WHERE id = ?')->execute([$total, count($units), $orderId]);
     }
 
     /** Pedido enlazado a una fila de bodega (null = pedido del Extractor, sin reservas). */
@@ -432,15 +516,20 @@ class Orders
     /** Pasa a facturadas las unidades que quedaron pendientes (segunda entrega). */
     public static function invoicePending(PDO $db, int $id, mixed $op, array $user): array
     {
+        self::need($user, 'invoice');
         return self::pendingAction($db, $id, $op, $user, 'facturado', function () use ($db, $id) {
-            $db->prepare("UPDATE stock_commits SET status = 'facturado', invoiced_at = NOW() WHERE order_id = ? AND status = 'reservado'")->execute([$id]);
+            $db->prepare("UPDATE stock_commits SET status = 'facturado', invoiced_at = ? WHERE order_id = ? AND status = 'reservado'")->execute([self::now(), $id]);
         });
     }
 
     /** El cliente ya no quiere lo pendiente: se libera la reserva; lo facturado no cambia. */
     public static function releasePending(PDO $db, int $id, mixed $op, array $user): array
     {
-        return self::pendingAction($db, $id, $op, $user, 'liberado', fn() => self::release($db, $id, 'pendiente anulado'));
+        self::need($user, 'cancel');
+        return self::pendingAction($db, $id, $op, $user, 'liberado', function () use ($db, $id) {
+            self::release($db, $id, 'pendiente anulado');
+            self::reprice($db, $id, []);
+        });
     }
 
     private static function pendingAction(PDO $db, int $id, mixed $op, array $user, string $action, callable $fn): array
@@ -459,6 +548,7 @@ class Orders
     /** $items = [{code, qty}] que salen en esta guía; nunca más de lo facturado sin despachar. */
     public static function dispatch(PDO $db, int $id, mixed $items, string $guide, string $carrier, mixed $op, array $user): array
     {
+        self::need($user, 'edit');
         $op = self::op($op);
         $lines = self::lines($items);
         $guide = mb_substr(trim($guide), 0, 100);
@@ -479,8 +569,9 @@ class Orders
     }
 
     /**
-     * Solo admin: deja de restar las unidades facturadas cuyo SKU tiene una carga SYS aplicada con corte posterior a la factura.
-     * Quien concilia confirma que ese SYS ya refleja la venta.
+     * Solo admin: deja de restar las unidades facturadas cuyo SKU figura en una carga SYS CONFIRMADA (aplicada y verificada
+     * en la Hoja master) con corte posterior a la factura. Una vista previa, un conteo, una carga revertida o un código
+     * creado sin aplicar no sirven. Quien concilia confirma que ese SYS ya refleja la venta.
      */
     public static function reconcile(PDO $db, int $id, mixed $op, array $user): array
     {
@@ -489,12 +580,17 @@ class Orders
         self::transaction($db, function () use ($db, $id, $op, $user) {
             if (self::done($db, $op)) return;
             self::lockOrder($db, $id, $user);
-            $s = $db->prepare("UPDATE stock_commits c JOIN inventory_sku_cuts k ON k.sku = c.sku COLLATE utf8mb4_unicode_ci
-                SET c.status = 'conciliado', c.released_at = NOW(), c.reason = CONCAT('SYS carga ', k.load_id)
-                WHERE c.order_id = ? AND c.status = 'facturado' AND k.cut_at > c.invoiced_at");
+            // COLLATE: las tablas de cargas no declaran la intercalación
+            $s = $db->prepare("SELECT c.id, MAX(l.id) FROM stock_commits c
+                JOIN inventory_load_rows r ON r.sku COLLATE utf8mb4_unicode_ci = c.sku AND r.applied = 1
+                JOIN inventory_loads l ON l.id = r.load_id AND l.source = 'SYS' AND l.status = 'aplicada' AND l.cut_at > c.invoiced_at
+                WHERE c.order_id = ? AND c.status = 'facturado' GROUP BY c.id");
             $s->execute([$id]);
-            if (!$s->rowCount()) throw new OrderError('Aún no hay un corte SYS posterior a la factura para estos códigos.');
-            self::history($db, $id, $op, 'conciliado', $s->rowCount() . ' líneas', $user);
+            $found = $s->fetchAll(PDO::FETCH_KEY_PAIR);
+            if (!$found) throw new OrderError('Aún no hay una carga SYS confirmada, con corte posterior a la factura, para estos códigos.');
+            $up = $db->prepare("UPDATE stock_commits SET status = 'conciliado', released_at = NOW(), reason = ? WHERE id = ?");
+            foreach ($found as $commit => $load) $up->execute(["SYS carga $load", $commit]);
+            self::history($db, $id, $op, 'conciliado', count($found) . ' líneas, carga SYS ' . implode(', ', array_unique($found)), $user);
         });
         return self::get($db, $id, $user);
     }
@@ -576,6 +672,7 @@ class Orders
         $o = $s->fetch(PDO::FETCH_ASSOC);
         if (!$o || !self::canSee($o, $user)) throw new OrderError('Ese pedido no existe.', 404);
         $out = self::present($o);
+        $out['editable'] = $out['editable'] && self::can($user, 'edit');
         $out['lines'] = array_map(fn($l) => ['sku' => $l['sku'], 'name' => $l['name'], 'qty' => (int) $l['qty'], 'price' => (int) round((float) $l['price'])], self::orderLines($db, $id));
         $billed = self::units($db, $id, ['facturado', 'conciliado']);
         $sent = self::shipped($db, $id);

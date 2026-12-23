@@ -27,7 +27,7 @@ window.KyReal = (function () {
         'despacho parcial': 'Despacho parcial', despachado: 'Despachado', cancelado: 'Cancelado' };
     const summaryText = (o) => ['Pedido ' + o.number + ' · ' + o.client].concat(o.lines.map((l) => l.qty + ' × ' + l.sku + ' ' + money(l.qty * l.price)),
         o.disc ? ['Descuento ' + o.disc + ' %'] : [], o.delivery ? ['Envío ' + money(o.delivery)] : [],
-        ['Total ' + money(o.total), 'Anticipo ' + money(o.deposit), 'Saldo ' + money(o.balance)]).join('\n');
+        ['Total ' + money(o.total), 'Anticipo ' + money(o.deposit), (o.balance < 0 ? 'Saldo a favor ' : 'Saldo ') + money(Math.abs(o.balance))]).join('\n');
 
     // ── Carrito ──
     let customers = [], opId = null, opFor = '';
@@ -126,17 +126,17 @@ window.KyReal = (function () {
             const canSend = o.delivery_lines.filter((l) => l.invoiced > l.shipped);
             const btn = (k, t) => '<button type="button" class="ky-btn2" data-act="' + k + '">' + t + '</button>';
             const actions = [
-                o.editable ? btn('editar', 'Editar') : '', btn('repetir', 'Repetir'), btn('copiar', 'Copiar resumen'), bodega,
-                canSend.length ? btn('despachar', 'Despachar') : '',
-                o.invoiced && o.reserved ? btn('facturar_pendientes', 'Facturar pendientes') + btn('liberar_pendientes', 'Anular pendientes') : '',
+                o.editable ? btn('editar', 'Editar') : '', b.edit ? btn('repetir', 'Repetir') : '', btn('copiar', 'Copiar resumen'), bodega,
+                b.edit && canSend.length ? btn('despachar', 'Despachar') : '',
+                o.invoiced && o.reserved ? (b.invoice ? btn('facturar_pendientes', 'Facturar pendientes') : '') + (b.cancel ? btn('liberar_pendientes', 'Anular pendientes') : '') : '',
                 b.admin && o.invoiced ? btn('conciliar', 'Conciliar con SYS') : '',
-                o.stage !== 'cancelado' && !o.invoiced ? btn('cancelar', 'Cancelar pedido') : '',
+                b.cancel && o.stage !== 'cancelado' && !o.invoiced ? btn('cancelar', 'Cancelar pedido') : '',
             ].join(' ');
             openDlg('<h2>' + esc(o.number) + ' · ' + esc(o.client) + '</h2><p class="ky-help">' + esc(stateName[o.state] || o.state) + ' · ' + esc(o.seller) +
                 (o.expires ? ' · reserva propuesta hasta ' + esc(o.expires.slice(0, 16)) : '') + '</p>' + (msg ? '<p class="ky-note" role="status">' + esc(msg) + '</p>' : '') +
                 '<ul class="ky-summary">' + o.lines.map((l) => '<li><span>' + l.qty + ' × ' + esc(l.sku) + '</span><span>' + money(l.qty * l.price) + '</span></li>').join('') + '</ul>' +
                 (o.invoiced ? '<p class="ky-help">' + o.delivery_lines.map((l) => esc(l.sku) + ': facturadas ' + l.invoiced + ', despachadas ' + l.shipped + (l.reserved ? ', pendientes de facturar ' + l.reserved : '')).join('<br>') + '</p>' : '') +
-                '<p>' + (o.disc ? 'Descuento ' + o.disc + ' % · ' : '') + 'Envío ' + money(o.delivery) + ' · Anticipo ' + money(o.deposit) + '</p><p class="ky-big">Total ' + money(o.total) + ' · Saldo ' + money(o.balance) + '</p>' +
+                '<p>' + (o.disc ? 'Descuento ' + o.disc + ' % · ' : '') + 'Envío ' + money(o.delivery) + ' · Anticipo ' + money(o.deposit) + '</p><p class="ky-big">Total ' + money(o.total) + (o.balance < 0 ? ' · Saldo a favor ' : ' · Saldo ') + money(Math.abs(o.balance)) + '</p>' +
                 (o.note ? '<p>' + esc(o.note) + '</p>' : '') + '<div class="ky-actions">' + actions + '</div><div id="kyAct"></div>' +
                 '<details><summary>Historial</summary><ul class="ky-summary">' + o.history.map((h) => '<li><span>' + esc(h.created_at.slice(0, 16)) + ' · ' + esc(h.action) + (h.note ? ' (' + esc(h.note) + ')' : '') + '</span><span>' + esc(h.user_name) + '</span></li>').join('') + '</ul></details>');
             const op = uuid(); // un op por vista: doble toque = una sola operación
@@ -211,6 +211,8 @@ window.KyReal = (function () {
         const load = async () => {
             const users = (await call(null, { a: 'vendedores' })).users;
             box.innerHTML = users.map((u) => '<article class="ky-card" data-id="' + u.id + '" data-active="' + u.is_active + '"><div><b>' + esc(u.name || u.username) + '</b><small>' + esc(u.username) + (+u.is_active ? '' : ' · desactivado') + '</small></div>' +
+                '<span class="ky-perms">' + [['can_edit', 'edit', 'Editar'], ['can_cancel', 'cancel', 'Cancelar'], ['can_invoice', 'invoice', 'Facturar']].map(([c, n, t]) => '<label><input type="checkbox" name="' + n + '"' + (+u[c] ? ' checked' : '') + '> ' + t + '</label>').join('') +
+                '<label>Descuento máx. % <input name="max_disc" inputmode="numeric" maxlength="3" value="' + (+u.max_disc) + '"></label><button type="button" class="ky-btn2" data-perms>Guardar permisos</button></span>' +
                 '<button type="button" class="ky-btn2" data-pass>Cambiar clave</button><button type="button" class="ky-btn2" data-toggle>' + (+u.is_active ? 'Desactivar' : 'Activar') + '</button></article>').join('') || '<p class="ky-help">Aún no hay vendedores.</p>';
         };
         $('kyNewUser').addEventListener('submit', async (e) => {
@@ -222,7 +224,11 @@ window.KyReal = (function () {
             if (!card || !e.target.closest('button')) return;
             const body = { a: 'vendedor_editar', id: +card.dataset.id };
             if (e.target.closest('[data-toggle]')) body.active = !+card.dataset.active;
-            else { body.password = prompt('Nueva clave (mínimo 8 caracteres):') || ''; if (!body.password) return; }
+            else if (e.target.closest('[data-perms]')) {
+                ['edit', 'cancel', 'invoice'].forEach((n) => { body[n] = card.querySelector('[name=' + n + ']').checked; });
+                const d = card.querySelector('[name=max_disc]').value.trim();
+                body.max_disc = /^\d{1,3}$/.test(d) ? +d : -1;
+            } else { body.password = prompt('Nueva clave (mínimo 8 caracteres):') || ''; if (!body.password) return; }
             try { await call(body); await load(); } catch (err) { alert(err.message); }
         });
         load();

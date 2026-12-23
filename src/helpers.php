@@ -164,7 +164,8 @@ function kyteOrdersEnabled(): bool
 function kinoUser(): ?array
 {
     if (!kyteOrdersEnabled()) return null;
-    if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev'];
+    if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev',
+        'edit' => true, 'cancel' => true, 'invoice' => true, 'max_disc' => 100];
     if (empty($_SESSION['kino_uid'])) return null;
     require_once __DIR__ . '/services/Users.php';
     return Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
@@ -212,7 +213,7 @@ function bodegaCookieValue(): string
 
 function isBodegaAllowed(): bool
 {
-    if (isAdminLoggedIn() || kinoUser() !== null) {
+    if (isAdminLoggedIn() || !empty(kinoUser()['edit'])) { // un vendedor de solo consulta sigue necesitando la clave de bodega
         return true;
     }
     $want = bodegaCookieValue();

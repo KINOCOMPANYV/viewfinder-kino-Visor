@@ -11,6 +11,7 @@ if ($inv) requireAdmin();
 $real = !$inv && kyteOrdersEnabled(); // fase 3: pedidos reales, solo con sesión
 $user = $real ? kinoUser() : null;
 if ($real && !$user) redirect('/vender/entrar');
+if ($real) require_once __DIR__ . '/../../src/services/Orders.php';
 $titles = ['vender' => 'Vender', 'productos' => 'Productos', 'pedidos' => 'Pedidos', 'clientes' => 'Clientes'];
 if ($real && $admin) $titles['vendedores'] = 'Vendedores';
 $view = $inv ? 'productos' : (isset($titles[$_GET['v'] ?? '']) ? $_GET['v'] : 'vender');
@@ -38,7 +39,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
     <link rel="stylesheet" href="/assets/css/vender.css?v=<?= APP_VERSION ?>">
 </head>
-<body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $admin ? 100 : 10 ?>"<?= $inv || $real ? ' data-csrf="' . e(csrfToken()) . '"' : '' ?><?= $real ? ' data-user="' . (int) $user['id'] . '"' . ($admin ? ' data-admin="1"' : '') : '' ?>>
+<body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $real ? Orders::maxDiscount($user) : ($admin ? 100 : 10) ?>"<?= $inv || $real ? ' data-csrf="' . e(csrfToken()) . '"' : '' ?><?= $real ? ' data-user="' . (int) $user['id'] . '"' . ($admin ? ' data-admin="1"' : '') . (Orders::can($user, 'edit') ? ' data-edit="1"' : '') . (Orders::can($user, 'cancel') ? ' data-cancel="1"' : '') . (Orders::can($user, 'invoice') ? ' data-invoice="1"' : '') : '' ?>>
 <div class="ky-shell">
     <aside class="ky-side" id="kySide">
         <div class="ky-brand"><b>KINO COMPANY S.A.S</b><span>Sistema Kino</span></div>

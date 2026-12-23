@@ -227,6 +227,14 @@
         return { t: 'Completo', c: 'green' };
     }
     const sub = (l) => l.price == null ? null : l.price * l.qty;
+    // Pedido de Vender: descuento, envío, anticipo y saldo salen del pedido (misma cuenta que el servidor).
+    const com = () => (srv && srv.commercial) || null;
+    const comRows = (fin) => {
+        const c = com();
+        if (!c) return [];
+        return [[c.disc ? 'Alistado con ' + c.disc + ' % + envío' : 'Alistado + envío', money(Math.round(fin * (1 - c.disc / 100)) + c.delivery)],
+            ['Total del pedido', money(c.total)], ['Anticipo', money(c.deposit)], [c.balance < 0 ? 'Saldo a favor' : 'Saldo', money(Math.abs(c.balance))]];
+    };
     function totals() {
         let orig = 0, fin = 0, noPrice = 0;
         lines.forEach((l) => {
@@ -447,9 +455,11 @@
     }
     function drawTotal() {
         const t = totals(), d = t.fin - t.orig;
+        $('pbPdfBtn').hidden = !(isDone && com()); // PDF con los valores del pedido de Vender
         $('pbTotal').innerHTML = '<div><span>Total del PDF</span>' + money(pdfTotal()) + '</div><div><span>Total original (suma de líneas)</span>' + money(t.orig) + '</div>' +
             '<div><span>Total final</span><b class="big">' + money(t.fin) + '</b></div>' +
             '<div><span>Diferencia</span><b class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + money(Math.abs(d)) + '</b></div>' +
+            comRows(t.fin).map((r) => '<div><span>' + esc(r[0]) + '</span>' + r[1] + '</div>').join('') +
             (t.noPrice ? '<div><span>Atención</span>' + t.noPrice + ' ítem(s) sin precio no suman</div>' : '');
     }
     function drawFin() {
@@ -739,6 +749,7 @@
         });
         y += 4; if (y > 280) { doc.addPage(); y = 14; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Total final: ' + money(t.fin) + '   (original ' + money(t.orig) + ')', W - M, y, { align: 'right' });
+        comRows(t.fin).forEach((r) => { y += 5; if (y > 288) { doc.addPage(); y = 14; } doc.text(T(r[0] + ': ' + r[1]), W - M, y, { align: 'right' }); });
         const n = doc.getNumberOfPages();
         for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text('Pág. ' + p + ' de ' + n, W - M, 292, { align: 'right' }); }
         return new File([doc.output('blob')], defName() + '.pdf', { type: 'application/pdf' });
@@ -777,6 +788,12 @@
     $('pbDown').addEventListener('click', () => KP.download(outFile(), msg));
     $('pbShare').addEventListener('click', () => KP.share(outFile(), 'Pedido finalizado', msg));
 
+    $('pbPdfBtn').addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        try { pdfFile = await build(); $('pbName').value = defName(); await showPreview(); msg(''); } catch (e) { msg('⚠️ No se pudo armar el PDF: ' + (e && e.message ? e.message : e)); }
+        busy = false;
+    });
     $('pbDone').addEventListener('click', async () => {
         if (busy) return;
         if (!isDone) {

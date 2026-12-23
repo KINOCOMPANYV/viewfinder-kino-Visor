@@ -8,7 +8,7 @@
     const $ = (id) => document.getElementById(id);
     const view = document.body.dataset.view;
     const inv = document.body.classList.contains('ky-inv');
-    const maxDisc = +document.body.dataset.maxdisc || 0;
+    let maxDisc = +document.body.dataset.maxdisc || 0;
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
     // false = no se guardó (sin espacio o navegación privada): quien llama no debe dar el cambio por hecho
@@ -40,6 +40,7 @@
     const cartKey = real ? real.keys.cart : 'kinoDemoCarrito', headKey = real ? real.keys.head : 'kinoDemoCabeza';
     let cart = read(cartKey, []).filter((i) => i && i.sku && i.qty > 0);
     let head = read(headKey, {}); // {client, disc, note, editing}
+    if (real && head.editing) maxDisc = Math.max(maxDisc, +head.disc || 0); // no bajar solo un descuento ya autorizado
     const clients = () => read('kinoDemoClientes', []);
     const orders = () => read('kinoDemoPedidos', []);
     const resetCart = () => { cart = []; head = {}; forget(cartKey); forget(headKey); };

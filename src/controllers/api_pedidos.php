@@ -50,6 +50,9 @@ try {
     }
     if ($admin && $a === 'vendedor_editar') {
         Users::update($db, $id, isset($in['active']) ? !empty($in['active']) : null, $str('password') !== '' ? $str('password') : null);
+        if (isset($in['max_disc'])) {
+            Users::permissions($db, $id, !empty($in['edit']), !empty($in['cancel']), !empty($in['invoice']), is_int($in['max_disc']) ? $in['max_disc'] : -1);
+        }
         jsonResponse(['ok' => true]);
     }
     jsonResponse(['error' => 'Acción desconocida.'], 404);

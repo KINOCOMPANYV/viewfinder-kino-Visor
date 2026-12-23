@@ -203,3 +203,6 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-login input { min-height: 44px; padding: 0 .8rem; font: inherit; color: inherit; background: transparent; border: 1px solid #8886; border-radius: 10px; }
 .ky-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
 .ky-out-form { padding: .8rem 1rem; }
+#kyUsers .ky-card { flex-wrap: wrap; }
+.ky-perms { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.ky-perms input[name=max_disc] { width: 4rem; min-height: 36px; font: inherit; color: inherit; background: transparent; border: 1px solid #8886; border-radius: 8px; padding: 0 .5rem; }

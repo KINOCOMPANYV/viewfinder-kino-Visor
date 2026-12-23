@@ -10,8 +10,9 @@ require __DIR__ . '/../src/helpers.php';
 require __DIR__ . '/../src/services/Orders.php';
 
 $db = getDB();
-$ana = ['id' => 1, 'name' => 'Ana', 'role' => 'basico'];
-$beto = ['id' => 2, 'name' => 'Beto', 'role' => 'basico'];
+$full = ['role' => 'basico', 'edit' => true, 'cancel' => true, 'invoice' => true, 'max_disc' => 10];
+$ana = ['id' => 1, 'name' => 'Ana'] + $full;
+$beto = ['id' => 2, 'name' => 'Beto'] + $full;
 $admin = ['id' => 0, 'name' => 'admin', 'role' => 'dev'];
 $op = fn() => bin2hex(random_bytes(12));
 
@@ -95,18 +96,57 @@ $d = Orders::dispatch($db, $o['id'], [$line('312-2', 8)], 'G1', 'Coordinadora', 
 ok($d['shipped'] === 8 && $d['pending'] === 3 && $d['state'] === 'despacho parcial', 'guía de 8 (reintentada): 2 pendientes de 312-2 y 1 sin despachar de 312-3');
 ok($err(fn() => Orders::dispatch($db, $o['id'], [$line('312-2', 1)], 'G2', '', $op(), $ana), 'solo hay 0'), 'no se despacha más de lo facturado');
 ok($err(fn() => $invoice(false), 'despachos'), 'con despachos no se quita «Facturado»');
-ok($err(fn() => Orders::reconcile($db, $o['id'], $op(), $ana), 'admin') && $err(fn() => Orders::reconcile($db, $o['id'], $op(), $admin), 'corte SYS'), 'conciliar: solo admin y con SYS posterior');
-$db->exec("INSERT INTO inventory_sku_cuts (sku, cut_at, load_id) VALUES ('312-2', NOW() + INTERVAL 1 DAY, 1)");
-Orders::reconcile($db, $o['id'], $op(), $admin);
-ok($held('312-2', 'conciliado') === 8 && $held('312-2', 'facturado') === 0 && $held('312-3', 'facturado') === 1, 'concilia solo los códigos con evidencia SYS');
-Orders::releasePending($db, $o['id'], $op(), $ana);
-ok($held('312-2', 'reservado') === 0, 'anular pendientes libera solo lo pendiente');
+$rec = fn(array $u) => Orders::reconcile($db, $o['id'], $op(), $u);
+ok($err(fn() => $rec($ana), 'admin') && $err(fn() => $rec($admin), 'carga SYS'), 'conciliar: solo admin y con carga SYS');
+// Regresión 1: ninguna de estas sirve como evidencia
+$db->exec("INSERT INTO inventory_sku_cuts (sku, cut_at, load_id) VALUES ('312-2', NOW() + INTERVAL 1 DAY, 99)");
+$load = function (string $source, string $status, int $applied, string $cut) use ($db) {
+    $db->exec("INSERT INTO inventory_loads (source, file_name, file_hash, cut_at, status) VALUES ('$source', 'x', 'h', NOW() $cut, '$status')");
+    $db->exec("INSERT INTO inventory_load_rows (load_id, sku, status, applied) VALUES (" . (int) $db->lastInsertId() . ", '312-2', 'cambio', $applied)");
+};
+foreach ([['KYTE', 'aplicada', 1], ['CONT', 'aplicada', 1], ['SYS', 'revision', 0], ['SYS', 'revertida', 1], ['SYS', 'incompleta', 1], ['SYS', 'aplicada', 2]] as [$src, $st, $ap]) $load($src, $st, $ap, '+ INTERVAL 1 DAY');
+$load('SYS', 'aplicada', 1, '- INTERVAL 2 DAY');
+ok($err(fn() => $rec($admin), 'carga SYS'), 'corte suelto, KYTE, conteo, vista previa, revertida, incompleta o anterior a la factura no concilian');
+$load('SYS', 'aplicada', 1, '+ INTERVAL 1 DAY');
+$rec($admin);
+ok($held('312-2', 'conciliado') === 8 && $held('312-2', 'facturado') === 0 && $held('312-3', 'facturado') === 1, 'concilia solo los códigos con SYS confirmada');
 
+// Regresión 3: anular pendientes recalcula total y saldo (8×312-2 + 1×312-3, sin las 2 pendientes)
+$before = Orders::get($db, $o['id'], $ana);
+$after = Orders::releasePending($db, $o['id'], $op(), $ana);
+ok($before['total'] === 1100000 && $after['total'] === 900000 && $after['balance'] === 900000 && $after['lines'][0]['qty'] === 8 && $held('312-2', 'reservado') === 0, 'anular pendientes: total y saldo recalculados');
+
+// Regresión 2: permisos separados
+$solo = ['id' => 3, 'name' => 'Consulta', 'role' => 'basico', 'edit' => false, 'cancel' => false, 'invoice' => false, 'max_disc' => 0];
+$y = Orders::save($db, $base([$line('312-3', 1)]), $beto);
+ok(Orders::get($db, $y['id'], $solo)['id'] === $y['id'] && !Orders::get($db, $y['id'], $solo)['editable'], 'consulta: ve pedidos, no edita');
+ok($err(fn() => Orders::save($db, $base([$line('312-3', 1)]), $solo), 'permiso') && $err(fn() => Orders::saveCustomer($db, ['name' => 'Z'], $solo), 'permiso')
+    && $err(fn() => Orders::dispatch($db, $y['id'], [$line('312-3', 1)], 'G', '', $op(), $solo), 'permiso'), 'sin «editar» no crea ni despacha');
+ok($err(fn() => Orders::cancel($db, $y['id'], 'm', $op(), ['cancel' => false] + $beto), 'permiso') && $err(fn() => Orders::releasePending($db, $y['id'], $op(), ['cancel' => false] + $beto), 'permiso'), 'sin «cancelar» no cancela ni anula');
+ok($err(fn() => Orders::transaction($db, fn() => Orders::setInvoiced($db, $y['id'], $y['warehouse'], true, ['invoice' => false] + $beto)), 'permiso')
+    && $err(fn() => Orders::invoicePending($db, $y['id'], $op(), ['invoice' => false] + $beto), 'permiso'), 'sin «facturar» no factura');
+
+// Regresión 5: descuento por vendedor
+$mayorista = ['max_disc' => 25] + $beto;
+$z = Orders::save($db, $base([$line('312-3', 1)], ['disc' => 25]), $mayorista);
+ok($z['total'] === 75000 && $err(fn() => Orders::save($db, $base([$line('312-3', 1)], ['disc' => 26]), $mayorista), 'descuento'), 'descuento máximo configurable');
+$z = Orders::save($db, $base([$line('312-3', 1)], ['disc' => 25, 'id' => $z['id'], 'version' => $z['version']]), $ana);
+ok($z['disc'] === 25.0 && $err(fn() => Orders::save($db, $base([$line('312-3', 1)], ['disc' => 26, 'id' => $z['id'], 'version' => $z['version']]), $ana), 'descuento'), 'otro vendedor conserva el descuento autorizado, no lo sube');
+
+// Regresión 4: bodega y pedido usan los mismos valores; un producto cambiado no queda pendiente
+$m = Orders::save($db, $base([$line('312-2', 1)], ['disc' => 10, 'delivery' => 12000, 'deposit' => 20000]), $ana);
+ok(Orders::commercial($db, $m['id']) === ['disc' => 10.0, 'delivery' => 12000, 'deposit' => 20000, 'total' => 102000, 'balance' => 82000] && Orders::total(100000, 10, 12000) === 102000, 'valores comerciales del pedido para bodega y PDF');
+$db->prepare("UPDATE warehouse_orders SET lines_json = ?, status = 'listo' WHERE id = ?")->execute([json_encode([['code' => '312-3', 'qty' => 1, 'price' => 100000, 'orig' => true, 'origQty' => 1, 'base' => ['code' => '312-2']]]), $m['warehouse']]);
+Orders::transaction($db, fn() => Orders::setInvoiced($db, $m['id'], $m['warehouse'], true, $ana));
+$m = Orders::get($db, $m['id'], $ana);
+ok($m['pending'] === 1 && $m['reserved'] === 0 && array_column($m['lines'], 'sku') === ['312-3'] && $m['total'] === 102000, 'cambio en bodega: se factura el nuevo, no queda el anterior');
+
+$db->exec("UPDATE products SET stock = 20 WHERE sku = '312-3'");
 $x = Orders::save($db, $base([$line('312-3', 4)]), $beto);
 $cancel = $op();
 Orders::cancel($db, $x['id'], 'Cliente desistió', $cancel, $beto);
 Orders::cancel($db, $x['id'], 'Cliente desistió', $cancel, $beto);
-ok($held('312-3', 'reservado') === 0 && $n('SELECT COUNT(*) FROM warehouse_orders WHERE deleted_at IS NOT NULL') === 1 && $n("SELECT COUNT(*) FROM order_history WHERE action = 'cancelado'") === 1, 'cancelar libera una sola vez y sale de bodega');
+ok($n("SELECT COUNT(*) FROM stock_commits WHERE order_id = {$x['id']} AND status = 'reservado'") === 0 && $n('SELECT COUNT(*) FROM warehouse_orders WHERE deleted_at IS NOT NULL') === 1 && $n("SELECT COUNT(*) FROM order_history WHERE action = 'cancelado'") === 1, 'cancelar libera una sola vez y sale de bodega');
 ok(count(Orders::all($db, $beto, $c['id'])) >= 2, 'historial por cliente');
 
 echo $fail ? "$fail FALLAS\n" : "TODO BIEN\n";
