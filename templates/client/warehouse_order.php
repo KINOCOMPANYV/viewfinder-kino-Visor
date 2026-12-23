@@ -172,6 +172,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
             <section class="pb-card">
                 <h2>Total</h2>
                 <div class="pb-total" id="pbTotal"></div>
+                <button type="button" class="btn btn-secondary" id="pbPdfBtn" hidden style="margin-top:0.6rem;">📄 PDF del pedido</button>
             </section>
         </div>
     </main>

@@ -9,6 +9,7 @@
  * El checklist y el PDF siguen en el dispositivo (assets/js/warehouse_order.js); aquí solo se guarda el pedido y su avance.
  */
 $db = getDB();
+require_once __DIR__ . '/../services/Orders.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -70,19 +71,22 @@ if ($woAction === 'getloc') { // GET ?codes=A,B → {codes: {A: 'Estante 3', B: 
 }
 
 if ($woAction === 'list') {
-    $rows = $db->query("SELECT $cols FROM warehouse_orders
+    $rows = $db->query("SELECT $cols FROM warehouse_orders WHERE deleted_at IS NULL
         ORDER BY status = 'listo', CASE WHEN status = 'listo' THEN finished_at END DESC, created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
     jsonResponse(['orders' => array_map($woRow, $rows)]);
 }
 
 if ($woAction === 'get') {
-    $st = $db->prepare("SELECT $cols, order_json, lines_json FROM warehouse_orders WHERE id = ?");
+    $st = $db->prepare("SELECT $cols, order_json, lines_json FROM warehouse_orders WHERE id = ? AND deleted_at IS NULL");
     $st->execute([$woId]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     if (!$r) {
         jsonResponse(['error' => 'Ese pedido no existe.'], 404);
     }
-    jsonResponse($woRow($r, true));
+    $out = $woRow($r, true);
+    // Pedido de Vender: mismos valores comerciales en bodega y su PDF (solo para quien ya puede abrirlo).
+    if ($orderId = Orders::byWarehouse($db, $woId)) $out['commercial'] = Orders::commercial($db, $orderId);
+    jsonResponse($out);
 }
 
 $raw = file_get_contents('php://input');
@@ -94,6 +98,11 @@ if (!is_array($input)) {
     jsonResponse(['error' => 'Datos inválidos.'], 400);
 }
 $cut = fn($v, int $n) => mb_substr(trim((string) ($v ?? '')), 0, $n);
+// Pedido nacido en Vender (fase 3): tiene reservas, así que se cancela desde Pedidos y solo un usuario con sesión lo factura.
+$linked = in_array($woAction, ['save', 'delete', 'invoice'], true) ? Orders::byWarehouse($db, $woId) : null;
+if ($linked && $woAction === 'delete') {
+    jsonResponse(['error' => 'Este pedido viene de Vender: cancélalo en Vender → Pedidos.'], 409);
+}
 
 if ($woAction === 'agotado') { // el alistador o una lista manda agotados al robot de Google Fotos (decisión del dueño 2026-12-19: directo, sin confirmar)
     require_once __DIR__ . '/../services/Agotados.php';
@@ -176,6 +185,19 @@ if ($woAction === 'delete') {
 if ($woAction === 'invoice') {
     // Solo un pedido listo (verde) se puede marcar; quitar la marca lo devuelve a verde.
     $on = !empty($input['on']);
+    if ($linked) {
+        $user = kinoUser();
+        if (!$user) jsonResponse(['error' => 'Para facturar un pedido de ventas inicia sesión en /vender/entrar.'], 403);
+        if (!Orders::can($user, 'invoice')) jsonResponse(['error' => 'Tu cuenta no tiene permiso para facturar.'], 403);
+        try {
+            Orders::transaction($db, fn() => Orders::setInvoiced($db, $linked, $woId, $on, $user));
+        } catch (OrderError $e) {
+            jsonResponse(['error' => $e->getMessage()], $e->status);
+        }
+        $st = $db->prepare("SELECT $cols FROM warehouse_orders WHERE id = ?");
+        $st->execute([$woId]);
+        jsonResponse(['ok' => true, 'order' => $woRow($st->fetch(PDO::FETCH_ASSOC))]);
+    }
     $st = $db->prepare("UPDATE warehouse_orders SET invoiced_at = IF(? = 1, COALESCE(invoiced_at, NOW()), NULL) WHERE id = ? AND status = 'listo'");
     $st->execute([$on ? 1 : 0, $woId]);
     $st = $db->prepare("SELECT $cols FROM warehouse_orders WHERE id = ?");
@@ -200,7 +222,35 @@ if ($woAction === 'save') {
         jsonResponse(['error' => 'Datos inválidos.'], 400);
     }
     $done = !empty($input['done']);
-    $lk = $db->prepare('SELECT status FROM warehouse_orders WHERE id = ?');
+    $linePrices = [];
+    // Un vendedor sin la clave de bodega solo cambia el alistado de sus propios pedidos (lo alistado es lo que se factura).
+    if ($linked && !isAdminLoggedIn() && !hasBodegaKey() && !Orders::managesId($db, $linked, kinoUser())) {
+        jsonResponse(['error' => 'Ese pedido es de otro vendedor: para alistarlo usa la clave de bodega.'], 403);
+    }
+    if ($linked) { // el guardado y una edición del vendedor no se pisan: ambos bloquean esta fila
+        $db->beginTransaction(); // si algo sale por jsonResponse, MySQL deshace solo al cerrar la conexión
+        $cur = $db->prepare('SELECT order_json, invoiced_at, deleted_at FROM warehouse_orders WHERE id = ? FOR UPDATE');
+        $cur->execute([$woId]);
+        $c = $cur->fetch(PDO::FETCH_ASSOC);
+        if (!$c || $c['deleted_at'] !== null) jsonResponse(['error' => 'Ese pedido fue cancelado.'], 409);
+        if ($c['invoiced_at'] !== null) jsonResponse(['error' => 'Ya está facturado: quita «Facturado» para cambiarlo.'], 409);
+        $want = [];
+        foreach (json_decode($c['order_json'], true)['items'] ?? [] as $it) {
+            $want[$it['code']] = ($want[$it['code']] ?? 0) + (int) $it['qty'];
+            $linePrices[$it['code']] = (float) preg_replace('/\D+/', '', (string) $it['priceText']);
+        }
+        $got = [];
+        foreach ($lines as $l) {
+            if (!is_array($l) || empty($l['orig'])) continue;
+            $k = (string) ($l['base']['code'] ?? $l['code'] ?? '');
+            $got[$k] = ($got[$k] ?? 0) + (int) ($l['origQty'] ?? 0);
+        }
+        $com = Orders::commercial($db, $linked);
+        ksort($want);
+        ksort($got);
+        if ($want !== $got) jsonResponse(['error' => 'El vendedor cambió el pedido. Recarga la página.'], 409);
+    }
+    $lk = $db->prepare('SELECT status FROM warehouse_orders WHERE id = ? AND deleted_at IS NULL');
     $lk->execute([$woId]);
     $lr = $lk->fetch(PDO::FETCH_ASSOC);
     if (!$lr) {
@@ -235,7 +285,7 @@ if ($woAction === 'save') {
         $p = $prev[(string) ($l['id'] ?? '')] ?? null;
         if ($p === null) {
             // Primera vez que se guarda: precios leídos del pedido. Después, un ítem nuevo = precio del visor.
-            $price = $prev ? $visorPrice($code) : $in;
+            $price = $linked ? ($linePrices[$code] ?? $visorPrice($code)) : ($prev ? $visorPrice($code) : $in);
         } else {
             $base = is_array($p['base'] ?? null) ? $p['base'] : null;
             if ($code === (string) ($p['code'] ?? '')) {
@@ -266,10 +316,12 @@ if ($woAction === 'save') {
             $total += $price * $qty;
         }
     }
+    if ($linked) $total = Orders::total($total, $com['disc'], $com['delivery']);
     $st = $db->prepare("UPDATE warehouse_orders SET lines_json = ?, checked_by = ?, checked_count = ?, items_count = ?, total_final = ?,
         finished_at = IF(? = 1 AND status <> 'listo', NOW(), finished_at), status = IF(? = 1, 'listo', status) WHERE id = ?");
     $st->execute([json_encode($lines, JSON_UNESCAPED_UNICODE), $cut($input['who'] ?? '', 80), max(0, (int) ($input['checked'] ?? 0)),
         count($lines), $total, $done ? 1 : 0, $done ? 1 : 0, $woId]);
+    if ($linked) $db->commit();
     $chk = $db->prepare('SELECT status, lines_json FROM warehouse_orders WHERE id = ?');
     $chk->execute([$woId]);
     $row = $chk->fetch(PDO::FETCH_ASSOC);

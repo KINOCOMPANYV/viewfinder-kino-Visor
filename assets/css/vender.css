@@ -196,3 +196,13 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
     .ky-compact .ky-step { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; padding: 0 .5rem .4rem; }
     .ky-compact .ky-step button { min-width: 36px; }
 }
+
+/* Fase 3: entrada de vendedores y acciones del pedido */
+.ky-login { max-width: 320px; margin: 12vh auto; padding: 0 1rem; display: grid; gap: .8rem; }
+.ky-login label { display: grid; gap: .3rem; }
+.ky-login input { min-height: 44px; padding: 0 .8rem; font: inherit; color: inherit; background: transparent; border: 1px solid #8886; border-radius: 10px; }
+.ky-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+.ky-out-form { padding: .8rem 1rem; }
+#kyUsers .ky-card { flex-wrap: wrap; }
+.ky-perms { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.ky-perms input[name=max_disc] { width: 4rem; min-height: 36px; font: inherit; color: inherit; background: transparent; border: 1px solid #8886; border-radius: 8px; padding: 0 .5rem; }
