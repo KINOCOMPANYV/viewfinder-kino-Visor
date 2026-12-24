@@ -557,6 +557,12 @@ if ($uri === '/admin/inventario') {
     exit;
 }
 
+if ($uri === '/admin/inventario-externo') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_external_inventory.php';
+    exit;
+}
+
 if ($uri === '/admin/remision') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_remision.php';
