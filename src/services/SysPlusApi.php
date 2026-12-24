@@ -28,7 +28,8 @@ class SysPlusApi
 
     public static function url(): string
     {
-        return rtrim(env('SYSPLUS_URL', self::SANDBOX), '/');
+        // El proveedor suele mandar la dirección completa del inicio de sesión (…/api/login)
+        return preg_replace('#(/login)?/*$#i', '', trim(env('SYSPLUS_URL', self::SANDBOX)), 1);
     }
 
     /** Una página de artículos en el formato de ExternalInventory::collect() */

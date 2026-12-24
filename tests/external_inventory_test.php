@@ -81,6 +81,10 @@ ok(!$r && !$calls && str_contains($err, 'SYSPLUS_USER'), 'Sin variables: cero pe
 $set($vars);
 putenv('SYSPLUS_URL=http://api.dev.sysplus.co/api');
 ok(!$sys([$login])[0] && !$calls, 'Sin https: cero peticiones');
+foreach (['https://api.real.test/api', ' https://api.real.test/api/ ', 'https://api.real.test/api/login', 'https://api.real.test/api/login/'] as $real) {
+    putenv("SYSPLUS_URL=$real");
+    ok($sys([$login, $art([$x('A-1')])])[0] && $calls[0][1] === 'https://api.real.test/api/login' && str_starts_with($calls[1][1], 'https://api.real.test/api/traeArticulos?'), "Dirección real «{$real}»: todas las peticiones van ahí");
+}
 putenv('SYSPLUS_URL');
 [$r, , $n] = $sys([$login, $art([$x('A-1', -3)], 2, 2), $art([$x(' B-1')], null, 2)]);
 ok($r && $n === 3 && $r['cut'] === null && $r['items'][0] === ['sku' => 'A-1', 'stock' => -3, 'precio' => 100] && $r['items'][1]['sku'] === ' B-1', 'Una sesión y dos páginas; los datos pasan sin tocar');
