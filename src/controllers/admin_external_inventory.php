@@ -19,7 +19,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         throw new RuntimeException('Acción desconocida.');
     } catch (\Throwable $e) {
-        $error = $e instanceof RuntimeException && !$e instanceof PDOException ? $e->getMessage() : 'No se pudo guardar. Si el visor se acaba de actualizar, espera un minuto (migración 046).';
+        $error = $e instanceof RuntimeException && !$e instanceof PDOException ? $e->getMessage() : 'No se pudo guardar. Si el visor se acaba de actualizar, espera un minuto (migración 049).';
     }
 }
 
@@ -33,7 +33,7 @@ try {
     $run = $id ? ExternalInventory::find($db, $id) : null;
     if ($id && !$run) $error ??= 'No encontré esa consulta.';
 } catch (PDOException $e) {
-    $error ??= 'Falta la tabla de consultas (migración 046): se crea al reiniciar el visor.';
+    $error ??= 'Falta la tabla de consultas (migración 049): se crea al reiniciar el visor.';
 }
 $result = $run ? json_decode((string) $run['result_json'], true) : null;
 $num = fn($x) => $x === null ? '—' : number_format((float) $x, 0, ',', '.');
