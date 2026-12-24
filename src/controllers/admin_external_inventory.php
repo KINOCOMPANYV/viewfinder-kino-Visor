@@ -43,19 +43,53 @@ $labels = ['cambio' => 'Cambia', 'igual' => 'Igual', 'revisar' => 'Por revisar']
 $count = fn(string $field, string $status) => count(array_filter($result['rows'] ?? [], fn($r) => $r[$field] === $status));
 $when = fn($d) => $d ? substr($d, 0, 16) : '—';
 $fake = !$run || $run['mode'] === 'simulacion';
-// Filtro: por defecto solo lo que cambia o hay que revisar
-$views = ['pendiente' => 'Cambia o por revisar', 'stock' => 'Cambia el stock', 'precio' => 'Cambia el precio', 'revisar' => 'Por revisar', 'todo' => 'Todo'];
-$view = isset($views[$_GET['ver'] ?? '']) ? $_GET['ver'] : 'pendiente';
-$rows = array_values(array_filter($result['rows'] ?? [], fn($r) => match ($view) {
-    'stock' => $r['stock'] === 'cambio',
-    'precio' => $r['price'] === 'cambio',
-    'revisar' => $r['stock'] === 'revisar' || $r['price'] === 'revisar',
-    'todo' => true,
-    default => $r['stock'] !== 'igual' || $r['price'] !== 'igual',
-}));
+// Por defecto, el resumen por categoría de la Hoja master; las consultas viejas no la tienen
+$codes = $result['codes'] ?? [];
+$catOf = fn($r) => $r['category'] ?? ExternalInventory::NO_CATEGORY;
+$views = ['categorias' => 'Por categoría', 'pendiente' => 'Cambia o por revisar', 'stock' => 'Cambia el stock', 'precio' => 'Cambia el precio', 'revisar' => 'Por revisar',
+    'codigos' => 'Repetidos y códigos', 'faltan' => 'No están en SYS PLUS', 'solo' => ExternalInventory::ONLY_SYS, 'todo' => 'Todo'];
+$summary = []; // [categoría => cantidades]
+$add = function (string $cat, string $what) use (&$summary) {
+    $summary[$cat] ??= ['total' => 0, 'stock' => 0, 'price' => 0, 'revisar' => 0, 'codigos' => 0, 'faltan' => 0];
+    $summary[$cat][$what]++;
+};
+foreach ($result['rows'] ?? [] as $r) {
+    $add($catOf($r), 'total');
+    foreach (['stock', 'price'] as $f) if ($r[$f] === 'cambio') $add($catOf($r), $f);
+    if ($r['stock'] === 'revisar' || $r['price'] === 'revisar') $add($catOf($r), 'revisar');
+}
+$absent = array_map(fn($sku) => ['sku' => (string) $sku, 'category' => $result['categories'][$sku] ?? ExternalInventory::NO_CATEGORY], $result['absent'] ?? []);
+foreach ($absent as $r) { $add($r['category'], 'total'); $add($r['category'], 'faltan'); }
+$only = array_map(fn($sku) => ['sku' => (string) $sku, 'category' => ExternalInventory::ONLY_SYS], $result['unknown'] ?? []);
+foreach ($only as $r) $add($r['category'], 'total');
+foreach ($codes as $r) $add($r['category'], 'codigos');
+uksort($summary, fn($a, $b) => [$a === ExternalInventory::ONLY_SYS, $a === ExternalInventory::NO_CATEGORY, mb_strtoupper((string) $a)] <=> [$b === ExternalInventory::ONLY_SYS, $b === ExternalInventory::NO_CATEGORY, mb_strtoupper((string) $b)]);
+
+$cat = is_string($_GET['cat'] ?? null) && isset($summary[$_GET['cat']]) ? $_GET['cat'] : '';
+$view = is_string($_GET['ver'] ?? null) && isset($views[$_GET['ver']]) ? $_GET['ver'] : ($cat === '' ? 'categorias' : 'pendiente');
+$rows = match ($view) {
+    'categorias' => [],
+    'codigos' => $codes,
+    'faltan' => $absent,
+    'solo' => $only,
+    default => array_filter($result['rows'] ?? [], fn($r) => match ($view) {
+        'stock' => $r['stock'] === 'cambio',
+        'precio' => $r['price'] === 'cambio',
+        'revisar' => $r['stock'] === 'revisar' || $r['price'] === 'revisar',
+        'todo' => true,
+        default => $r['stock'] !== 'igual' || $r['price'] !== 'igual',
+    }),
+};
+$rows = array_values(array_filter($rows, fn($r) => $cat === '' || $catOf($r) === $cat));
+$order = array_flip(array_keys($summary));
+usort($rows, fn($a, $b) => $order[$catOf($a)] <=> $order[$catOf($b)]); // estable: dentro de la categoría queda el orden de la consulta
+$flagged = []; // [código => tipos] para marcarlo en todas las vistas
+foreach ($codes as $c) $flagged[$c['sku']][$c['kind']] = ExternalInventory::CODE_KINDS[$c['kind']];
+$mark = fn($sku) => isset($flagged[$sku]) ? '<br><small style="color:var(--color-warning)">⚠️ ' . e(implode(' · ', $flagged[$sku])) . '</small>' : '';
+$plain = in_array($view, ['faltan', 'solo'], true); // solo la lista de códigos
 $pages = max(1, (int) ceil(count($rows) / 300));
 $page = min($pages, max(1, (int) ($_GET['p'] ?? 1)));
-$link = fn(string $ver, int $p = 1) => '/admin/inventario-externo?consulta=' . (int) $run['id'] . "&ver=$ver&p=$p";
+$link = fn(string $ver, int $p = 1, ?string $c = null) => e('/admin/inventario-externo?' . http_build_query(['consulta' => (int) $run['id'], 'ver' => $ver, 'p' => $p] + (($c ?? $cat) !== '' ? ['cat' => $c ?? $cat] : [])));
 $missing = SysPlusApi::missing();
 ?>
 <!DOCTYPE html>
@@ -123,31 +157,66 @@ $missing = SysPlusApi::missing();
                     Stock: <b><?= $count('stock', 'cambio') ?></b> cambian, <?= $count('stock', 'igual') ?> iguales, <b><?= $count('stock', 'revisar') ?></b> por revisar.<br>
                     Precio: <b><?= $count('price', 'cambio') ?></b> cambian, <?= $count('price', 'igual') ?> iguales, <b><?= $count('price', 'revisar') ?></b> por revisar.</p>
                 <?php if (!$run['cut_at']): ?><p class="pb-help" style="color:var(--color-warning)">⚠️ SYS PLUS no manda la fecha de corte: estas diferencias sirven para comparar, no para actualizar la Hoja master.</p><?php endif; ?>
+                <?php if (!empty($result['repaired'])): ?><p class="pb-help">Códigos dañados por el formato de fecha, convertidos en esta comparación: <b><?= $num(count($result['repaired'])) ?></b>. Son filas repetidas: no se suman, y si su stock o precio no coincide queda «Por revisar».</p><?php endif; ?>
                 <?php if ($result['absent']): ?><p class="pb-help">En la Hoja master pero no en SYS PLUS (conservan sus datos): <?= $num(count($result['absent'])) ?> (<?= e(implode(', ', array_slice($result['absent'], 0, 20))) ?><?= count($result['absent']) > 20 ? '…' : '' ?>).</p><?php endif; ?>
                 <?php if ($result['unknown']): ?><p class="pb-help">En SYS PLUS pero no en la Hoja master (no se crean): <?= $num(count($result['unknown'])) ?> (<?= e(implode(', ', array_slice($result['unknown'], 0, 20))) ?><?= count($result['unknown']) > 20 ? '…' : '' ?>).</p><?php endif; ?>
-                <div class="pb-tabs"><?php foreach ($views as $k => $label): ?><a href="<?= $link($k) ?>"<?= $k === $view ? ' class="active"' : '' ?>><?= e($label) ?></a><?php endforeach; ?></div>
-                <p class="pb-help"><?= $num(count($rows)) ?> códigos · página <?= $page ?> de <?= $pages ?>
-                    <?php if ($page > 1): ?> <a href="<?= $link($view, $page - 1) ?>">← Anterior</a><?php endif; ?>
-                    <?php if ($page < $pages): ?> <a href="<?= $link($view, $page + 1) ?>">Siguiente →</a><?php endif; ?></p>
-                <div class="pb-table-wrap">
-                    <table class="pb-table">
-                        <thead><tr><th>Código</th><th>Stock Hoja master</th><th>Stock SYS PLUS</th><th>Stock</th><th>Precio Hoja master</th><th>Precio SYS PLUS</th><th>Precio</th><th>Nota</th></tr></thead>
-                        <tbody>
-                            <?php foreach (array_slice($rows, ($page - 1) * 300, 300) as $r): ?>
-                                <tr>
-                                    <td data-h="Código"><?= e($r['sku']) ?></td>
-                                    <td data-h="Stock Hoja master"><?= $num($r['stock_old']) ?></td>
-                                    <td data-h="Stock SYS PLUS"><?= $num($r['stock_new']) ?></td>
-                                    <td data-h="Stock"><?= e($labels[$r['stock']]) ?></td>
-                                    <td data-h="Precio Hoja master"><?= $money($r['price_old']) ?></td>
-                                    <td data-h="Precio SYS PLUS"><?= $money($r['price_new']) ?></td>
-                                    <td data-h="Precio"><?= e($labels[$r['price']]) ?></td>
-                                    <td data-h="Nota"><?= e($r['note']) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
+                <?php if ($codes): ?><p class="pb-help" style="color:var(--color-warning)">⚠️ Repetidos y discrepancias de código: <b><?= $num(count($codes)) ?></b> (<a href="<?= $link('codigos', 1, '') ?>">ver la lista</a>).</p><?php endif; ?>
+                <div class="pb-tabs"><?php foreach ($views as $k => $label): ?><a href="<?= $link($k, 1, $k === 'categorias' ? '' : null) ?>"<?= $k === $view ? ' class="active"' : '' ?>><?= e($label) ?></a><?php endforeach; ?></div>
+                <?php if ($view === 'categorias'): ?>
+                    <div class="pb-table-wrap">
+                        <table class="pb-table">
+                            <thead><tr><th>Categoría</th><th>Códigos</th><th>Cambia el stock</th><th>Cambia el precio</th><th>Por revisar</th><th>Repetidos y códigos</th><th>No están en SYS PLUS</th></tr></thead>
+                            <tbody>
+                                <?php foreach ($summary as $name => $n): $name = (string) $name; ?>
+                                    <tr>
+                                        <td data-h="Categoría"><a href="<?= $link($name === ExternalInventory::ONLY_SYS ? 'solo' : 'todo', 1, $name) ?>"><?= e($name) ?></a></td>
+                                        <td data-h="Códigos"><?= $num($n['total']) ?></td>
+                                        <?php foreach (['stock' => ['stock', 'Cambia el stock'], 'price' => ['precio', 'Cambia el precio'], 'revisar' => ['revisar', 'Por revisar'], 'codigos' => ['codigos', 'Repetidos y códigos'], 'faltan' => ['faltan', 'No están en SYS PLUS']] as $f => [$ver, $h]): ?>
+                                            <td data-h="<?= $h ?>"><?= $n[$f] ? '<a href="' . $link($ver, 1, $name) . '">' . $num($n[$f]) . '</a>' : '0' ?></td>
+                                        <?php endforeach; ?>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php else: ?>
+                    <form method="get" class="pb-help">
+                        <input type="hidden" name="consulta" value="<?= (int) $run['id'] ?>"><input type="hidden" name="ver" value="<?= e($view) ?>">
+                        <label>Categoría <select name="cat" class="form-input" style="width:auto" onchange="this.form.submit()">
+                            <option value="">Todas</option>
+                            <?php foreach (array_keys($summary) as $name): $name = (string) $name; ?><option value="<?= e($name) ?>"<?= $name === $cat ? ' selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
+                        </select></label>
+                    </form>
+                    <p class="pb-help"><?= $num(count($rows)) ?> códigos · página <?= $page ?> de <?= $pages ?>
+                        <?php if ($page > 1): ?> <a href="<?= $link($view, $page - 1) ?>">← Anterior</a><?php endif; ?>
+                        <?php if ($page < $pages): ?> <a href="<?= $link($view, $page + 1) ?>">Siguiente →</a><?php endif; ?></p>
+                    <div class="pb-table-wrap">
+                        <table class="pb-table">
+                            <thead><tr><th>Categoría</th><th>Código</th><?php if ($view === 'codigos'): ?><th>Otro código</th><th>Qué pasa</th><th>Detalle</th><?php elseif (!$plain): ?><th>Stock Hoja master</th><th>Stock SYS PLUS</th><th>Stock</th><th>Precio Hoja master</th><th>Precio SYS PLUS</th><th>Precio</th><th>Nota</th><?php endif; ?></tr></thead>
+                            <tbody>
+                                <?php foreach (array_slice($rows, ($page - 1) * 300, 300) as $r): ?>
+                                    <tr>
+                                        <td data-h="Categoría"><?= e($catOf($r)) ?></td>
+                                        <td data-h="Código"><?= e($r['sku']) ?><?= $view === 'codigos' ? '' : $mark($r['sku']) ?></td>
+                                        <?php if ($view === 'codigos'): ?>
+                                            <td data-h="Otro código"><?= e($r['other'] !== '' ? $r['other'] : '—') ?></td>
+                                            <td data-h="Qué pasa"><?= e(ExternalInventory::CODE_KINDS[$r['kind']]) ?></td>
+                                            <td data-h="Detalle"><?= e($r['note']) ?></td>
+                                        <?php elseif (!$plain): ?>
+                                            <td data-h="Stock Hoja master"><?= $num($r['stock_old']) ?></td>
+                                            <td data-h="Stock SYS PLUS"><?= $num($r['stock_new']) ?></td>
+                                            <td data-h="Stock"><?= e($labels[$r['stock']]) ?></td>
+                                            <td data-h="Precio Hoja master"><?= $money($r['price_old']) ?></td>
+                                            <td data-h="Precio SYS PLUS"><?= $money($r['price_new']) ?></td>
+                                            <td data-h="Precio"><?= e($labels[$r['price']]) ?></td>
+                                            <td data-h="Nota"><?= e($r['note']) ?></td>
+                                        <?php endif; ?>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
         <?php endif; ?>
 

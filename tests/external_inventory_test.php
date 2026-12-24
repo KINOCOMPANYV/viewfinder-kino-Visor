@@ -108,5 +108,28 @@ foreach (['otra fila' => ['A-2', '9'], 'fila de menos' => null] as $what => $las
     }
 }
 
+// --- Código que se volvió fecha y quedó escrito como número (46061 = 8-2) ---
+$values = [['SKU', 'NAME', 'PRICE', 'STOCK'], ['8-2', 'ESTUCHE', 35000, 81], ['46061', 'Estuche ', 35000, 81], ['11-92', 'RELOJ', 10000, 5], ['33909', 'RELOJ', 9000, 7],
+    ['46242', 'OTRO', 1, 1], ['8-8', 'ESTUCHE', 1, 1], ['46089', 'SOLO', 1, 1]];
+$twins = ExternalInventory::dateTwins($values);
+ok($twins === [46061 => '8-2', 33909 => '11-92'], 'Se convierte solo si la hoja tiene ese código con el mismo nombre');
+$dated = ExternalInventory::sheet($values);
+$items = [['sku' => '8-2', 'stock' => 80, 'precio' => 35000], ['sku' => '11-92', 'stock' => 5, 'precio' => 10000]];
+$res = ExternalInventory::compare($items, null, $dated);
+ok(array_column($res['repaired'], 'to', 'from') === [46061 => '8-2', 33909 => '11-92'] && $res['repaired'][0]['row'] === 3 && $res['absent'] === ['46242', '8-8', '46089'], 'Los códigos dañados ya no salen como faltantes');
+ok($res['rows'][0]['stock'] === 'cambio' && $res['rows'][0]['price'] === 'igual' && $res['rows'][0]['stock_old'] === 81, 'Fila repetida con los mismos datos: compara normal, sin sumar');
+ok($res['rows'][1]['stock'] === 'revisar' && $res['rows'][1]['price'] === 'revisar' && str_contains($res['rows'][1]['note'], 'fila 5 como 33909, con stock 7 y precio 9000'), 'Fila repetida con otros datos: por revisar');
+$res = ExternalInventory::compare([...$items, ['sku' => '46061', 'stock' => 81, 'precio' => 35000]], null, $dated);
+ok(count($res['repaired']) === 1 && count($res['rows']) === 3 && $res['rows'][0]['note'] === '', 'Si SYS PLUS tiene ese número como código, no se convierte');
+
+// --- Repetidos, discrepancias de código y categorías ---
+$sheetC = ExternalInventory::sheet([['SKU', 'NAME', 'CATEGORY', 'PRICE', 'STOCK'], ['8-2', 'ESTUCHE', 'Económicos', 1, 1], ['46061', 'ESTUCHE', '', 1, 2], ['K6-1', 'A', 'ECONOMICOS', 1, 1],
+    ['DUP-1', 'B', 'LUXUR', 1, 1], ['dup-1', 'B', 'LUXUR', 1, 1], ['abc', 'C', '', 1, 1]]);
+$res = ExternalInventory::compare([['sku' => '8-2', 'stock' => 1, 'precio' => 1], ['sku' => 'K-6-1', 'stock' => 1, 'precio' => 1], ['sku' => 'ABC', 'stock' => 1, 'precio' => 1],
+    ['sku' => 'Z-1', 'stock' => 1, 'precio' => 1], ['sku' => ' Z-1', 'stock' => 1, 'precio' => 1]], null, $sheetC);
+$found = array_map(fn($c) => "{$c['kind']}|{$c['sku']}|{$c['other']}|{$c['category']}", $res['codes']);
+ok($found === ['danado|8-2|46061|Económicos', 'hoja|dup-1||LUXUR', 'escrito|abc|ABC|Sin categoría', 'sys|Z-1||Solo en SYS PLUS', 'parecido|K6-1|K-6-1|Económicos'], 'Marca todo repetido o discrepancia de código, esté o no en SYS PLUS');
+ok($res['categories'] === ['K6-1' => 'Económicos', 'dup-1' => 'LUXUR'] && array_column($res['rows'], 'category') === ['Económicos', 'Sin categoría'], 'Categoría de la Hoja master, sin distinguir tildes ni mayúsculas');
+
 echo $fail ? "\n$fail fallas\n" : "\nTodo bien\n";
 exit($fail ? 1 : 0);
