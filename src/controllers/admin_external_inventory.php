@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin → Inventario externo (/admin/inventario-externo). SYS PLUS, etapa 1: solo simulación, apagada por defecto.
+ * Admin → Inventario externo (/admin/inventario-externo). SYS PLUS, apagado por defecto: simulación o solo lectura.
  * Muestra las diferencias de stock y precio; no hay botón ni ruta para aplicarlas. La lógica está en ExternalInventory.
  */
 require_once __DIR__ . '/../services/ExternalInventory.php';
@@ -15,7 +15,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             redirect('/admin/inventario-externo');
         }
         if (($_POST['accion'] ?? '') === 'consultar') {
-            redirect('/admin/inventario-externo?consulta=' . ExternalInventory::run($db, (string) ($_POST['caso'] ?? ''), ADMIN_USER));
+            @set_time_limit(240); // la lectura completa tarda unos 10 s; con reintento, más
+            redirect('/admin/inventario-externo?consulta=' . ExternalInventory::run($db, (string) ($_POST['modo'] ?? ''), (string) ($_POST['caso'] ?? ''), ADMIN_USER));
         }
         throw new RuntimeException('Acción desconocida.');
     } catch (\Throwable $e) {
@@ -41,6 +42,21 @@ $money = fn($x) => $x === null ? '—' : '$' . number_format((float) $x, 0, ',',
 $labels = ['cambio' => 'Cambia', 'igual' => 'Igual', 'revisar' => 'Por revisar'];
 $count = fn(string $field, string $status) => count(array_filter($result['rows'] ?? [], fn($r) => $r[$field] === $status));
 $when = fn($d) => $d ? substr($d, 0, 16) : '—';
+$fake = !$run || $run['mode'] === 'simulacion';
+// Filtro: por defecto solo lo que cambia o hay que revisar
+$views = ['pendiente' => 'Cambia o por revisar', 'stock' => 'Cambia el stock', 'precio' => 'Cambia el precio', 'revisar' => 'Por revisar', 'todo' => 'Todo'];
+$view = isset($views[$_GET['ver'] ?? '']) ? $_GET['ver'] : 'pendiente';
+$rows = array_values(array_filter($result['rows'] ?? [], fn($r) => match ($view) {
+    'stock' => $r['stock'] === 'cambio',
+    'precio' => $r['price'] === 'cambio',
+    'revisar' => $r['stock'] === 'revisar' || $r['price'] === 'revisar',
+    'todo' => true,
+    default => $r['stock'] !== 'igual' || $r['price'] !== 'igual',
+}));
+$pages = max(1, (int) ceil(count($rows) / 300));
+$page = min($pages, max(1, (int) ($_GET['p'] ?? 1)));
+$link = fn(string $ver, int $p = 1) => '/admin/inventario-externo?consulta=' . (int) $run['id'] . "&ver=$ver&p=$p";
+$missing = SysPlusApi::missing();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -66,44 +82,58 @@ $when = fn($d) => $d ? substr($d, 0, 16) : '—';
         <?php $adminNav = 'externo'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
         <h1 class="pb-title">🔌 Inventario externo (SYS PLUS)</h1>
         <p class="pb-help">Compara el <b>stock</b> y los <b>precios</b> de SYS PLUS con la Hoja master. <b>Solo compara:</b> no cambia la Hoja master,
-            el visor ni SYS PLUS. Por ahora trabaja con <b>datos ficticios</b>; la conexión real llega en la siguiente etapa.</p>
+            el visor ni SYS PLUS. La <b>simulación</b> usa datos ficticios; <b>solo lectura</b> consulta SYS PLUS y la Hoja master cuando tú lo pides.</p>
         <?php if ($error): ?><p class="pb-help" style="color:var(--color-danger)">⚠️ <?= e($error) ?></p><?php endif; ?>
 
         <p class="pb-help">Modo: <b><?= e(ExternalInventory::MODES[$mode]) ?></b> · Última consulta completa: <b><?= e($when($last['created_at'] ?? null)) ?></b>
             · Corte de los datos: <b><?= e($when($last['cut_at'] ?? null)) ?></b> · Consultas automáticas: <b>apagadas</b></p>
 
         <div class="pb-bar" style="justify-content:flex-start">
-            <form method="post">
+            <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
                 <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="modo">
-                <input type="hidden" name="modo" value="<?= $mode === 'desactivado' ? 'simulacion' : 'desactivado' ?>">
-                <button type="submit" class="btn btn-sm btn-secondary"><?= $mode === 'desactivado' ? 'Activar simulación' : 'Desactivar' ?></button>
+                <label>Modo <select name="modo" class="form-input" style="width:auto">
+                    <?php foreach (ExternalInventory::MODES as $k => $label): ?><option value="<?= $k ?>"<?= $k === $mode ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+                </select></label>
+                <button type="submit" class="btn btn-sm btn-secondary">Cambiar modo</button>
             </form>
-            <?php if ($mode === 'simulacion'): ?>
-                <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="consultar">
-                    <label>Caso <select name="caso" class="form-input" style="width:auto">
-                        <?php foreach (ExternalInventory::SCENARIOS as $k => $label): ?><option value="<?= $k ?>"><?= e($label) ?></option><?php endforeach; ?>
-                    </select></label>
+            <?php if ($mode === 'simulacion' || ($mode === 'lectura' && !$missing)): ?>
+                <form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Consultando…'">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="consultar"><input type="hidden" name="modo" value="<?= $mode ?>">
+                    <?php if ($mode === 'simulacion'): ?>
+                        <label>Caso <select name="caso" class="form-input" style="width:auto">
+                            <?php foreach (ExternalInventory::SCENARIOS as $k => $label): ?><option value="<?= $k ?>"><?= e($label) ?></option><?php endforeach; ?>
+                        </select></label>
+                    <?php endif; ?>
                     <button type="submit" class="btn btn-sm btn-primary">Consultar ahora</button>
                 </form>
             <?php endif; ?>
         </div>
 
+        <?php if ($mode === 'lectura'): ?>
+            <p class="pb-help">Conexión: <b><?= e((string) parse_url(SysPlusApi::url(), PHP_URL_HOST)) ?></b><?= SysPlusApi::url() === SysPlusApi::SANDBOX ? ' (entorno de pruebas de SYS PLUS)' : '' ?> ·
+                <?= $missing ? '<b style="color:var(--color-danger)">Faltan variables en Railway: ' . e(implode(', ', $missing)) . '</b>' : 'acceso configurado. La consulta tarda unos 15 segundos.' ?></p>
+        <?php endif; ?>
+
         <?php if ($run): ?>
-            <h2 class="pb-title" style="font-size:1.05rem;margin-top:1.4rem">Consulta #<?= (int) $run['id'] ?> (datos ficticios)</h2>
+            <h2 class="pb-title" style="font-size:1.05rem;margin-top:1.4rem">Consulta #<?= (int) $run['id'] ?> (<?= $fake ? 'datos ficticios' : 'SYS PLUS' ?>)</h2>
             <?php if (!$result): ?>
                 <p class="pb-help" style="color:var(--color-danger)">⛔ Bloqueada: <?= e($run['error']) ?> No se comparó nada.</p>
             <?php else: ?>
-                <p class="pb-help">Corte <?= e($when($run['cut_at'])) ?> · <?= $num($run['received']) ?> datos recibidos en <?= $num($run['requests']) ?> consultas a SYS PLUS (simuladas).<br>
+                <p class="pb-help">Corte <?= e($when($run['cut_at'])) ?> · <?= $num($run['received']) ?> artículos recibidos.<br>
                     Stock: <b><?= $count('stock', 'cambio') ?></b> cambian, <?= $count('stock', 'igual') ?> iguales, <b><?= $count('stock', 'revisar') ?></b> por revisar.<br>
                     Precio: <b><?= $count('price', 'cambio') ?></b> cambian, <?= $count('price', 'igual') ?> iguales, <b><?= $count('price', 'revisar') ?></b> por revisar.</p>
-                <?php if (!$run['cut_at']): ?><p class="pb-help" style="color:var(--color-warning)">⚠️ SYS PLUS no mandó una fecha de corte clara: estas diferencias no servirían para actualizar la Hoja master.</p><?php endif; ?>
-                <?php if ($result['absent']): ?><p class="pb-help">No llegaron en la respuesta y conservan sus datos: <?= count($result['absent']) ?> (<?= e(implode(', ', array_slice($result['absent'], 0, 20))) ?>).</p><?php endif; ?>
+                <?php if (!$run['cut_at']): ?><p class="pb-help" style="color:var(--color-warning)">⚠️ SYS PLUS no manda la fecha de corte: estas diferencias sirven para comparar, no para actualizar la Hoja master.</p><?php endif; ?>
+                <?php if ($result['absent']): ?><p class="pb-help">En la Hoja master pero no en SYS PLUS (conservan sus datos): <?= $num(count($result['absent'])) ?> (<?= e(implode(', ', array_slice($result['absent'], 0, 20))) ?><?= count($result['absent']) > 20 ? '…' : '' ?>).</p><?php endif; ?>
+                <?php if ($result['unknown']): ?><p class="pb-help">En SYS PLUS pero no en la Hoja master (no se crean): <?= $num(count($result['unknown'])) ?> (<?= e(implode(', ', array_slice($result['unknown'], 0, 20))) ?><?= count($result['unknown']) > 20 ? '…' : '' ?>).</p><?php endif; ?>
+                <div class="pb-tabs"><?php foreach ($views as $k => $label): ?><a href="<?= $link($k) ?>"<?= $k === $view ? ' class="active"' : '' ?>><?= e($label) ?></a><?php endforeach; ?></div>
+                <p class="pb-help"><?= $num(count($rows)) ?> códigos · página <?= $page ?> de <?= $pages ?>
+                    <?php if ($page > 1): ?> <a href="<?= $link($view, $page - 1) ?>">← Anterior</a><?php endif; ?>
+                    <?php if ($page < $pages): ?> <a href="<?= $link($view, $page + 1) ?>">Siguiente →</a><?php endif; ?></p>
                 <div class="pb-table-wrap">
                     <table class="pb-table">
                         <thead><tr><th>Código</th><th>Stock Hoja master</th><th>Stock SYS PLUS</th><th>Stock</th><th>Precio Hoja master</th><th>Precio SYS PLUS</th><th>Precio</th><th>Nota</th></tr></thead>
                         <tbody>
-                            <?php foreach ($result['rows'] as $r): ?>
+                            <?php foreach (array_slice($rows, ($page - 1) * 300, 300) as $r): ?>
                                 <tr>
                                     <td data-h="Código"><?= e($r['sku']) ?></td>
                                     <td data-h="Stock Hoja master"><?= $num($r['stock_old']) ?></td>
@@ -131,7 +161,7 @@ $when = fn($d) => $d ? substr($d, 0, 16) : '—';
                             <tr>
                                 <td data-h="Consulta"><a href="/admin/inventario-externo?consulta=<?= (int) $h['id'] ?>">#<?= (int) $h['id'] ?></a></td>
                                 <td data-h="Fecha"><?= e($when($h['created_at'])) ?> · <?= e($h['created_by']) ?></td>
-                                <td data-h="Caso"><?= e(ExternalInventory::SCENARIOS[$h['scenario']] ?? $h['scenario']) ?></td>
+                                <td data-h="Caso"><?= $h['mode'] === 'lectura' ? 'Lectura de SYS PLUS' : 'Simulación: ' . e(ExternalInventory::SCENARIOS[$h['scenario']] ?? $h['scenario']) ?></td>
                                 <td data-h="Peticiones"><?= (int) $h['requests'] ?></td>
                                 <td data-h="Resultado"><?= $h['status'] === 'completa' ? 'Completa' : 'Bloqueada: ' . e($h['error']) ?></td>
                             </tr>

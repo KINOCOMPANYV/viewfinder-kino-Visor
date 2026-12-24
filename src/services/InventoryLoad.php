@@ -152,7 +152,7 @@ class InventoryLoad
         if ($id = self::usedBy($db, $hash)) return $id; // el mismo archivo ya está aplicado: se muestra ese resultado
 
         $sheet = self::sheetMap(SheetWriter::read($db, 'FORMULA')['values']);
-        $cuts = array_map(fn($c) => $c['cut_at'], self::withPending($db, self::cuts($db)));
+        $cuts = self::lastCuts($db);
         // Conteos aprobados sin conciliar: un SYS posterior que diga otra cosa queda «por revisar» (plan v1.1, §3 paso 5)
         $holds = $file['source'] === 'SYS' ? self::countHolds($db) : [];
         $plan = self::plan($file['items'], $cut, $sheet, $cuts, $holds);
@@ -498,6 +498,12 @@ class InventoryLoad
             if (!isset($cuts[$k]) || $cuts[$k]['cut_at'] < $p['cut_at']) $cuts[$k] = $p;
         }
         return $cuts;
+    }
+
+    /** [clave exacta => 'Y-m-d H:i:s'] del último corte escrito por código, con conteos y envíos ambiguos. Solo lectura. */
+    public static function lastCuts(PDO $db): array
+    {
+        return array_map(fn($c) => $c['cut_at'], self::withPending($db, self::cuts($db)));
     }
 
     private static function raw($v): string

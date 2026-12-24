@@ -1,20 +1,19 @@
 <?php
 /**
- * Inventario externo (SYS PLUS), etapa 1: leer stock y precios y compararlos con la Hoja master. SOLO COMPARA:
- * no escribe en la Hoja master, en productos ni en SYS PLUS, y todavía no hace ninguna llamada por red.
- * Modos: desactivado (por defecto) | simulacion (respuestas y Hoja master ficticias).
- * SYS PLUS entrega stock y precios en dos listas separadas (traeArticulos y traePrecios): aquí también son dos.
- * collect() y compare() no dependen del origen: en la etapa 2 solo cambia quién entrega las páginas.
+ * Inventario externo (SYS PLUS): leer stock y precios y compararlos con la Hoja master. SOLO COMPARA:
+ * no escribe en la Hoja master, en productos ni en SYS PLUS. Consulta solo cuando el admin lo pide.
+ * Modos: desactivado (por defecto) | simulacion (respuestas y Hoja master ficticias) | lectura (SYS PLUS y Hoja master, sin escribir).
  */
 require_once __DIR__ . '/InventoryImport.php';
 require_once __DIR__ . '/InventoryLoad.php';
+require_once __DIR__ . '/SysPlusApi.php';
 
 class ExternalInventory
 {
-    public const MODES = ['desactivado' => 'Desactivado', 'simulacion' => 'Simulación (datos ficticios)'];
+    public const MODES = ['desactivado' => 'Desactivado', 'simulacion' => 'Simulación (datos ficticios)', 'lectura' => 'Solo lectura (SYS PLUS)'];
     public const SCENARIOS = [
         'normal' => 'Lectura normal',
-        'falla_precios' => 'Falla la consulta de precios',
+        'falla_pagina' => 'Falla la segunda página',
         'vacia' => 'Respuesta vacía',
         'sin_corte' => 'Respuesta sin fecha de corte',
     ];
@@ -41,8 +40,8 @@ class ExternalInventory
     }
 
     /**
-     * Junta todas las páginas de una lista (stock o precios). Cualquier duda sobre la lectura completa la bloquea (excepción).
-     * @param callable(?string):array $fetch recibe la página pedida (null = primera) y devuelve {corte, productos, siguiente_pagina}
+     * Junta todas las páginas de una lectura. Cualquier duda sobre la lectura completa la bloquea (excepción).
+     * @param callable(?string):array $fetch recibe la página pedida (null = primera) y devuelve {corte, productos: [{sku, stock, precio}], siguiente_pagina, total?}
      * @param array{requests:int, pages:int} $stats se le suma, para conservar el conteo aunque falle
      * @return array{cut:?string, items:array} cut en hora de Colombia; null = el proveedor no la mandó o no es clara
      */
@@ -52,7 +51,7 @@ class ExternalInventory
         $first = true;
         $asked = 0;
         $seen = [];
-        $rawCut = null;
+        $rawCut = $total = null;
         $page = null;
         do {
             if (++$asked > self::MAX_PAGES) throw new RuntimeException('Demasiadas páginas: lectura detenida.');
@@ -63,6 +62,8 @@ class ExternalInventory
             if (!$r['productos']) throw new RuntimeException('Página vacía: no se puede confirmar que la lectura esté completa.');
             $cut = $r['corte'] ?? null;
             if (!$first && $cut !== $rawCut) throw new RuntimeException('Las páginas tienen fechas de corte distintas.');
+            if (!$first && ($r['total'] ?? null) !== $total) throw new RuntimeException('El total de artículos cambió durante la lectura.');
+            $total = $r['total'] ?? null;
             $rawCut = $cut;
             $first = false;
             $stats['pages']++;
@@ -76,6 +77,7 @@ class ExternalInventory
                 $seen[$page] = true;
             }
         } while ($page !== null);
+        if ($total !== null && $total !== count($items)) throw new RuntimeException("Lectura incompleta: llegaron " . count($items) . " de $total artículos.");
         return ['cut' => self::cut($rawCut), 'items' => $items];
     }
 
@@ -90,36 +92,32 @@ class ExternalInventory
 
     /**
      * Compara por código escrito igual (solo se ignoran los espacios de los extremos: SYS PLUS manda « 1315M»).
-     * Stock y precio van por separado: un dato dudoso, repetido o ausente en una lista no frena el otro.
-     * @param array $stocks [{sku, stock}]
-     * @param array $prices [{sku, precio}]
+     * Stock y precio van por separado: un dato dudoso no frena el otro.
+     * @param array $items  [{sku, stock, precio}]
      * @param array $sheet  resultado de InventoryLoad::sheetMap()
      * @param array $cuts   [clave exacta => 'Y-m-d H:i:s'] del último corte ya aplicado (carga o conteo)
-     * @return array{rows:array, absent:string[]} absent = códigos de la Hoja master que no llegaron: conservan sus datos
+     * @return array{rows:array, absent:string[], unknown:string[]} absent = códigos de la Hoja master que no llegaron (conservan
+     *         sus datos); unknown = códigos de SYS PLUS que no están en la Hoja master (no se crean)
      */
-    public static function compare(array $stocks, array $prices, ?string $cut, array $sheet, array $cuts = []): array
+    public static function compare(array $items, ?string $cut, array $sheet, array $cuts = []): array
     {
         $blank = ['stock_old' => null, 'stock_new' => null, 'stock' => 'revisar', 'price_old' => null, 'price_new' => null, 'price' => 'revisar'];
         $byKey = [];
         foreach ($sheet as $sku => $_) $byKey[InventoryImport::exactKey((string) $sku)] = (string) $sku;
 
-        $rows = $codes = $lists = [];
-        foreach (['stock' => $stocks, 'precio' => $prices] as $field => $list) {
-            foreach ($list as $it) {
-                $sku = is_array($it) ? ($it['sku'] ?? null) : null;
-                if (!is_string($sku) || trim($sku) === '') { $rows[] = ['sku' => is_scalar($sku) ? (string) $sku : '', 'note' => "Código vacío o no es texto (lista de $field)"] + $blank; continue; }
-                $key = InventoryImport::exactKey($sku);
-                $codes[$key][trim($sku)] = true;
-                $lists[$field][$key][] = $it[$field] ?? null;
-            }
+        $rows = $unknown = $groups = [];
+        foreach ($items as $it) {
+            $sku = is_array($it) ? ($it['sku'] ?? null) : null;
+            if (!is_string($sku) || trim($sku) === '') { $rows[] = ['sku' => is_scalar($sku) ? (string) $sku : '', 'note' => 'Código vacío o no es texto'] + $blank; continue; }
+            $groups[InventoryImport::exactKey($sku)][] = $it;
         }
-        foreach ($codes as $key => $written) {
+        foreach ($groups as $key => $g) {
             $key = (string) $key;
-            $sku = (string) array_key_first($written);
+            $sku = trim($g[0]['sku']);
+            if (!isset($byKey[$key])) { $unknown[] = $sku; continue; }
             $problem = match (true) {
-                !isset($byKey[$key]) => 'No está en la Hoja master',
                 ($sheet[$byKey[$key]]['count'] ?? 1) > 1 => 'Código repetido en la Hoja master',
-                count($written) > 1 => 'SYS PLUS lo escribe de varias formas',
+                count($g) > 1 => 'Código repetido en SYS PLUS: ' . implode(' y ', array_map(fn($x) => "«{$x['sku']}»", array_slice($g, 0, 3))),
                 !isset($sheet[$sku]) => "En la Hoja master está escrito distinto: {$byKey[$key]}",
                 default => '',
             };
@@ -129,31 +127,25 @@ class ExternalInventory
             $row = $blank;
             $notes = [];
 
-            $got = $lists['stock'][$key] ?? [];
+            $raw = $g[0]['stock'] ?? null;
             $row['stock_old'] = $t['stock'];
-            $new = count($got) === 1 ? self::stock($got[0]) : null;
-            $row['stock_new'] = $new;
+            $row['stock_new'] = $new = self::stock($raw);
             $last = $cuts[$key] ?? null;
-            if (!$got) $notes[] = 'No llegó en la lista de stock';
-            elseif (count($got) > 1) $notes[] = 'Stock repetido en la respuesta';
-            elseif ($new === null) $notes[] = is_numeric($got[0]) && $got[0] < 0 ? "Stock negativo en SYS PLUS ({$got[0]})" : 'Stock vacío o inválido';
+            if ($new === null) $notes[] = is_numeric($raw) && $raw < 0 ? "Stock negativo en SYS PLUS ($raw)" : 'Stock vacío o inválido';
             elseif ($t['formula']) $notes[] = 'El stock de la Hoja master es una fórmula';
             elseif ($last !== null && $new !== $t['stock'] && ($cut === null || $cut <= $last)) $notes[] = 'Ya hay un corte igual o más reciente (' . substr($last, 0, 16) . ')';
             else $row['stock'] = $new === $t['stock'] ? 'igual' : 'cambio';
 
-            $got = $lists['precio'][$key] ?? [];
             $oldRaw = $t['price'] ?? null;
             $row['price_old'] = $old = self::price($oldRaw);
-            $row['price_new'] = $new = count($got) === 1 ? self::price($got[0]) : null;
-            if (!$got) $notes[] = 'No llegó en la lista de precios';
-            elseif (count($got) > 1) $notes[] = 'Varios precios en la respuesta';
-            elseif ($new === null) $notes[] = 'Precio vacío, en cero o inválido';
+            $row['price_new'] = $new = self::price($g[0]['precio'] ?? null);
+            if ($new === null) $notes[] = 'Precio vacío, en cero o inválido';
             elseif ($old === null && trim((string) $oldRaw) !== '') $notes[] = 'Precio ilegible en la Hoja master';
             else $row['price'] = $new === $old ? 'igual' : 'cambio';
 
             $rows[] = ['sku' => $sku, 'note' => implode(' · ', $notes)] + $row;
         }
-        return ['rows' => $rows, 'absent' => array_values(array_diff_key($byKey, $codes))];
+        return ['rows' => $rows, 'absent' => array_values(array_diff_key($byKey, $groups)), 'unknown' => $unknown];
     }
 
     /** Entero de 0 en adelante; cualquier otra cosa = null (nunca se supone 0) */
@@ -171,52 +163,63 @@ class ExternalInventory
         return (is_int($v) || is_float($v)) && $v > 0 ? round((float) $v, 2) : null;
     }
 
-    /** Una consulta manual completa, guardada en el historial. @return int id de la consulta */
-    public static function run(PDO $db, string $scenario, string $user): int
+    /**
+     * Una consulta manual completa, guardada en el historial. @return int id de la consulta
+     * @param string $expected modo que veía la persona: si alguien lo cambió, no se consulta
+     */
+    public static function run(PDO $db, string $expected, string $scenario, string $user): int
     {
-        if (self::mode($db) !== 'simulacion') throw new RuntimeException('La integración está desactivada: no se hizo ninguna consulta.');
-        if (!isset(self::SCENARIOS[$scenario])) throw new RuntimeException('Caso de simulación desconocido.');
+        $mode = self::mode($db);
+        if ($mode === 'desactivado') throw new RuntimeException('La integración está desactivada: no se hizo ninguna consulta.');
+        if ($mode !== $expected) throw new RuntimeException('El modo cambió mientras tanto: recarga la página. No se hizo ninguna consulta.');
+        $real = $mode === 'lectura';
+        if ($real) $scenario = '';
+        elseif (!isset(self::SCENARIOS[$scenario])) throw new RuntimeException('Caso de simulación desconocido.');
         if ((int) $db->query("SELECT GET_LOCK('vf_externo', 0)")->fetchColumn() !== 1) throw new RuntimeException('Ya hay una consulta en curso.');
         try {
             $stats = ['requests' => 0, 'pages' => 0];
             $read = ['cut' => null, 'items' => []];
-            $received = 0;
             $result = null;
             $error = '';
+            $api = new SysPlusApi();
             try {
-                $read = self::collect(self::simulator($scenario, 'stock'), $stats);
-                $received = count($read['items']);
-                $prices = self::collect(self::simulator($scenario, 'precio'), $stats)['items'];
-                $received += count($prices);
-                $sim = self::simulatedSheet();
-                $result = self::compare($read['items'], $prices, $read['cut'], $sim['sheet'], $sim['cuts']);
+                // La Hoja master primero: si falla, no se gasta una consulta a SYS PLUS
+                $master = $real ? self::masterSheet($db) : self::simulatedSheet();
+                $read = self::collect($real ? $api->page(...) : self::simulator($scenario), $stats);
+                $result = self::compare($read['items'], $read['cut'], $master['sheet'], $master['cuts']);
             } catch (RuntimeException $e) {
+                if ($e instanceof PDOException) throw $e;
                 $error = $e->getMessage();
             }
             $db->prepare("INSERT INTO external_inventory_runs (mode, scenario, status, created_by, created_at, cut_at, requests, pages, received, error, result_json)
-                VALUES ('simulacion', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([$scenario, $result ? 'completa' : 'bloqueada', $user,
-                (new DateTime('now', new DateTimeZone('America/Bogota')))->format('Y-m-d H:i:s'), $read['cut'], $stats['requests'], $stats['pages'],
-                $received, mb_substr($error, 0, 255), $result ? json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : null]);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([$mode, $scenario, $result ? 'completa' : 'bloqueada', $user,
+                (new DateTime('now', new DateTimeZone('America/Bogota')))->format('Y-m-d H:i:s'), $read['cut'], $real ? $api->requests : $stats['requests'], $stats['pages'],
+                count($read['items']), mb_substr($error, 0, 255), $result ? json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : null]);
             return (int) $db->lastInsertId();
         } finally {
             $db->query("SELECT RELEASE_LOCK('vf_externo')");
         }
     }
 
-    /** Proveedor ficticio, una lista por consulta como SYS PLUS. Los nombres de los campos son propios: la etapa 2 traduce los reales. */
-    public static function simulator(string $scenario, string $field): callable
+    /** Hoja master real (solo lectura) y último corte aplicado de cada código */
+    private static function masterSheet(PDO $db): array
+    {
+        return ['sheet' => InventoryLoad::sheetMap(SheetWriter::read($db, 'FORMULA')['values']), 'cuts' => InventoryLoad::lastCuts($db)];
+    }
+
+    /** Proveedor ficticio, con los casos que se vieron en SYS PLUS: negativos, espacio al inicio, códigos repetidos y precio en 0. */
+    public static function simulator(string $scenario): callable
     {
         $cut = $scenario === 'sin_corte' ? null : (new DateTime('today 00:00', new DateTimeZone('America/Bogota')))->format(DATE_ATOM);
-        $data = [
-            'stock' => [['SIM-613-C2', 25], ['SIM-613-C3', 0], ['M:9999-2', 12], [' SIM-650M', 6], ['SIM-700-1', 4], ['SIM-700-1', 6], ['SIM-700-2', null],
-                ['SIM-700-3', -2], ['SIM-800-1', 9], ['SIM-NUEVO-1', 3]],
-            'precio' => [['SIM-613-C2', 55000], ['SIM-613-C3', 55000], ['M:9999-2', 72000], [' SIM-650M', 38000], ['SIM-700-1', 40000], ['SIM-700-2', 41000],
-                ['SIM-700-3', 0], ['SIM-NUEVO-1', 20000]],
-        ][$field];
-        return function (?string $page) use ($scenario, $field, $cut, $data): array {
-            if ($scenario === 'falla_precios' && $field === 'precio') throw new RuntimeException('Falló la consulta de precios: lectura incompleta.');
-            $items = $scenario === 'vacia' ? [] : array_map(fn($d) => ['sku' => $d[0], $field => $d[1]], $data);
-            return ['corte' => $cut, 'productos' => $items, 'siguiente_pagina' => null];
+        $pages = array_map(fn($p) => array_map(fn($d) => ['sku' => $d[0], 'stock' => $d[1], 'precio' => $d[2]], $p), [
+            [['SIM-613-C2', 25, 55000], ['SIM-613-C3', 0, 55000], ['M:9999-2', 12, 72000], [' SIM-650M', 6, 38000], ['SIM-700-1', 4, 40000]],
+            [[' SIM-700-1', 6, 40000], ['SIM-700-2', null, 41000], ['SIM-700-3', -2, 0], ['SIM-800-1', 9, 30000], ['SIM-NUEVO-1', 3, 20000]],
+        ]);
+        return function (?string $page) use ($scenario, $cut, $pages): array {
+            if ($scenario === 'vacia') return ['corte' => $cut, 'productos' => [], 'siguiente_pagina' => null];
+            if ($page === null) return ['corte' => $cut, 'productos' => $pages[0], 'siguiente_pagina' => '2'];
+            if ($scenario === 'falla_pagina') throw new RuntimeException('Falló la página 2: lectura incompleta.');
+            return ['corte' => $cut, 'productos' => $pages[1], 'siguiente_pagina' => null];
         };
     }
 
