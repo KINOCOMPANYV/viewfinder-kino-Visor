@@ -94,5 +94,19 @@ foreach ([[401, 'CLAVE-SECRETA'], [429, 'TOKEN-1'], [302, 'TOKEN-1'], [200, 'TOK
 }
 ok(!$sys([[401, '']])[0] && count($calls) === 1, 'Clave rechazada: un solo intento');
 
+// --- Códigos que Google Sheets guardó como fecha ---
+$sheetF = [['SKU', 'STOCK'], [46061, 5], [312, 7], ['A-1', 9]];
+$sheetV = [['SKU', 'STOCK'], ['8-2', '5'], ['312', '7'], ['A-1', '9']];
+$got = ExternalInventory::visibleSkus($sheetF, $sheetV);
+ok(array_column($got, 0) === ['SKU', '8-2', '312', 'A-1'] && $got[1][1] === 5, 'Código guardado como fecha: se compara como se ve en la hoja');
+foreach (['otra fila' => ['A-2', '9'], 'fila de menos' => null] as $what => $last) {
+    try {
+        ExternalInventory::visibleSkus($sheetF, $last ? array_replace($sheetV, [3 => $last]) : array_slice($sheetV, 0, 3));
+        ok(false, "Hoja cambiada entre lecturas ($what): bloqueada");
+    } catch (RuntimeException $e) {
+        ok(true, "Hoja cambiada entre lecturas ($what): bloqueada");
+    }
+}
+
 echo $fail ? "\n$fail fallas\n" : "\nTodo bien\n";
 exit($fail ? 1 : 0);

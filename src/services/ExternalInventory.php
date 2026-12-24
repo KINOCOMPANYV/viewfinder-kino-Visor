@@ -204,7 +204,29 @@ class ExternalInventory
     /** Hoja master real (solo lectura) y último corte aplicado de cada código */
     private static function masterSheet(PDO $db): array
     {
-        return ['sheet' => InventoryLoad::sheetMap(SheetWriter::read($db, 'FORMULA')['values']), 'cuts' => InventoryLoad::lastCuts($db)];
+        $values = self::visibleSkus(SheetWriter::read($db, 'FORMULA')['values'], SheetWriter::read($db, 'FORMATTED_VALUE')['values']);
+        return ['sheet' => InventoryLoad::sheetMap($values), 'cuts' => InventoryLoad::lastCuts($db)];
+    }
+
+    /**
+     * Google Sheets guardó como fecha códigos como 8-2 y la lectura con fórmulas los entrega como 46061.
+     * Cambia esos SKU numéricos por el texto que se ve en la hoja. Lanza si la hoja cambió entre las dos lecturas.
+     */
+    public static function visibleSkus(array $values, array $visible): array
+    {
+        $col = array_search('SKU', array_map(fn($x) => strtoupper(trim((string) $x)), $values[0] ?? []), true);
+        if ($col === false) return $values; // sheetMap() explica qué columna falta
+        $changed = (bool) array_filter(array_slice($visible, count($values)), fn($r) => trim((string) ($r[$col] ?? '')) !== '');
+        foreach ($values as $i => $r) {
+            $sku = $r[$col] ?? '';
+            $text = trim((string) ($visible[$i][$col] ?? ''));
+            if (is_int($sku) || is_float($sku)) {
+                if ($text === '') $changed = true;
+                else $values[$i][$col] = $text;
+            } elseif (!str_starts_with((string) $sku, '=') && trim((string) $sku) !== $text) $changed = true;
+        }
+        if ($changed) throw new RuntimeException('La Hoja master cambió mientras se leía. Repite la consulta.');
+        return $values;
     }
 
     /** Proveedor ficticio, con los casos que se vieron en SYS PLUS: negativos, espacio al inicio, códigos repetidos y precio en 0. */
