@@ -209,7 +209,7 @@ class ExternalInventory
     }
 
     /**
-     * Google Sheets guardó como fecha códigos como 8-2 y la lectura con fórmulas los entrega como 46061.
+     * Google Sheets guardó como fecha códigos como 8140-4 y la lectura con fórmulas los entrega como 2279206.
      * Cambia esos SKU numéricos por el texto que se ve en la hoja. Lanza si la hoja cambió entre las dos lecturas.
      */
     public static function visibleSkus(array $values, array $visible): array
