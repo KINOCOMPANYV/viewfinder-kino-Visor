@@ -31,7 +31,7 @@ Si cambias cómo funciona algo, actualiza también `docs/ARQUITECTURA.md`. Mant�
   Foto ↔ producto: el nombre del archivo es el código; enlace único `DriveIndex::relink()` → `drive_index.matched_sku`.
 - Variantes: `products.parent_sku` (familia). Raíz: `getFamilyRootSku()` → `extractRootSku()`.
 - Datos de productos: hoja maestra (`MasterSheet`) + productos "Solo Drive" (`from_drive`, `DRIVE_PRODUCTS=0` los apaga).
-  Activar/desactivar: SOLO el admin (`is_active`).
+  Activar/desactivar: SOLO el admin o quien tenga «Registrar o alterar productos» (`is_active`).
   Público = `archived = 0 AND cover_image_url > ''` (archived lo calcula `refreshProductVisibility()`; sin portada no se muestra). No se borran productos.
 - Carpetas ocultas: `folder_settings` → `drive_index.is_hidden` (y `cover_file_id`) vía `DriveIndex::refreshFolderState()`.
 

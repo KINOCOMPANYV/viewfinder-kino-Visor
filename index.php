@@ -569,7 +569,7 @@ if ($uri === '/admin/usuarios') {
 }
 
 if ($uri === '/admin/products') {
-    requireAdmin();
+    requirePerm('products'); // «Registrar o alterar productos»
     include __DIR__ . '/src/controllers/admin_products.php';
     exit;
 }
@@ -676,13 +676,13 @@ if ($uri === '/admin/import') {
 }
 
 if ($uri === '/admin/products/price' && $method === 'POST') {
-    requireAdmin();
+    requirePerm('products'); // «Registrar o alterar productos»
     include __DIR__ . '/src/controllers/admin_products_price.php';
     exit;
 }
 
 if ($uri === '/admin/products/active' && $method === 'POST') {
-    requireAdmin();
+    requirePerm('products'); // «Registrar o alterar productos»
     include __DIR__ . '/src/controllers/admin_products_active.php';
     exit;
 }

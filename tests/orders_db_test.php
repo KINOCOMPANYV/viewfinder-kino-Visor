@@ -11,7 +11,7 @@ require __DIR__ . '/../src/services/Orders.php';
 require __DIR__ . '/../src/services/InventoryLoad.php';
 
 $db = getDB();
-$full = ['role' => 'basico', 'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => false, 'max_disc' => 10];
+$full = ['role' => 'basico', 'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => false, 'see' => true, 'max_disc' => 10];
 $ana = ['id' => 1, 'name' => 'Ana'] + $full;
 $beto = ['id' => 2, 'name' => 'Beto'] + $full;
 $admin = ['id' => 0, 'name' => 'admin', 'role' => 'dev'];
@@ -65,6 +65,9 @@ ok(Orders::preview($db, [$line('312-2', 10)])[0]['available'] === 9, 'la reserva
 ok($err(fn() => Orders::save($db, $base([$line('312-2', 4)], ['id' => $o['id'], 'version' => 0]), $ana), 'Otra persona'), 'edición con versión vieja: conflicto');
 $mine = fn(array $u) => $err(fn() => Orders::save($db, $base([$line('312-2', 3)], ['id' => $o['id'], 'version' => $o['version']]), $u), 'solo modifica sus propios');
 ok($mine($beto) && $err(fn() => Orders::cancel($db, $o['id'], 'm', $op(), $beto), 'solo modifica') && !Orders::get($db, $o['id'], $beto)['editable'] && !Orders::get($db, $o['id'], $beto)['manage'], 'pedido ajeno: ni editar ni cancelar');
+$ciego = ['see' => false] + $beto;
+ok($err(fn() => Orders::get($db, $o['id'], $ciego), 'no existe') && !in_array($o['id'], array_column(Orders::all($db, $ciego), 'id'), true)
+    && in_array($o['id'], array_column(Orders::all($db, $beto), 'id'), true), 'sin «ver transacciones de otros»: el pedido ajeno no sale');
 ok(!Orders::managesId($db, $o['id'], $beto) && Orders::managesId($db, $o['id'], $ana) && Orders::managesId($db, $o['id'], $admin) && Orders::managesId($db, $o['id'], ['others' => true] + $beto), 'bodega por sesión: propio, permiso de ajenos o admin');
 $g = Orders::save($db, $base([$line('312-3', 1)], ['id' => null]), $ana);
 $g = Orders::save($db, $base([$line('312-3', 2)], ['id' => $g['id'], 'version' => $g['version']]), ['others' => true] + $beto);
@@ -137,7 +140,7 @@ $after = Orders::releasePending($db, $o['id'], $op(), $ana);
 ok($before['total'] === 1100000 && $after['total'] === 900000 && $after['balance'] === 900000 && $after['lines'][0]['qty'] === 8 && $held('312-2', 'reservado') === 0, 'anular pendientes: total y saldo recalculados');
 
 // Regresión 2: permisos separados
-$solo = ['id' => 3, 'name' => 'Consulta', 'role' => 'basico', 'edit' => false, 'cancel' => false, 'invoice' => false, 'max_disc' => 0];
+$solo = ['id' => 3, 'name' => 'Consulta', 'role' => 'basico', 'see' => true, 'edit' => false, 'cancel' => false, 'invoice' => false, 'max_disc' => 0];
 $y = Orders::save($db, $base([$line('312-3', 1)]), $beto);
 ok(Orders::get($db, $y['id'], $solo)['id'] === $y['id'] && !Orders::get($db, $y['id'], $solo)['editable'], 'consulta: ve pedidos, no edita');
 ok($err(fn() => Orders::save($db, $base([$line('312-3', 1)]), $solo), 'permiso') && $err(fn() => Orders::saveCustomer($db, ['name' => 'Z'], $solo), 'permiso')

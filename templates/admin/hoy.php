@@ -20,7 +20,7 @@ if (userCan('edit')) $todo[] = ['Por alistar', 'Pedidos que la bodega debe prepa
     $count("SELECT COUNT(*) FROM warehouse_orders WHERE deleted_at IS NULL AND status <> 'listo'"), 'warn'];
 if (userCan('invoice')) $todo[] = ['Listos para facturar', 'Ya alistados, falta marcarlos como facturados.', 'Ver listos', '/pedidos-alistar?tab=listo',
     $count("SELECT COUNT(*) FROM warehouse_orders WHERE deleted_at IS NULL AND status = 'listo' AND invoiced_at IS NULL"), 'warn'];
-if (userCan('invoice')) {
+if (userCan('credit')) {
     require_once __DIR__ . '/../../src/services/Customers.php';
     try { $cartera = Customers::summary($db); } catch (Throwable $e) { error_log('hoy: ' . $e->getMessage()); $cartera = null; }
     $todo[] = ['Cobros vencidos', 'Clientes que deben hace más de ' . Customers::WARN_DAYS . ' días.', 'Ver clientes', '/clientes?cartera=20',

@@ -4,7 +4,7 @@
  * (bodega) y sus reservas en stock_commits, en la misma transacción. Nunca escribe STOCK (ni en la Hoja master ni en products).
  * Toda operación lleva un op_id: repetirla devuelve el mismo pedido. Los precios y la disponibilidad los pone el servidor.
  * $user = ['id' => int (0 = admin de entorno), 'name', 'role' => 'basico'|'dev', 'edit', 'cancel', 'invoice' => bool, 'max_disc' => int].
- * Consultar es de toda cuenta activa; editar, cancelar y facturar se conceden por vendedor (el admin los tiene todos).
+ * Ver pedidos ajenos pide «see»; editar, cancelar y facturar se conceden por vendedor (el admin los tiene todos).
  * Editar, despachar y cancelar valen solo sobre los pedidos propios, salvo con «others» (pedidos ajenos).
  */
 require_once __DIR__ . '/OrderAvailability.php';
@@ -271,14 +271,15 @@ class Orders
         $s = $db->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
         $s->execute([$id]);
         $o = $s->fetch(PDO::FETCH_ASSOC);
-        if (!$o || !self::canSee($o, $user)) throw new OrderError('Ese pedido no existe.', 404);
+        // Las acciones tienen su propio permiso (facturar, despachar…): aquí solo se esconden los borradores ajenos
+        if (!$o || ($o['stage'] === 'borrador' && !self::isAdmin($user) && (int) $o['seller_user_id'] !== $user['id'])) throw new OrderError('Ese pedido no existe.', 404);
         return $o;
     }
 
-    /** Un borrador es solo de quien lo escribe (y del admin); los pedidos confirmados los ve todo el equipo. */
+    /** Listas y detalle: un borrador es solo de quien lo escribe (y del admin); los confirmados, de quien tenga «ver transacciones de otros». */
     private static function canSee(array $o, array $user): bool
     {
-        return $o['stage'] !== 'borrador' || self::isAdmin($user) || (int) $o['seller_user_id'] === $user['id'];
+        return self::isAdmin($user) || (int) $o['seller_user_id'] === $user['id'] || ($o['stage'] !== 'borrador' && !empty($user['see']));
     }
 
     // ── Crear, confirmar y editar ──
@@ -740,8 +741,8 @@ class Orders
 
     public static function all(PDO $db, array $user, int $customerId = 0): array
     {
-        $where = "(o.stage <> 'borrador' OR o.seller_user_id = ? OR ? = 1)";
-        $args = [$user['id'], self::isAdmin($user) ? 1 : 0];
+        $where = "((o.stage <> 'borrador' AND ? = 1) OR o.seller_user_id = ? OR ? = 1)";
+        $args = [!empty($user['see']) ? 1 : 0, $user['id'], self::isAdmin($user) ? 1 : 0];
         if ($customerId) {
             $where .= ' AND o.customer_id = ?';
             $args[] = $customerId;

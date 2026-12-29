@@ -212,16 +212,29 @@ function staffUser(): ?array
     $key = (int) $_SESSION['kino_uid'] . ':' . (int) ($_SESSION['kino_av'] ?? -1);
     if (!array_key_exists($key, $seen)) {
         require_once __DIR__ . '/services/Users.php';
-        $seen[$key] = Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
+        $u = Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
+        // Sin «uso en celular personal», la sesión vale solo en un equipo autorizado (quitarle la autorización lo saca)
+        $seen[$key] = $u && ($u['mobile'] || staffDeviceTrusted()) ? $u : null;
     }
     return $seen[$key];
+}
+
+/** ¿Este equipo lo autorizó el admin? (cookie `kino_equipo`, Admin → Usuarios → Equipos autorizados) */
+function staffDeviceTrusted(): bool
+{
+    require_once __DIR__ . '/services/Users.php';
+    $t = $_COOKIE[Users::DEVICE_COOKIE] ?? '';
+    return is_string($t) && $t !== '' && Users::deviceTrusted(getDB(), $t);
 }
 
 /** Quién está usando el sistema: el admin (todo permitido), un empleado o null. */
 function currentUser(): ?array
 {
-    if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev',
-        'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => true, 'inventory' => true, 'max_disc' => 100];
+    if (isAdminLoggedIn()) {
+        require_once __DIR__ . '/services/Users.php';
+        return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev', 'max_disc' => 100]
+            + array_fill_keys(array_keys(Users::PERMS), true);
+    }
     return staffUser();
 }
 
