@@ -249,6 +249,19 @@ if (preg_match('#^/c/([A-Za-z0-9]{6,16})(?:/(actualizar|desactivar))?$#', $uri, 
     exit;
 }
 
+// Pedidos reales (fase 3): entrada de vendedores y API. Apagado salvo kyteOrdersEnabled().
+if (($uri === '/vender/entrar' || $uri === '/vender/salir') && kyteOrdersEnabled()) {
+    checkRateLimit(30);
+    include __DIR__ . '/src/controllers/seller_login.php';
+    exit;
+}
+
+if ($uri === '/api/pedidos' && kyteOrdersEnabled()) {
+    checkRateLimit(180);
+    include __DIR__ . '/src/controllers/api_pedidos.php';
+    exit;
+}
+
 // Productos / Vender estilo KYTE (y modo Inventario para el admin, que comparte buscador)
 if ($uri === '/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inventario' || kyteInventoryEnabled())) {
     include __DIR__ . '/templates/client/vender.php';
