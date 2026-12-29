@@ -10,6 +10,7 @@ $adminNavItems = [
     'hoja' => ['/admin/hoja', '📋 Hoja master'],
     'problemas' => ['/admin/problemas', '🩺 Problemas'],
     'inventario' => ['/admin/inventario', '📦 Inventario'],
+    'externo' => ['/admin/inventario-externo', '🔌 Inventario externo'],
     'shopify' => ['/admin/shopify', '🛍 Shopify'],
     'precios' => ['/admin/precios', '💲 Precios'],
     'remision' => ['/admin/remision', '🚚 Cotización'],
