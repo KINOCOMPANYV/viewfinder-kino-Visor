@@ -2,7 +2,7 @@
  * /vender (plan unificado, fase 1): Vender, Productos, Inventario, Pedidos y Clientes.
  * DEMOSTRACIÓN: carrito, pedidos y clientes van a localStorage (kinoDemo*). Inventario (fase 2) sí guarda en el servidor:
  * ubicaciones, traslados e historial (/api/inventario); nunca cambia STOCK de la Hoja master.
- * Filtros en la URL; páginas cargadas y posición en sessionStorage.
+ * Filtros en la URL; la búsqueda es una sola entre Vender, Productos e Inventario; páginas y posición en sessionStorage.
  */
 (function () {
     const $ = (id) => document.getElementById(id);
@@ -55,7 +55,8 @@
     const st = { page: 0, pages: 1, seq: 0 };
     KEYS.forEach((k) => { st[k] = url.get(k) || ''; });
     const meta = {};
-    const posKey = 'kinoPos_' + (inv ? 'inv' : view);
+    const posKey = 'kinoPos_' + (inv ? 'inv' : view), busKey = 'kinoBusqueda';
+    const SHARED = ['q', 'cat', 'marca', 'genero', 'stock', 'precio', 'orden']; // los demás filtros son solo de inventario
     const stateQs = () => {
         const p = new URLSearchParams({ v: view });
         if (inv) p.set('modo', 'inventario');
@@ -139,7 +140,13 @@
         if (my !== st.seq) return false;
         if (j.facets) facets(j.facets);
         j.items.forEach((it) => { meta[it.sku] = it; });
-        const html = j.items.map(draw).join('');
+        // Agrupado por categoría (sin búsqueda): encabezado cada vez que cambia, también entre páginas
+        if (page === 1) st.lastCat = null;
+        const html = j.items.map((it) => {
+            const head = j.grouped && it.category !== st.lastCat ? '<h2 class="ky-cathead">' + esc(it.category || 'Sin categoría KYTE') + '</h2>' : '';
+            st.lastCat = it.category;
+            return head + draw(it);
+        }).join('');
         if (page === 1) $('kyItems').innerHTML = html; else $('kyItems').insertAdjacentHTML('beforeend', html);
         st.page = page; st.pages = j.pages;
         $('kyTotalN').textContent = j.total.toLocaleString('es-CO') + (j.total === 1 ? ' referencia' : ' referencias');
@@ -187,15 +194,18 @@
 
     // Al volver (otra sección, ficha o recarga) se recupera la búsqueda, las páginas cargadas y la posición.
     window.addEventListener('pagehide', () => {
-        try { sessionStorage.setItem(posKey, JSON.stringify({ qs: stateQs(), page: st.page, y: window.scrollY })); } catch (e) { /* sin almacenamiento */ }
+        try {
+            sessionStorage.setItem(posKey, JSON.stringify({ qs: stateQs(), page: st.page, y: window.scrollY }));
+            sessionStorage.setItem(busKey, JSON.stringify(Object.fromEntries(SHARED.map((k) => [k, st[k]]))));
+        } catch (e) { /* sin almacenamiento */ }
     });
     async function start() {
-        let pos = null;
-        try { pos = JSON.parse(sessionStorage.getItem(posKey)); } catch (e) { /* nada guardado */ }
-        // Desde el menú se llega sin filtros: se recupera la última búsqueda de esta sección
-        if (pos && !KEYS.some((k) => st[k])) {
-            const q = new URLSearchParams(pos.qs);
-            KEYS.forEach((k) => { st[k] = q.get(k) || ''; });
+        let pos = null, bus = null;
+        try { pos = JSON.parse(sessionStorage.getItem(posKey)); bus = JSON.parse(sessionStorage.getItem(busKey)); } catch (e) { /* nada guardado */ }
+        // Desde el menú se llega sin filtros: se recupera la última búsqueda (la misma en las tres secciones)
+        if ((pos || bus) && !KEYS.some((k) => st[k])) {
+            const q = new URLSearchParams(pos ? pos.qs : '');
+            KEYS.forEach((k) => { st[k] = (bus && SHARED.includes(k) ? bus[k] : q.get(k)) || ''; });
             history.replaceState(null, '', '/vender?' + stateQs());
         }
         syncFilterUi();
@@ -409,6 +419,14 @@
     fillHead();
     paintCart();
     start();
+
+    // Un código que quedó «Sin precio» en el carrito toma el precio cuando ya exista; el precio ya cotizado no se toca.
+    const pend = noPrice(cart);
+    if (pend.length) api(new URLSearchParams({ skus: pend.join(',') })).then((j) => {
+        const nuevo = Object.fromEntries(j.items.filter((p) => p.price > 0).map((p) => [p.sku, p.price]));
+        const next = cart.map((i) => (!(i.price > 0) && nuevo[i.sku] ? Object.assign({}, i, { price: nuevo[i.sku] }) : i));
+        if (Object.keys(nuevo).length && store(cartKey, next)) { cart = next; paintCart(); }
+    }).catch(() => { /* sigue «Sin precio» y no deja confirmar */ });
 
     // ── Pedidos de prueba ──
     function pedidos() {

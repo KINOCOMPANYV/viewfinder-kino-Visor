@@ -43,11 +43,26 @@ if (($_GET['descargar'] ?? '') === 'xlsx') {
     exit;
 }
 
+// Diseño nuevo (como KYTE): barra de totales de TODO el filtro y, sin búsqueda ni categoría elegida, agrupado por categoría
+$grouped = false;
+$totals = null;
+if (adminUiV2()) {
+    $grouped = $filters['q'] === '' && $filters['categoria'] === '';
+    $stock = stockSql();
+    $sum = $db->prepare(
+        "SELECT COUNT({$stock}) AS datos, COALESCE(SUM({$stock} > 0), 0) AS con, COALESCE(SUM({$stock} <= 0), 0) AS sin,
+                COALESCE(SUM(CASE WHEN {$stock} > 0 THEN {$stock} * COALESCE(price_suggested, 0) END), 0) AS valor
+         FROM products WHERE {$where}"
+    );
+    $sum->execute($params);
+    $totals = $sum->fetch();
+}
+
 $stmt = $db->prepare(
     "SELECT id, sku, name, brand, color, category, price_suggested, price_sheet, price_manual, " . stockSql() . " AS stock, cover_image_url,
             is_active, in_sheet, from_drive, sheet_status, location
      FROM products WHERE {$where}
-     ORDER BY {$orderSql} LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage)
+     ORDER BY " . ($grouped ? "COALESCE(category, '') = '', category, " : '') . "{$orderSql} LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage)
 );
 $stmt->execute($params);
 $products = $stmt->fetchAll();

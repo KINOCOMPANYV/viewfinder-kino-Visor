@@ -62,6 +62,8 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 
 /* Vista lista */
 .ky-grid.ky-compact { grid-template-columns: 1fr; gap: .4rem; }
+.ky-cathead { grid-column: 1 / -1; margin: .6rem 0 0; font-size: .9rem; font-weight: 700; color: var(--color-text-muted); }
+.ky-cathead:first-child { margin-top: 0; }
 .ky-compact .ky-tile { display: grid; grid-template-columns: 64px minmax(0,1fr) auto; align-items: center; column-gap: .6rem; }
 .ky-compact .ky-pic { grid-row: 1 / 3; }
 .ky-compact .ky-q { display: none; }
