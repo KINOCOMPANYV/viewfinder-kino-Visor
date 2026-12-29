@@ -15,13 +15,15 @@ require_once __DIR__ . '/../services/InventoryLocations.php';
 $admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
 if ($inv) requireAdmin();
+$seller = kinoUser();
+if (kyteOrdersEnabled() && !$inv && !$seller) jsonResponse(['error' => 'Inicia sesión.'], 401);
 session_write_close();
 header('Cache-Control: no-store');
 
 $db = getDB();
 $cols = 'p.sku, p.name, p.category, p.color, p.cover_image_url, p.price_suggested, p.location, p.in_sheet, ' . stockSql('p') . ' AS stock';
 $public = "p.archived = 0 AND p.cover_image_url > ''";
-$map = function (array $r) use ($admin, $inv): array {
+$map = function (array $r) use ($admin, $inv, $seller): array {
     $cover = (string) $r['cover_image_url'] !== '' ? parseStoredCover($r['cover_image_url'], 400)['url'] : '';
     $stock = $r['stock'] === null ? null : (int) $r['stock'];
     $out = [
@@ -32,7 +34,7 @@ $map = function (array $r) use ($admin, $inv): array {
         'price' => max(0, (int) round((float) $r['price_suggested'])),
         'in' => $stock === null ? null : $stock > 0,
     ];
-    if ($admin) $out['stock'] = $stock;
+    if ($admin || $seller) $out['stock'] = $stock;
     if ($inv) {
         $out['location'] = (string) $r['location'];
         $out['inSheet'] = !empty($r['in_sheet']);

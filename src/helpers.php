@@ -152,6 +152,26 @@ function kyteInventoryEnabled(): bool
 }
 
 /**
+ * Pedidos reales (plan unificado, fase 3). Apagados salvo KINO_KYTE_PEDIDOS=1 y además exigen PEDIDOS_CLAVE:
+ * con reservas reales, Pedidos bodega no puede quedar abierto. Quitar la variable = revertir.
+ */
+function kyteOrdersEnabled(): bool
+{
+    return kyteEnabled() && env('KINO_KYTE_PEDIDOS', '0') === '1' && (string) env('PEDIDOS_CLAVE', '') !== '';
+}
+
+/** Admin (cuenta de entorno) o vendedor con sesión vigente. null = sin sesión o fase 3 apagada. */
+function kinoUser(): ?array
+{
+    if (!kyteOrdersEnabled()) return null;
+    if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev',
+        'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => true, 'max_disc' => 100];
+    if (empty($_SESSION['kino_uid'])) return null;
+    require_once __DIR__ . '/services/Users.php';
+    return Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
+}
+
+/**
  * Requiere autenticación de admin.
  * - Si la petición es AJAX/fetch → responde JSON 401.
  * - Si es petición normal    → redirige al login.
@@ -193,14 +213,21 @@ function bodegaCookieValue(): string
 
 function isBodegaAllowed(): bool
 {
-    if (isAdminLoggedIn()) {
+    if (isAdminLoggedIn() || !empty(kinoUser()['edit'])) { // un vendedor de solo consulta sigue necesitando la clave de bodega
         return true;
     }
     $want = bodegaCookieValue();
     if ($want === '') {
         return true; // decisión del dueño (2026-11-28): sin PEDIDOS_CLAVE, Pedidos bodega queda abierto como antes
     }
-    return hash_equals($want, (string) ($_COOKIE['kino_bodega'] ?? ''));
+    return hasBodegaKey();
+}
+
+/** Este equipo escribió la clave de bodega (es quien alista, no solo un vendedor con sesión). */
+function hasBodegaKey(): bool
+{
+    $want = bodegaCookieValue();
+    return $want !== '' && hash_equals($want, (string) ($_COOKIE['kino_bodega'] ?? ''));
 }
 
 function requireBodega(): void
