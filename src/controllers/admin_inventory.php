@@ -126,24 +126,35 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
 
     <main class="container pb-main">
         <?php $adminNav = 'inventario'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
-        <h1 class="pb-title">📦 Cargar inventario (SYS actualiza · KYTE solo compara)</h1>
+        <?php $ui2 = adminUiV2(); ?>
+        <h1 class="pb-title"><?= $ui2 ? '' : '📦 ' ?>Cargar inventario (SYS actualiza · KYTE solo compara)</h1>
         <p class="pb-help">Primero sale una <b>vista previa</b>: no cambia nada hasta que le des <b>Aplicar</b>. Solo cambia el <b>stock</b>
             de la Hoja master; ningún precio. Lo vacío, repetido o dudoso queda <b>Por revisar</b> y no se toca.</p>
 
-        <form method="post" enctype="multipart/form-data" class="pb-bar" style="flex-wrap:wrap;gap:10px">
+        <form method="post" enctype="multipart/form-data" class="pb-bar inv-up" style="flex-wrap:wrap;gap:10px">
             <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
             <input type="file" name="archivo" accept=".xlsx,.csv,.txt" required>
             <label>Fecha de corte del archivo <input type="datetime-local" name="corte" required></label>
             <button type="submit" class="btn btn-sm btn-primary">Ver vista previa</button>
         </form>
-        <?php if ($error): ?><p class="pb-empty" style="color:#ff8080">⚠️ <?= e($error) ?></p><?php endif; ?>
-        <?php if ($flash): ?><p class="pb-help" style="color:<?= str_starts_with($flash, '✅') ? '#7ee2a8' : '#ffb366' ?>"><?= e($flash) ?></p><?php endif; ?>
+        <?php if ($error): ?><p class="pb-empty inv-msg bad" style="color:#ff8080">⚠️ <?= e($error) ?></p><?php endif; ?>
+        <?php if ($flash): ?><p class="pb-help inv-msg <?= str_starts_with($flash, '✅') ? 'ok' : 'warn' ?>" style="color:<?= str_starts_with($flash, '✅') ? '#7ee2a8' : '#ffb366' ?>"><?= e($flash) ?></p><?php endif; ?>
         <?php if ($diffs): ?><ul class="pb-help"><?php foreach ($diffs as $d): ?><li><?= e($d) ?></li><?php endforeach; ?></ul><?php endif; ?>
 
         <?php if ($load): ?>
+            <section class="inv-load">
             <p class="pb-help">Archivo <b><?= e($load['source']) ?></b>: <?= e($load['file_name']) ?> · corte <?= e(substr($load['cut_at'], 0, 16)) ?> · <b><?= e($states[$load['status']]) ?></b></p>
+            <?php if ($ui2): ?>
+            <div class="v2-stats">
+                <div><b><?= $v($count['cambio']) ?></b>cambian</div><div><b><?= $v($count['igual']) ?></b>quedan igual</div>
+                <div<?= $count['revisar'] ? ' class="warn"' : '' ?>><b><?= $v($count['revisar']) ?></b>por revisar</div><div><b><?= $v($summary['no_estan'] ?? 0) ?></b>no están en la Hoja master</div>
+                <?php if (!empty($summary['sin_codigo'])): ?><div><b><?= $v($summary['sin_codigo']) ?></b>sin código</div><?php endif; ?>
+                <?php if (!empty($summary['sin_control'])): ?><div><b><?= $v($summary['sin_control']) ?></b>sin control de stock</div><?php endif; ?>
+            </div>
+            <?php else: ?>
             <p class="pb-help"><b><?= $v($count['cambio']) ?></b> cambian · <?= $v($count['igual']) ?> quedan igual · <b><?= $v($count['revisar']) ?></b> por revisar ·
                 <?= $v($summary['no_estan'] ?? 0) ?> no están en la Hoja master<?= !empty($summary['sin_codigo']) ? ' · ' . $v($summary['sin_codigo']) . ' sin código' : '' ?><?= !empty($summary['sin_control']) ? ' · ' . $v($summary['sin_control']) . ' sin control de stock' : '' ?></p>
+            <?php endif; ?>
             <div class="pb-bar" style="flex-wrap:wrap;gap:10px">
                 <?php if ($load['source'] === 'KYTE'): ?>
                     <p class="pb-help"><b>KYTE solo compara:</b> no cambia existencias (plan v1.1). Para corregir el stock usa el archivo de SYS o un conteo físico aprobado.</p>
@@ -165,7 +176,7 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
                 <a class="btn btn-sm btn-secondary" href="/admin/inventario?carga=<?= $id ?>&descargar=1">📥 Descargar en Excel</a>
             </div>
             <?php if (!empty($summary['crear'])): $cr = $summary['crear']; ?>
-                <div class="pb-help" style="border:1px solid #c9a24a;border-radius:8px;padding:10px">
+                <div class="pb-help inv-new" style="border:1px solid #c9a24a;border-radius:8px;padding:10px">
                     <b><?= $v(count($cr)) ?> códigos de SYS tienen existencias y no están en la Hoja master.</b>
                     Ejemplos: <?= e(implode(', ', array_map(fn($c) => $c['code'] . ' (' . $c['stock'] . ')', array_slice($cr, 0, 8)))) ?>…
                     <?php if (!isAdminLoggedIn()): ?>Avísale al administrador: solo esa cuenta puede crearlos.<?php else: ?><form method="post" style="margin-top:8px" onsubmit="return confirm('¿Agregar <?= count($cr) ?> filas nuevas a la Hoja master?')">
@@ -174,11 +185,20 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
                     </form><?php endif; ?>
                 </div>
             <?php endif; ?>
+            <?php if ($ui2): ?>
+            <nav class="v2-chips inv-ver" aria-label="Ver">
+                <?php foreach (['' => 'Todo'] + $labels as $k => $label): ?><a class="v2-chip<?= $k === $only ? ' on' : '' ?>" href="/admin/inventario?carga=<?= $id ?>&ver=<?= $k ?>"><?= e($label) ?><b><?= $v($k === '' ? count($rows) : $count[$k]) ?></b></a><?php endforeach; ?>
+                <?php if ($pages > 1): ?><span class="inv-pag"><?php if ($page > 1): ?><a class="btn btn-sm btn-secondary" href="/admin/inventario?carga=<?= $id ?>&ver=<?= $only ?>&p=<?= $page - 1 ?>">← Anterior</a><?php endif; ?>
+                    Página <?= $page ?> de <?= $pages ?>
+                    <?php if ($page < $pages): ?><a class="btn btn-sm btn-secondary" href="/admin/inventario?carga=<?= $id ?>&ver=<?= $only ?>&p=<?= $page + 1 ?>">Siguiente →</a><?php endif; ?></span><?php endif; ?>
+            </nav>
+            <?php else: ?>
             <p class="pb-help">Ver:
                 <?php foreach (['' => 'Todo'] + $labels as $k => $label): ?> <a href="/admin/inventario?carga=<?= $id ?>&ver=<?= $k ?>"<?= $k === $only ? ' style="font-weight:700"' : '' ?>><?= e($label) ?></a> ·<?php endforeach; ?>
                 página <?= $page ?> de <?= $pages ?>
                 <?php if ($page > 1): ?> <a href="/admin/inventario?carga=<?= $id ?>&ver=<?= $only ?>&p=<?= $page - 1 ?>">← Anterior</a><?php endif; ?>
                 <?php if ($page < $pages): ?> <a href="/admin/inventario?carga=<?= $id ?>&ver=<?= $only ?>&p=<?= $page + 1 ?>">Siguiente →</a><?php endif; ?></p>
+            <?php endif; ?>
             <?php if ($shown): ?>
                 <div class="pb-table-wrap">
                     <table class="pb-table">
@@ -187,7 +207,7 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
                             <?php foreach ($shown as $r): ?>
                                 <tr>
                                     <td data-h="Código"><?= e($r['sku']) ?></td>
-                                    <td data-h="Resultado"><?= e($labels[$r['status']]) ?></td>
+                                    <td data-h="Resultado"><?php if ($ui2): ?><span class="v2-stage inv-<?= e($r['status']) ?>"><?= e($labels[$r['status']]) ?></span><?php else: ?><?= e($labels[$r['status']]) ?><?php endif; ?></td>
                                     <td data-h="Stock antes"><?= $v($r['old_stock']) ?></td>
                                     <td data-h="Stock nuevo"><?= $v($r['new_stock']) ?></td>
                                     <td data-h="Diferencia"><?= $dif($r) ?></td>
@@ -198,6 +218,7 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
                     </table>
                 </div>
             <?php endif; ?>
+            </section>
         <?php endif; ?>
 
         <?php if ($history): ?>

@@ -8,7 +8,7 @@
  */
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= teamUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
@@ -70,6 +70,7 @@
     </style>
 </head>
 
+<?php $ui2 = teamUiV2(); if ($ui2): $adminNav = 'enviar'; include __DIR__ . '/../admin/partials/header.php'; else: ?>
 <body>
     <header class="header">
         <div class="container header-inner">
@@ -80,10 +81,11 @@
             </div>
         </div>
     </header>
+<?php endif; ?>
 
     <main class="container" style="padding-top:2rem; padding-bottom:3rem; max-width:860px;">
-        <?= breadcrumbs([['Enviar fotos con lista', null]]) ?>
-        <h1 style="font-size:1.5rem; margin-bottom:1.25rem;">📤 Enviar fotos con lista</h1>
+        <?= $ui2 ? '' : breadcrumbs([['Enviar fotos con lista', null]]) ?>
+        <h1 style="font-size:1.5rem; margin-bottom:1.25rem;"><?= $ui2 ? '' : '📤 ' ?>Enviar fotos con lista</h1>
 
         <section class="cs-card">
             <h2>1. Pega el texto</h2>
@@ -146,7 +148,7 @@
     <script>window.CS_CSRF = '<?= csrfToken() ?>';</script>
     <script src="/assets/js/catalog_send.js?v=<?= APP_VERSION ?>"></script>
     <script src="/assets/js/list_ocr.js?v=<?= APP_VERSION ?>"></script>
-    <?php $mnavActive = 'enviar'; include __DIR__ . '/../partials/mobile_nav.php'; ?>
+    <?php $mnavActive = 'enviar'; if (!$ui2) include __DIR__ . '/../partials/mobile_nav.php'; ?>
 </body>
 
 </html>

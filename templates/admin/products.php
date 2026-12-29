@@ -76,6 +76,7 @@
     <main class="container" style="padding-top:2rem; padding-bottom:3rem;">
         <?php $adminNav = 'products'; include __DIR__ . '/partials/nav.php'; ?>
 
+        <?php $ui2 = adminUiV2(); ?>
         <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1rem; flex-wrap:wrap; gap:0.5rem;">
             <h1 style="font-size:1.5rem;">Productos</h1>
             <span class="cell-muted">Los datos vienen de la hoja maestra (<a href="/admin/sync" style="color:var(--color-primary);">sincronizar</a>). Aquí se activa o desactiva y se cambia el precio (solo en el visor; la Hoja master no se toca).</span>
@@ -97,6 +98,15 @@
             'preciomanual' => ['Precio editado', null],
         ];
         ?>
+        <?php if ($ui2):
+            // Diseño nuevo: buscador + accesos rápidos; todo lo demás se pliega en «Filtros»
+            $quick = array_unique(['', 'activos', 'inactivos', 'sinfoto', 'sinprecio', isset($tabs[$filters['estado']]) ? $filters['estado'] : '']);
+            $inFold = array_filter(array_diff_key($filters, ['q' => 1, 'estado' => 1]), fn($v, $k) => $v !== '' && !($k === 'stock' && $v === 'sin'), ARRAY_FILTER_USE_BOTH);
+            $stockUrl = '/admin/products?' . http_build_query(['stock' => $filters['stock'] === 'sin' ? '' : 'sin'] + $baseFilters);
+        ?>
+        <section class="v2-card">
+        <?php endif; ?>
+        <?php if (!$ui2): ?>
         <div class="prod-tabs">
             <?php foreach ($tabs as $key => [$label, $n]): ?>
                 <a href="<?= e($tabUrl($key)) ?>" class="<?= $filters['estado'] === $key ? 'active' : '' ?>">
@@ -104,14 +114,32 @@
                 </a>
             <?php endforeach; ?>
         </div>
+        <?php endif; ?>
 
         <form action="/admin/products" method="GET" class="prod-filters">
-            <input type="hidden" name="estado" value="<?= e($filters['estado']) ?>">
+            <?php if (!$ui2): ?><input type="hidden" name="estado" value="<?= e($filters['estado']) ?>"><?php endif; ?>
+
             <?php if ($filters['genero'] !== ''): ?>
                 <input type="hidden" name="genero" value="<?= e($filters['genero']) ?>">
                 <span class="cell-muted">Género: <strong><?= e(ucfirst($filters['genero'])) ?></strong></span>
             <?php endif; ?>
             <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Código, nombre, marca, color o carpeta…" title="Varias palabras en cualquier orden, ej.: poedagar dama dorado" class="form-input" style="min-width:260px;">
+            <?php if ($ui2): ?>
+            <button type="submit" class="btn btn-sm btn-primary">Buscar</button>
+            <?php if ($baseFilters): ?><a href="/admin/products" class="btn btn-sm btn-secondary">Limpiar</a><?php endif; ?>
+            <nav class="v2-chips" aria-label="Accesos rápidos">
+                <?php foreach ($quick as $key): ?>
+                    <a class="v2-chip<?= $filters['estado'] === $key ? ' on' : '' ?>" href="<?= e($tabUrl($key)) ?>"<?= $filters['estado'] === $key ? ' aria-current="true"' : '' ?>><?= $tabs[$key][0] ?><?= $tabs[$key][1] !== null ? ' <b>' . number_format((int) $tabs[$key][1], 0, ',', '.') . '</b>' : '' ?></a>
+                <?php endforeach; ?>
+                <a class="v2-chip<?= $filters['stock'] === 'sin' ? ' on' : '' ?>" href="<?= e($stockUrl) ?>">Sin stock</a>
+            </nav>
+            <details class="prod-fold"<?= $inFold ? ' open' : '' ?>>
+            <summary class="v2-chip">Filtros<?= $inFold ? ' <b>' . count($inFold) . '</b>' : '' ?></summary>
+            <div class="prod-fold-in">
+            <select name="estado" class="form-input" onchange="this.form.submit()" aria-label="Mostrar">
+                <?php foreach ($tabs as $key => [$label]): ?><option value="<?= e($key) ?>" <?= $filters['estado'] === $key ? 'selected' : '' ?>>Mostrar: <?= $label ?></option><?php endforeach; ?>
+            </select>
+            <?php endif; ?>
             <select name="marca" class="form-input" onchange="this.form.submit()">
                 <option value="">Todas las marcas</option>
                 <?php foreach ($brands as $b): ?>
@@ -153,14 +181,15 @@
             </select>
             <input type="text" name="pmin" value="<?= e($filters['pmin']) ?>" inputmode="numeric" placeholder="Precio desde $" class="form-input prod-price-f">
             <input type="text" name="pmax" value="<?= e($filters['pmax']) ?>" inputmode="numeric" placeholder="hasta $" class="form-input prod-price-f">
-            <button type="submit" class="btn btn-sm btn-primary">Buscar</button>
-            <?php if ($baseFilters): ?><a href="/admin/products" class="btn btn-sm btn-secondary">Limpiar</a><?php endif; ?>
+            <button type="submit" class="btn btn-sm btn-primary"><?= $ui2 ? 'Aplicar' : 'Buscar' ?></button>
+            <?php if ($baseFilters && !$ui2): ?><a href="/admin/products" class="btn btn-sm btn-secondary">Limpiar</a><?php endif; ?>
+            <?php if ($ui2): ?></div></details><?php endif; ?>
         </form>
 
         <?php if ($total > 0): ?>
-            <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+            <div class="prod-sum" style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.75rem;">
                 <strong><?= number_format($total) ?> productos<?= isset($tabs[$filters['estado']]) && $filters['estado'] !== '' ? ' · ' . e($tabs[$filters['estado']][0]) : '' ?></strong>
-                <a class="btn btn-sm btn-primary" href="/admin/products?<?= e(http_build_query($baseFilters + ['descargar' => 'xlsx'])) ?>"
+                <a class="btn btn-sm btn-<?= $ui2 ? 'secondary' : 'primary' ?>" href="/admin/products?<?= e(http_build_query($baseFilters + ['descargar' => 'xlsx'])) ?>"
                    title="Toda la lista de este filtro, no solo esta página">⬇ Descargar Excel</a>
             </div>
         <?php endif; ?>
@@ -189,11 +218,16 @@
                         <tr>
                             <th style="width:32px;"><input type="checkbox" id="checkPage" onchange="checkPage(this.checked)" title="Seleccionar esta página"></th>
                             <th style="width:108px;"></th>
+                            <?php if ($ui2): ?>
+                            <th>Producto</th>
+                            <th>Categoría</th>
+                            <?php else: ?>
                             <th>Código</th>
                             <th>Nombre</th>
                             <th>Marca</th>
                             <th>Color</th>
                             <th>Categoría</th>
+                            <?php endif; ?>
                             <th>Precio</th>
                             <th>Stock</th>
                             <th title="Ubicación en bodega (columna UBICACION de la Hoja master)">📍 Ubicación</th>
@@ -214,6 +248,15 @@
                                         <div class="prod-thumb">📷</div>
                                     <?php endif; ?>
                                 </td>
+                                <?php if ($ui2): ?>
+                                <td class="c-name">
+                                    <a href="/producto/<?= urlencode($p['sku']) ?>" target="_blank"><?= e($p['name'] !== '' && $p['name'] !== null ? $p['name'] : $p['sku']) ?></a>
+                                    <small>Cód. <b><?= e($p['sku']) ?></b></small>
+                                    <?php if (!$p['in_sheet']): ?><div class="tag-out"><?= $p['from_drive'] ? 'Solo Drive (falta en la hoja)' : 'No está en la hoja' ?></div><?php endif; ?>
+                                    <div class="cell-muted only-mobile"><?= e(implode(' · ', array_filter([$p['brand'], $p['color'], 'Stock ' . ($p['stock'] ?? '?')]))) ?></div>
+                                </td>
+                                <td class="c-meta"><?= e($p['category']) ?: '—' ?><small><?= e(implode(' · ', array_filter([$p['brand'], $p['color']]))) ?></small></td>
+                                <?php else: ?>
                                 <td class="c-sku">
                                     <a href="/producto/<?= urlencode($p['sku']) ?>" target="_blank" style="color:var(--color-primary); font-weight:600; font-family:monospace;"><?= e($p['sku']) ?></a>
                                     <?php if (!$p['in_sheet']): ?><div class="tag-out"><?= $p['from_drive'] ? 'Solo Drive (falta en la hoja)' : 'No está en la hoja' ?></div><?php endif; ?>
@@ -225,6 +268,7 @@
                                 <td class="cell-muted c-meta"><?= e($p['brand']) ?: '—' ?></td>
                                 <td class="cell-muted c-meta"><?= e($p['color']) ?: '—' ?></td>
                                 <td class="cell-muted c-meta"><?= e($p['category']) ?: '—' ?></td>
+                                <?php endif; ?>
                                 <td class="c-price">
                                     <div class="price-edit">
                                         <input type="text" inputmode="numeric" class="form-input price-input" value="<?= $p['price_suggested'] > 0 ? number_format((float) $p['price_suggested'], 0, ',', '.') : '' ?>"
@@ -240,7 +284,7 @@
                                         <?php endif; ?>
                                     </div>
                                 </td>
-                                <td class="cell-muted c-meta"><?= $p['stock'] === null ? '—' : (int) $p['stock'] ?></td>
+                                <td class="cell-muted c-meta c-stock<?= $p['stock'] !== null && (int) $p['stock'] <= 0 ? ' is-out' : '' ?>"><?= $p['stock'] === null ? '—' : (int) $p['stock'] ?></td>
                                 <td class="c-loc">
                                     <?php if ($p['in_sheet']): ?>
                                         <input type="text" class="form-input loc-input" maxlength="100" value="<?= e((string) $p['location']) ?>" data-code="<?= e($p['sku']) ?>" data-old="<?= e((string) $p['location']) ?>"
@@ -283,6 +327,7 @@
                 </div>
             <?php endif; ?>
         <?php endif; ?>
+        <?php if ($ui2): ?></section><?php endif; ?>
     </main>
 
     <div class="toast-container" id="toast-container"></div>

@@ -26,14 +26,15 @@
     const openDlg = (html) => { dlg.innerHTML = '<button type="button" class="ky-x" data-close aria-label="Cerrar">✕</button>' + html; dlg.showModal(); };
     dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
 
-    // Menú (celular)
+    // Menú propio (celular). Con el diseño nuevo no existe: lo maneja v2_shell.js
     const menu = (open) => {
+        if (!$('kyBurger')) return;
         document.body.classList.toggle('ky-menu', open);
         $('kyScrim').hidden = !open;
         $('kyBurger').setAttribute('aria-expanded', String(open));
     };
-    $('kyBurger').addEventListener('click', () => menu(true));
-    $('kyScrim').addEventListener('click', () => menu(false));
+    $('kyBurger')?.addEventListener('click', () => menu(true));
+    $('kyScrim')?.addEventListener('click', () => menu(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu(false); document.body.classList.remove('ky-cartopen'); } });
 
     const real = window.KyReal || null; // fase 3: pedidos, clientes y confirmación en el servidor

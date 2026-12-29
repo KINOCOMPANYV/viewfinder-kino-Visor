@@ -8,7 +8,7 @@
  */
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= teamUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
@@ -89,6 +89,7 @@
     </style>
 </head>
 
+<?php $ui2 = teamUiV2(); if ($ui2): $adminNav = 'extractor'; include __DIR__ . '/../admin/partials/header.php'; else: ?>
 <body>
     <header class="header">
         <div class="container header-inner">
@@ -99,10 +100,11 @@
             </div>
         </div>
     </header>
+<?php endif; ?>
 
     <main class="container" style="padding-top:2rem; padding-bottom:3rem; max-width:900px;">
-        <?= breadcrumbs([['Enviar fotos con lista', '/enviar-catalogo'], ['Extractor', null]]) ?>
-        <h1 style="font-size:1.5rem; margin-bottom:1.25rem;">🧾 Extractor de pedidos PDF</h1>
+        <?= $ui2 ? '' : breadcrumbs([['Enviar fotos con lista', '/enviar-catalogo'], ['Extractor', null]]) ?>
+        <h1 style="font-size:1.5rem; margin-bottom:1.25rem;"><?= $ui2 ? '' : '🧾 ' ?>Extractor de pedidos PDF</h1>
 
         <section class="ex-card">
             <p class="ex-help">Sube un recibo o pedido en PDF (o pega un listado más abajo): saca <strong>código, cantidad y precio</strong>, revisa que cuadre con
@@ -196,7 +198,7 @@
     </main>
 
     <script type="module" src="/assets/js/extractor.js?v=<?= APP_VERSION . filemtime(BASE_DIR . '/assets/js/extractor.js') ?>"></script>
-    <?php $mnavActive = 'enviar'; include __DIR__ . '/../partials/mobile_nav.php'; ?>
+    <?php $mnavActive = 'enviar'; if (!$ui2) include __DIR__ . '/../partials/mobile_nav.php'; ?>
 </body>
 
 </html>
