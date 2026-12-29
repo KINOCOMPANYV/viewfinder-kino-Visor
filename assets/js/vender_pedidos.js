@@ -61,7 +61,10 @@ window.KyReal = (function () {
             : r.status === 'no existe' ? 'No está en el catálogo' : !r.price ? 'Sin precio' : '';
         const bad = rows.filter(word);
         const sub = rows.reduce((s, r) => s + r.qty * r.price, 0);
-        openDlg('<h2>Resumen del pedido</h2><p><b>' + esc(head.client) + '</b></p><ul class="ky-summary">' +
+        let who = customers.find((c) => +c.id === +head.customerId); // aviso de cartera: no bloquea
+        if (!who) { try { who = (await call(null, { a: 'clientes', q: String(head.client || '').split(' · ')[0] })).customers.find((c) => +c.id === +head.customerId); } catch (e) { /* sin aviso */ } }
+        const debt = who && who.balance > 0 ? '<p class="ky-warn">Este cliente debe ' + money(who.balance) + (who.days ? ' (hace ' + who.days + (who.days === 1 ? ' día)' : ' días)') : '') + '.</p>' : '';
+        openDlg('<h2>Resumen del pedido</h2><p><b>' + esc(head.client) + '</b></p>' + debt + '<ul class="ky-summary">' +
             rows.map((r) => '<li><span>' + r.qty + ' × ' + esc(r.code) + (word(r) ? ' <b class="ky-out">' + word(r) + '</b>' : '') + '</span><span>' + money(r.qty * r.price) + '</span></li>').join('') +
             '</ul><p>Subtotal ' + money(sub) + (disc ? ' · Descuento ' + disc + ' %' : '') + '</p><form class="ky-move" id="kyPay">' +
             '<label>Envío<input name="delivery" inputmode="numeric" value="' + (head.delivery || '') + '" placeholder="0"></label>' +
@@ -114,12 +117,44 @@ window.KyReal = (function () {
         let list;
         try { list = (await call(null, { a: 'pedidos', cliente })).orders; } catch (e) { box.textContent = e.message; return; }
         const saved = list.find((o) => o.id === ok);
-        box.innerHTML = (saved ? '<p class="ky-note" role="status">✓ Pedido ' + esc(saved.number) + ' guardado.</p>' : '') + (list.length ? list.map((o) =>
-            '<article class="ky-card" data-id="' + o.id + '"><div><b>' + esc(o.number) + ' · ' + esc(o.client) + '</b><small>' + esc(o.date.slice(0, 10)) + ' · ' + esc(o.seller) +
-            ' · ' + o.items_count + (o.items_count === 1 ? ' referencia' : ' referencias') + '</small><small><b>' + esc(stateName[o.state] || o.state) + '</b>' +
-            (o.pending && o.invoiced ? ' · ' + o.pending + (o.pending === 1 ? ' pendiente' : ' pendientes') : '') + (o.expired ? ' · <b class="ky-out">Reserva vencida</b>' : '') + '</small></div><b>' + money(o.total) +
-            '</b><button type="button" class="ky-btn2" data-open>Abrir</button></article>').join('') : '<p class="ky-help">Todavía no hay pedidos.</p>');
-        const show = async (id, msg) => {
+        // Siguiente paso de cada pedido, solo si a esta persona le toca. El servidor vuelve a comprobar cada permiso.
+        const next = (o) => {
+            const wh = o.warehouse ? '/pedido-bodega?id=' + o.warehouse : '';
+            if (o.state === 'borrador') return b.edit && o.manage ? { text: 'Confirmar', act: 'editar' } : null;
+            if ((o.state === 'por alistar' || o.state === 'en alistamiento') && b.edit && wh) return { text: o.state === 'por alistar' ? 'Alistar' : 'Seguir alistando', href: wh };
+            if (o.state === 'alistado') return b.invoice && wh ? { text: 'Facturar', href: wh } : null;
+            if (o.state === 'facturado' || o.state === 'despacho parcial') {
+                if (b.edit && o.manage && o.invoiced > o.shipped) return { text: 'Despachar', act: 'despachar' };
+                if (b.invoice && o.reserved) return { text: 'Ver pendientes', act: 'ver' };
+            }
+            return null;
+        };
+        const card = (o) => {
+            const n = next(o);
+            const step = !n ? '' : n.href ? '<a class="ky-btn" href="' + n.href + '">' + n.text + '</a>' : '<button type="button" class="ky-btn" data-next="' + n.act + '">' + n.text + '</button>';
+            return '<article class="ky-card ky-order" data-id="' + o.id + '"><div><b>' + esc(o.number) + ' · ' + esc(o.client) + '</b><small>' + esc(o.date.slice(0, 10)) + ' · ' + esc(o.seller) +
+                ' · ' + o.items_count + (o.items_count === 1 ? ' referencia' : ' referencias') + '</small><small><b>' + esc(stateName[o.state] || o.state) + '</b>' +
+                (o.pending && o.invoiced ? ' · ' + o.pending + (o.pending === 1 ? ' pendiente' : ' pendientes') : '') + (o.expired ? ' · <b class="ky-out">Reserva vencida</b>' : '') + '</small></div><b>' + money(o.total) +
+                '</b><span class="ky-order-acts">' + step + '<button type="button" class="ky-btn2" data-open>Abrir</button></span></article>';
+        };
+        let tab = '', term = '';
+        const tabs = () => [['', 'Todos', list.length], ['mio', 'Me toca a mí', list.filter(next).length]]
+            .concat(Object.keys(stateName).map((k) => [k, stateName[k], list.filter((o) => o.state === k).length]).filter((t) => t[2]));
+        box.innerHTML = (saved ? '<p class="ky-note" role="status">✓ Pedido ' + esc(saved.number) + ' guardado.</p>' : '') + (list.length
+            ? '<label class="ky-search"><input type="search" id="kyOq" placeholder="Buscar por número, cliente o vendedor" aria-label="Buscar pedido"></label>' +
+              '<div class="ky-states" role="group" aria-label="Etapa">' + tabs().map(([k, t, n]) => '<button type="button" class="ky-state' + (k === '' ? ' on' : '') + '" data-tab="' + k + '" aria-pressed="' + (k === '') + '">' + t + ' <b>' + n + '</b></button>').join('') +
+              '</div><div id="kyOl"></div>'
+            : '<p class="ky-help">Todavía no hay pedidos.</p>');
+        const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const paint = () => {
+            const rows = list.filter((o) => (tab === '' || (tab === 'mio' ? next(o) : o.state === tab)) && plain(o.number + ' ' + o.client + ' ' + o.seller).includes(plain(term)));
+            $('kyOl').innerHTML = rows.length ? rows.map(card).join('') : '<p class="ky-help">Ningún pedido con ese filtro.</p>';
+        };
+        if (list.length) {
+            paint();
+            $('kyOq').addEventListener('input', (e) => { term = e.target.value.trim(); paint(); });
+        }
+        const show = async (id, msg, act) => {
             let o;
             try { o = (await call(null, { a: 'pedido', id })).order; } catch (e) { alert(e.message); return; }
             const bodega = o.warehouse && o.stage === 'confirmado' ? '<a class="ky-btn2" href="/pedido-bodega?id=' + o.warehouse + '">Abrir en bodega</a>' : '';
@@ -127,6 +162,7 @@ window.KyReal = (function () {
             const btn = (k, t) => '<button type="button" class="ky-btn2" data-act="' + k + '">' + t + '</button>';
             const actions = [
                 o.editable ? btn('editar', 'Editar') : '', b.edit ? btn('repetir', 'Repetir') : '', btn('copiar', 'Copiar resumen'), bodega,
+                o.stage !== 'borrador' ? '<a class="ky-btn2" href="/pedido-recibo?id=' + o.id + '" target="_blank" rel="noopener">Recibo</a>' : '',
                 b.edit && o.manage && canSend.length ? btn('despachar', 'Despachar') : '',
                 o.invoiced && o.reserved ? (b.invoice ? btn('facturar_pendientes', 'Facturar pendientes') : '') + (b.cancel && o.manage ? btn('liberar_pendientes', 'Anular pendientes') : '') : '',
                 b.admin && o.invoiced ? btn('conciliar', 'Conciliar con SYS') : '',
@@ -164,8 +200,22 @@ window.KyReal = (function () {
                 const ask = { facturar_pendientes: '¿Marcar como facturadas las unidades pendientes?', liberar_pendientes: '¿Anular las unidades pendientes y liberar su reserva?', conciliar: '¿Confirmas que el último SYS cargado ya refleja esta factura?' }[k];
                 return confirm(ask) ? post({ a: k }, 'Hecho.') : null;
             }));
+            const first = act && dlg.querySelector('[data-act="' + act + '"]');
+            if (first) first.click();
         };
-        box.addEventListener('click', (e) => { const x = e.target.closest('[data-open]'); if (x) show(+x.closest('[data-id]').dataset.id); });
+        box.addEventListener('click', (e) => {
+            const chip = e.target.closest('[data-tab]');
+            if (chip) {
+                tab = chip.dataset.tab;
+                box.querySelectorAll('[data-tab]').forEach((c) => { c.classList.toggle('on', c === chip); c.setAttribute('aria-pressed', c === chip); });
+                paint();
+                return;
+            }
+            const x = e.target.closest('[data-open], [data-next]');
+            if (x) show(+x.closest('[data-id]').dataset.id, '', x.dataset.next);
+        });
+        const abrir = +new URLSearchParams(location.search).get('abrir') || 0;
+        if (abrir) show(abrir);
     }
 
     // ── Clientes ──
