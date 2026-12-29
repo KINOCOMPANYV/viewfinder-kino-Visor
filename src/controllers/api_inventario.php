@@ -1,6 +1,6 @@
 <?php
 /**
- * /api/inventario (solo admin, con KINO_KYTE_INVENTARIO=1). Plan KINO v1.1, fase 2.
+ * /api/inventario (permiso de inventario, con KINO_KYTE_INVENTARIO=1). Plan KINO v1.1, fase 2.
  * GET  ?skus=A,B          → ubicaciones con cantidad, «por distribuir» y fecha del último conteo
  * GET  ?historial=SKU     → historial del código
  * POST JSON (cabecera X-CSRF-Token) {accion, op, sku, ...}:
@@ -12,8 +12,8 @@
  */
 require_once __DIR__ . '/../services/InventoryCount.php';
 
-requireAdmin();
-$user = ADMIN_USER;
+requirePerm('inventory');
+$user = userName();
 session_write_close();
 header('Cache-Control: no-store');
 $db = getDB();

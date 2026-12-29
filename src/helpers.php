@@ -35,6 +35,30 @@ function acquireSyncLock(PDO $db, int $waitSeconds = 0): bool
     }
 }
 
+/**
+ * Decisión del dueño 2026-12-29: la Categoría del producto es la de KYTE (25 valores, «Productos (32).xlsx»);
+ * la marca va aparte en BRAND. Cualquier otro valor (categorías viejas, carpeta de Drive) se guarda vacío
+ * y en Admin → Productos sale como «Sin categoría KYTE». Si KYTE crea una categoría nueva, agrégala aquí.
+ */
+const KYTE_CATEGORIAS = [
+    'CAJA RELOJERA', 'CURREN', 'CURREN DAMA', 'ECONÓMICOS', 'Estuche/Accesorios', 'EXTRI', 'JAKCOM',
+    'JOEFOX DEPORTIVO', 'JOEFOX LADY', 'JOEFOX LUZ LED', 'JOEFOX METAL HOMBRE', 'JUGUETES', 'Kardoo Cartón',
+    'Kardoo Estuche', 'LUGANOS', 'MINI FOCUS DAMA', 'PARED 3D', 'PARED MDF', 'POEDAGAR DAMA', 'POEDAGAR HOMBRE',
+    'SANSE CARTON', 'SANSE ESTUCHE', 'Smart', 'T5', 'TENDENCIA',
+];
+
+/** Devuelve la categoría KYTE escrita como en KYTE (sin importar mayúsculas ni tildes), o '' si no es de KYTE. */
+function categoriaKyte(string $cat): string
+{
+    static $map = null;
+    $key = fn(string $c) => strtr(mb_strtolower(trim(preg_replace('/\s+/u', ' ', $c))), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u']);
+    if ($map === null) {
+        $map = [];
+        foreach (KYTE_CATEGORIAS as $c) $map[$key($c)] = $c;
+    }
+    return $map[$key($cat)] ?? '';
+}
+
 const SYNC_BUSY_MESSAGE = 'Ya hay una sincronización corriendo (hoja o Drive: automática, cron o desde otro equipo). Espera uno o dos minutos y vuelve a intentar.';
 
 /**
@@ -146,42 +170,174 @@ function kyteEnabled(): bool
     return env('KINO_KYTE', '0') === '1';
 }
 
+/**
+ * Diseño nuevo de Administración (Hoy, menú lateral, barra de celular). Apagado salvo KINO_UI_V2=1.
+ * La cookie `kino_vista=clasica` (enlace «Volver a la vista anterior») lo quita solo en ese equipo. No toca ventas ni datos.
+ * Los empleados con usuario propio siempre lo ven: el diseño anterior no tiene un menú por permisos.
+ */
+function adminUiV2(): bool
+{
+    if (staffUser()) return true;
+    return env('KINO_UI_V2', '0') === '1' && ($_COOKIE['kino_vista'] ?? '') !== 'clasica';
+}
+
 function kyteInventoryEnabled(): bool
 {
     return kyteEnabled() && env('KINO_KYTE_INVENTARIO', '0') === '1';
 }
 
 /**
- * Requiere autenticación de admin.
- * - Si la petición es AJAX/fetch → responde JSON 401.
- * - Si es petición normal    → redirige al login.
+ * Pedidos reales (plan unificado, fase 3). Apagados salvo KINO_KYTE_PEDIDOS=1 y además exigen PEDIDOS_CLAVE:
+ * con reservas reales, Pedidos bodega no puede quedar abierto. Quitar la variable = revertir.
  */
-function requireAdmin(): void
+function kyteOrdersEnabled(): bool
 {
-    if (!isAdminLoggedIn()) {
-        $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH'])
-            || !empty($_SERVER['HTTP_X_CSRF_TOKEN'])
-            || (($_SERVER['HTTP_ACCEPT'] ?? '') !== ''
-                && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
+    return kyteEnabled() && env('KINO_KYTE_PEDIDOS', '0') === '1' && (string) env('PEDIDOS_CLAVE', '') !== '';
+}
 
-        if ($isAjax) {
-            http_response_code(401);
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['error' => 'Sesión expirada. Por favor, recarga la página e inicia sesión de nuevo.']);
-            exit;
-        }
+/** Empleado con cuenta propia (Admin → Usuarios) y sesión vigente; se relee en cada petición. null = sin sesión o es el admin. */
+function staffUser(): ?array
+{
+    static $seen = [];
+    if (isAdminLoggedIn() || empty($_SESSION['kino_uid'])) return null;
+    $key = (int) $_SESSION['kino_uid'] . ':' . (int) ($_SESSION['kino_av'] ?? -1);
+    if (!array_key_exists($key, $seen)) {
+        require_once __DIR__ . '/services/Users.php';
+        $seen[$key] = Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
+    }
+    return $seen[$key];
+}
 
-        // Recordar a dónde iba (p. ej. la vuelta de Google con ?code=...) para
-        // continuar ahí después del login en vez de perder la petición.
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-            $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/admin';
-        }
-        redirect('/admin/login');
+/** Quién está usando el sistema: el admin (todo permitido), un empleado o null. */
+function currentUser(): ?array
+{
+    if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev',
+        'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => true, 'inventory' => true, 'max_disc' => 100];
+    return staffUser();
+}
+
+/** Usuario para los pedidos de Vender. null = sin sesión o fase 3 apagada. */
+function kinoUser(): ?array
+{
+    return kyteOrdersEnabled() ? currentUser() : null;
+}
+
+/** ¿El usuario con sesión tiene este permiso (Users::PERMS)? El admin los tiene todos. */
+function userCan(string $perm): bool
+{
+    return !empty(currentUser()[$perm]);
+}
+
+/** Nombre que queda en los registros (cargas, conteos, facturado). '' = equipo que solo tiene la clave de bodega. */
+function userName(): string
+{
+    return (string) (currentUser()['name'] ?? '');
+}
+
+/** Inicio de quien tiene la sesión. */
+function homeUrl(): string
+{
+    return isAdminLoggedIn() ? '/admin' : (staffUser() ? '/hoy' : '/entrar');
+}
+
+/** Deja la sesión en manos de un empleado (nunca junto con la del admin). $dropOld = borrar la sesión anterior (al entrar con clave). */
+function startStaffSession(int $id, int $version, bool $dropOld = false): void
+{
+    session_regenerate_id($dropOld);
+    unset($_SESSION['admin_logged_in']);
+    $_SESSION['kino_uid'] = $id;
+    $_SESSION['kino_av'] = $version;
+}
+
+/** Equipo recordado: si la sesión se perdió (deploy o inactividad), la cookie `kino_user` la recupera. */
+function restoreStaffSession(): void
+{
+    $token = $_COOKIE['kino_user'] ?? '';
+    if (!is_string($token) || $token === '' || isAdminLoggedIn() || !empty($_SESSION['kino_uid'])) return;
+    try {
+        require_once __DIR__ . '/services/Users.php';
+        if ($u = Users::byDevice(getDB(), $token)) startStaffSession((int) $u['id'], (int) $u['auth_version']);
+        else rememberCookie('', 1);
+    } catch (Throwable $e) {
+        error_log('restoreStaffSession: ' . $e->getMessage()); // el visor público nunca se cae por esto
     }
 }
 
+function rememberCookie(string $value, int $expires): void
+{
+    setcookie('kino_user', $value, ['expires' => $expires, 'path' => '/', 'httponly' => true,
+        'secure' => !empty(session_get_cookie_params()['secure']), 'samesite' => 'Lax']);
+}
+
 /**
- * Pedidos bodega (/pedidos-alistar, su API y /pedido-bodega?id=N): solo el admin logueado o un equipo
+ * Intentos fallidos de clave: 10 por IP en 15 minutos bloquean hasta que pase la ventana. Contador en disco.
+ * $kind 'login' = admin, 'login_v' = empleados: van aparte porque en la oficina comparten IP y un olvido no debe dejar por fuera al admin.
+ */
+function loginFails(string $kind, ?string $mark = null): int
+{
+    $dir = __DIR__ . '/../storage/ratelimit';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $file = "$dir/{$kind}_" . md5(getClientIP()) . '.json';
+    if ($mark === 'ok') { @unlink($file); return 0; }
+    $fails = array_values(array_filter(json_decode((string) @file_get_contents($file), true) ?: [], fn($t) => is_int($t) && $t > time() - 900));
+    if ($mark === 'fail') {
+        $fails[] = time();
+        @file_put_contents($file, json_encode($fails), LOCK_EX);
+    }
+    return count($fails);
+}
+const LOGIN_MAX_FAILS = 10;
+
+/** Cierra la sesión (admin o empleado) y olvida este equipo. */
+function logout(): void
+{
+    $token = $_COOKIE['kino_user'] ?? '';
+    if (is_string($token) && $token !== '') {
+        require_once __DIR__ . '/services/Users.php';
+        try { Users::forget(getDB(), $token); } catch (Throwable $e) { error_log('logout: ' . $e->getMessage()); }
+        rememberCookie('', 1);
+    }
+    session_destroy();
+}
+
+/**
+ * Requiere sesión de admin, o de un empleado con el permiso $perm (requirePerm).
+ * - Sin sesión: AJAX/fetch → JSON 401; petición normal → «Entrar», y después vuelve a donde iba.
+ * - Empleado sin permiso: AJAX → JSON 403; normal → su inicio con un aviso.
+ */
+function requireAdmin(): void
+{
+    if (!isAdminLoggedIn()) denyAccess();
+}
+
+function requirePerm(string $perm): void
+{
+    if (!userCan($perm)) denyAccess();
+}
+
+function denyAccess(): never
+{
+    $staff = staffUser() !== null;
+    $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH'])
+        || !empty($_SERVER['HTTP_X_CSRF_TOKEN'])
+        || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+    if ($isAjax) {
+        jsonResponse(['error' => $staff ? 'Tu usuario no tiene permiso para esto.' : 'Sesión expirada. Por favor, recarga la página e inicia sesión de nuevo.'], $staff ? 403 : 401);
+    }
+    if ($staff) {
+        $_SESSION['staff_flash'] = 'Tu usuario no tiene acceso a esa pantalla. Si la necesitas, pídesela al administrador.';
+        redirect('/hoy');
+    }
+    // Recordar a dónde iba (p. ej. la vuelta de Google con ?code=...) para
+    // continuar ahí después del login en vez de perder la petición.
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/admin';
+    }
+    redirect('/entrar');
+}
+
+/**
+ * Pedidos bodega (/pedidos-alistar, su API y /pedido-bodega?id=N): el admin, un empleado que alista o factura, o un equipo
  * que ya escribió la clave de bodega (env PEDIDOS_CLAVE). La clave se recuerda 180 días en una cookie
  * firmada; cambiar PEDIDOS_CLAVE en Railway cierra todos los equipos. Sin PEDIDOS_CLAVE: abierto (como antes).
  */
@@ -193,14 +349,21 @@ function bodegaCookieValue(): string
 
 function isBodegaAllowed(): bool
 {
-    if (isAdminLoggedIn()) {
+    if (userCan('edit') || userCan('invoice')) { // una cuenta de solo consulta sigue necesitando la clave de bodega
         return true;
     }
     $want = bodegaCookieValue();
     if ($want === '') {
         return true; // decisión del dueño (2026-11-28): sin PEDIDOS_CLAVE, Pedidos bodega queda abierto como antes
     }
-    return hash_equals($want, (string) ($_COOKIE['kino_bodega'] ?? ''));
+    return hasBodegaKey();
+}
+
+/** Este equipo escribió la clave de bodega (es quien alista, no solo un vendedor con sesión). */
+function hasBodegaKey(): bool
+{
+    $want = bodegaCookieValue();
+    return $want !== '' && hash_equals($want, (string) ($_COOKIE['kino_bodega'] ?? ''));
 }
 
 function requireBodega(): void
@@ -217,7 +380,7 @@ function requireBodega(): void
         exit;
     }
     http_response_code(401);
-    $bodegaNext = $_SERVER['REQUEST_URI'] ?? '/pedidos-alistar';
+    $bodegaNext = $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/pedidos-alistar'; // «Entrar con mi usuario» vuelve aquí
     include __DIR__ . '/../templates/client/bodega_key.php';
     exit;
 }
@@ -239,7 +402,7 @@ function csrfToken(): string
 function verifyCsrf(): bool
 {
     $token = $_POST['csrf_token'] ?? '';
-    return hash_equals($_SESSION['csrf_token'] ?? '', $token);
+    return is_string($token) && $token !== '' && hash_equals($_SESSION['csrf_token'] ?? '', $token); // vacío contra vacío no vale
 }
 
 /** Ajuste del admin (tabla app_settings, migración 038). Sin tabla o sin valor → $default. */
@@ -272,15 +435,45 @@ function showWholesalePublic(): bool
     return appSetting('show_wholesale', '0') === '1';
 }
 
+/** ¿El precio público sale de PRICE de la Hoja master? (decisión del dueño 2026-12-29; se activa en Admin → Precios tras la vista previa) */
+function priceFromSheet(): bool
+{
+    return appSetting('price_source', 'sys') === 'hoja';
+}
+
+/** Precio mayorista en SQL. Con la Hoja master: solo PRICE (vacío = sin precio). Antes: Precio SYS y, si falta, PRICE. */
+function wholesaleSql(bool $fromSheet): string
+{
+    return $fromSheet ? "NULLIF(price_wholesale, 0)" : "COALESCE(NULLIF(sys_price, 0), NULLIF(price_wholesale, 0))";
+}
+
+/** Qué precios cambiarían al usar esa fuente, sin escribir nada. Los editados a mano no cuentan (no se tocan). */
+function pricePreview(PDO $db, float $mult, bool $fromSheet, int $examples = 20): array
+{
+    $new = "COALESCE(ROUND(" . wholesaleSql($fromSheet) . " * " . (float) $mult . "), 0)";
+    $from = "FROM products WHERE price_manual = 0 AND NOT (price_suggested <=> $new)";
+    $visible = "(archived = 0 AND cover_image_url > '')";
+    $out = $db->query("SELECT COUNT(*) total, COALESCE(SUM($visible), 0) visibles,
+        COALESCE(SUM(price_suggested > 0 AND $new > price_suggested), 0) suben,
+        COALESCE(SUM($new > 0 AND $new < price_suggested), 0) bajan,
+        COALESCE(SUM(price_suggested > 0 AND $new = 0), 0) quedan_sin,
+        COALESCE(SUM(COALESCE(price_suggested, 0) = 0 AND $new > 0), 0) ganan $from")->fetch(PDO::FETCH_ASSOC);
+    $out = array_map('intval', $out);
+    $out['ejemplos'] = $db->query("SELECT sku, price_suggested AS antes, $new AS despues $from
+        ORDER BY $visible DESC, ABS($new - COALESCE(price_suggested, 0)) DESC, sku LIMIT " . (int) $examples)->fetchAll(PDO::FETCH_ASSOC);
+    $out['manuales'] = (int) $db->query("SELECT COUNT(*) FROM products WHERE price_manual = 1")->fetchColumn();
+    return $out;
+}
+
 /**
- * Precio que ve el público = precio mayorista (Precio SYS; si falta, la columna PRICE de la Hoja master) × multiplicador.
+ * Precio que ve el público = precio mayorista (wholesaleSql) × multiplicador.
  * No toca los precios editados a mano en el admin (price_manual = 1). Sin precio mayorista → 0 («Sin precio en tabla»).
  * @return int productos cuyo precio cambió
  */
-function recomputePublicPrices(PDO $db, ?float $mult = null): int
+function recomputePublicPrices(PDO $db, ?float $mult = null, ?bool $fromSheet = null): int
 {
     $mult = $mult ?? priceMultiplier();
-    $w = "COALESCE(NULLIF(sys_price, 0), NULLIF(price_wholesale, 0))";
+    $w = wholesaleSql($fromSheet ?? priceFromSheet());
     $st = $db->prepare(
         "UPDATE products SET price_suggested = COALESCE(ROUND({$w} * ?), 0), price_sheet = COALESCE(ROUND({$w} * ?), 0)
          WHERE price_manual = 0 AND (NOT (price_suggested <=> COALESCE(ROUND({$w} * ?), 0)) OR NOT (price_sheet <=> COALESCE(ROUND({$w} * ?), 0)))"
@@ -1238,7 +1431,9 @@ function adminProductFilter(array $f): array
         $where[] = 'brand = ?';
         $params[] = $f['marca'];
     }
-    if (($f['categoria'] ?? '') !== '') {
+    if (($f['categoria'] ?? '') === '__sin__') {
+        $where[] = "(category IS NULL OR category = '')";
+    } elseif (($f['categoria'] ?? '') !== '') {
         $where[] = 'category = ?';
         $params[] = $f['categoria'];
     }
@@ -1622,7 +1817,7 @@ function shareImageUrl(string $fileId): string
 function shareMetaTags(array $m): string
 {
     $tags = [
-        'og:site_name' => 'Sistema Kino Company SAS V1',
+        'og:site_name' => 'Sistema Kino V1',
         'og:type' => $m['type'] ?? 'website',
         'og:title' => $m['title'],
         'og:description' => $m['description'] ?? '',

@@ -5,7 +5,9 @@
  * naranja = facturado: el usuario lo marca a mano en un pedido verde («🧾 Facturado», POST /pedidos-alistar/api/N/facturado {on}); «↩» lo quita.
  * Datos por GET /pedidos-alistar/api. ?nuevo=N resalta el recién enviado.
  * 🗑 Borrar: pide confirmación + contraseña; la valida el servidor (POST /pedidos-alistar/api/N/borrar).
+ * Con el diseño nuevo (adminUiV2) va dentro del menú y la lista es la tabla de v2 (drawV2, estilos en v2.css); datos y botones son los mismos.
  */
+$woV2 = adminUiV2();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -14,7 +16,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Pedidos bodega · Sistema Kino Company SAS V1</title>
+    <title>Pedidos bodega · Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
@@ -58,14 +60,33 @@
         #woDlg .dlg-btns button { min-height:42px; padding:0 1rem; border-radius:10px; font-weight:800; cursor:pointer; border:1px solid #444; background:var(--color-surface,#1c1c1e); color:var(--color-text,#f5f5f7); }
         #woDlg .dlg-btns .danger { background:#e0505a; border-color:#e0505a; color:#fff; }
         #woDlgErr { color:var(--color-danger); min-height:1.1rem; font-size:0.9rem; }
+        .wo-note { color:#e6c76a; min-height:1rem; margin-bottom:0.6rem; }
         .wo-empty { background:var(--color-surface,#1c1c1e); border:1px solid var(--color-surface-3,#2c2c2e); border-radius:12px; padding:1.1rem; color:var(--color-text-muted,#c8c8d0); }
     </style>
 </head>
 
+<?php if ($woV2): $adminNav = 'bodega'; include __DIR__ . '/../admin/partials/header.php'; ?>
+    <main class="container" style="padding-top:1.5rem; padding-bottom:3rem;">
+        <div class="v2-head">
+            <h1>Pedidos bodega</h1>
+            <a class="btn btn-primary" href="/extractor" title="Lee el PDF del pedido en el Extractor y envíalo con «Lista Bodega»">+ Nuevo pedido</a>
+        </div>
+        <p id="woNote" class="wo-note" role="status"></p>
+        <div class="v2-card">
+            <div class="v2-bar">
+                <input id="woQ" class="v2-search" type="search" placeholder="Número o cliente" aria-label="Buscar por número o cliente" autocomplete="off">
+                <div class="v2-chips" id="woTabs"></div>
+            </div>
+            <div id="woList"><div class="wo-empty">Cargando…</div></div>
+        </div>
+        <p class="v2-hint">Alista el pedido y queda en «Listos». Cuando ya lo factures en la otra aplicación, ábrelo y toca «Facturar» al final.</p>
+    </main>
+<?php else: ?>
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1</a>
+            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
+            <?php if (env('KINO_UI_V2', '0') === '1' && !currentUser()): ?><a href="/admin/vista?v=nueva" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">✨ Diseño nuevo</a><?php endif; ?>
             <a href="/extractor" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Extractor</a>
         </div>
     </header>
@@ -74,10 +95,11 @@
         <?= breadcrumbs([['Extractor', '/extractor'], ['Pedidos bodega', null]]) ?>
         <h1 style="font-size:1.5rem; margin-bottom:0.4rem;">📋 Pedidos bodega</h1>
         <p class="wo-sub" style="margin-bottom:1rem;">🔴 Falta alistar: tócalo para chequearlo. 🟢 Listo: tócalo para copiar el listado de códigos y cantidades. Cuando ya lo factures en la otra aplicación, toca «🧾 Marcar facturado» y pasa a 🟠.</p>
-        <p id="woNote" style="color:#e6c76a; min-height:1rem; margin-bottom:0.6rem;"></p>
+        <p id="woNote" class="wo-note"></p>
         <div class="wo-tabs" id="woTabs"></div>
         <div id="woList"><div class="wo-empty">Cargando…</div></div>
     </main>
+<?php endif; ?>
 
     <dialog id="woDlg">
         <form id="woDlgForm" method="dialog">
@@ -92,7 +114,8 @@
             </div>
         </form>
     </dialog>
-    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;</script>
+    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;
+        window.CS_CAN = <?= json_encode(($u = staffUser()) ? ['edit' => $u['edit'], 'invoice' => $u['invoice'], 'del' => $u['cancel']] : ['edit' => true, 'invoice' => true, 'del' => true]) ?>; // empleado: sus permisos; clave de bodega: como siempre</script>
 
     <script>
     (function () {
@@ -101,11 +124,52 @@
         const when = (t) => t ? new Date(t * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         const qs = new URLSearchParams(location.search), isNew = Number(qs.get('nuevo')) || 0;
-        let orders = [], tab = 'pendiente';
+        const can = window.CS_CAN;
+        let orders = [], tab = ['listo', 'facturado', 'todos'].includes(qs.get('tab')) ? qs.get('tab') : (can.edit ? 'pendiente' : 'listo'); // quien solo factura empieza en «Listos»
         // Mismo identificador de celular que usa /pedido-bodega para tomar el pedido
         let DEV = ''; try { DEV = localStorage.getItem('kinoDevice') || ''; } catch (e) { /* sin guardado */ }
         if (!/^[a-f0-9]{32}$/.test(DEV)) DEV = '';
+        // Diseño nuevo: buscador, etapas con contador y tabla (en el celular cada pedido es una tarjeta)
+        const V2 = <?= $woV2 ? 'true' : 'false' ?>, plain = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        function rowV2(o) {
+            const ok = o.status === 'listo', fac = ok && !!o.invoiced, href = '/pedido-bodega?id=' + o.id;
+            const st = fac ? ['fac', 'Facturado'] : ok ? ['ok', 'Listo'] : o.checked > 0 ? ['pend', 'Alistando'] : ['pend', 'Por alistar'];
+            const info = fac ? (o.invoiced_by ? 'por ' + esc(o.invoiced_by) : '') + (o.who ? (o.invoiced_by ? ' · ' : '') + 'chequeó ' + esc(o.who) : '')
+                : ok ? (o.who ? 'chequeó ' + esc(o.who) : '') : o.checked + ' de ' + o.items + ' chequeados';
+            const next = !ok ? '<a class="btn btn-sm ' + (can.edit ? 'btn-primary' : 'btn-secondary') + '" href="' + href + '">' + (can.edit ? (o.checked > 0 ? 'Seguir alistando' : 'Alistar') : 'Ver') + '</a>'
+                : can.invoice && !fac ? '<a class="btn btn-sm btn-primary" href="' + href + '">Ver y facturar</a>' // «Facturar» está al final del pedido ya alistado (#pbInv)
+                : '<a class="btn btn-sm btn-secondary" href="' + href + '">Ver</a>';
+            return '<tr data-href="' + href + '" class="st-' + st[0] + (o.id === isNew ? ' new' : '') + '">' +
+                '<td class="c-num"><a href="' + href + '">' + esc(o.number || 'Sin número') + '</a></td>' +
+                '<td class="c-cli">' + esc(o.client || '—') + '</td>' +
+                '<td class="c-st"><span class="v2-stage">' + st[1] + '</span>' + (info ? '<small>' + info + '</small>' : '') + '</td>' +
+                '<td class="c-next">' + next + '</td>' +
+                '<td class="c-items">' + o.items + '<span> ítems</span></td>' +
+                '<td class="c-tot">' + (o.total > 0 ? money(o.total) : '—') + '</td>' +
+                '<td class="c-date">' + (fac ? 'Facturado ' + esc(when(o.invoiced)) + '<small>listo ' + esc(when(o.finished)) + '</small>' : ok ? 'Listo ' + esc(when(o.finished))
+                    : 'Enviado ' + esc(when(o.created)) + (o.date ? '<small>fecha del pedido ' + esc(o.date) + '</small>' : '')) + '</td>' +
+                (can.del ? '<td class="c-del"><button type="button" class="v2-ico" data-del="' + o.id + '" title="Borrar pedido" aria-label="Borrar pedido ' + esc(o.number || '') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6"/></svg></button></td>' : '') + '</tr>';
+        }
+        function drawV2() {
+            const q = plain($('woQ').value.trim()), hit = q ? orders.filter((o) => plain(o.number + ' ' + o.client).includes(q)) : orders;
+            const by = { pendiente: hit.filter((o) => o.status !== 'listo'), listo: hit.filter((o) => o.status === 'listo' && !o.invoiced),
+                facturado: hit.filter((o) => o.status === 'listo' && o.invoiced).sort((a, b) => b.invoiced - a.invoiced), todos: hit };
+            $('woTabs').innerHTML = [['pendiente', 'Por alistar'], ['listo', 'Listos'], ['facturado', 'Facturados'], ['todos', 'Todos']]
+                .map((t) => '<button type="button" data-t="' + t[0] + '" class="v2-chip' + (tab === t[0] ? ' on' : '') + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + ' <b>' + by[t[0]].length + '</b></button>').join('');
+            $('woList').innerHTML = by[tab].length
+                ? '<table class="v2-table wo-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Etapa</th><th>Siguiente paso</th><th>Ítems</th><th>Total</th><th>Fecha</th>' + (can.del ? '<th aria-label="Borrar"></th>' : '') + '</tr></thead><tbody>' + by[tab].map(rowV2).join('') + '</tbody></table>'
+                : '<div class="wo-empty">' + (q ? 'Ningún pedido de esta etapa coincide con la búsqueda.' + (hit.length ? ' Mira los números de las otras etapas.' : '')
+                    : { pendiente: 'No hay pedidos por alistar.', listo: 'No hay pedidos listos por facturar.', facturado: 'Todavía no hay pedidos facturados.', todos: 'No hay pedidos.' }[tab] + ' Para enviar uno: Extractor → Lista Bodega → «Enviar a pedidos bodega».') + '</div>';
+        }
+        if (V2) {
+            $('woQ').addEventListener('input', draw);
+            $('woList').addEventListener('click', (e) => { // toda la fila abre el pedido, menos sus botones y enlaces
+                const tr = e.target.closest('tr[data-href]');
+                if (tr && !e.target.closest('a, button') && !String(getSelection())) location.href = tr.dataset.href;
+            });
+        }
         function draw() {
+            if (V2) return drawV2();
             const pend = orders.filter((o) => o.status !== 'listo'), done = orders.filter((o) => o.status === 'listo' && !o.invoiced),
                 inv = orders.filter((o) => o.status === 'listo' && o.invoiced).sort((a, b) => b.invoiced - a.invoiced);
             $('woTabs').innerHTML = [['pendiente', '🔴 Por alistar (' + pend.length + ')'], ['listo', '🟢 Listos (' + done.length + ')'], ['facturado', '🟠 Facturados (' + inv.length + ')'], ['todos', 'Todos (' + orders.length + ')']]
@@ -115,17 +179,17 @@
                 const ok = o.status === 'listo', fac = ok && !!o.invoiced, lk = !ok && o.lock ? o.lock : null, other = !!lk && !lk.mine;
                 const title = (o.number ? 'Pedido ' + o.number : 'Pedido sin número') + (o.client ? ' · ' + o.client : '');
                 const sub = fac
-                    ? '🧾 Facturado ' + esc(when(o.invoiced)) + ' · listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
+                    ? '🧾 Facturado ' + esc(when(o.invoiced)) + (o.invoiced_by ? ' por ' + esc(o.invoiced_by) : '') + ' · listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
                     : ok
                     ? '✅ Listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
                     : (lk ? (lk.mine ? '🔒 Lo tienes tú · ' : '🔒 Lo está alistando ' + esc(lk.by || 'otro celular') + ' · ') : '') + o.checked + ' de ' + o.items + ' chequeados' + (o.date ? ' · fecha ' + esc(o.date) : '') + ' · enviado ' + esc(when(o.created));
-                return '<div class="wo-row' + (ok ? ' has-inv' : '') + '"><a class="wo-item ' + (fac ? 'orange' : ok ? 'green' : 'red') + (o.id === isNew ? ' new' : '') + (other ? ' locked' : lk ? ' mine' : '') + '" href="/pedido-bodega?id=' + o.id + '">' +
+                return '<div class="wo-row' + (ok && can.invoice ? ' has-inv' : '') + '"><a class="wo-item ' + (fac ? 'orange' : ok ? 'green' : 'red') + (o.id === isNew ? ' new' : '') + (other ? ' locked' : lk ? ' mine' : '') + '" href="/pedido-bodega?id=' + o.id + '">' +
                     '<span class="wo-dot">' + (fac ? '🟠' : ok ? '🟢' : '🔴') + '</span><span class="wo-main"><span class="wo-title">' + esc(title) + '</span><br><span class="wo-sub">' + sub + '</span></span>' +
-                    '<span class="wo-act">' + (fac ? 'Ver ›' : ok ? 'Verificar ›' : other ? 'Ver ›' : 'Alistar ›') + '</span></a>' +
-                    (fac ? '<button type="button" class="wo-inv undo" data-inv="' + o.id + '" data-on="0" title="Quitar la marca de facturado (vuelve a verde)">↩<br> Quitar facturado</button>'
+                    '<span class="wo-act">' + (fac ? 'Ver ›' : ok ? 'Verificar ›' : other || !can.edit ? 'Ver ›' : 'Alistar ›') + '</span></a>' +
+                    (!can.invoice ? '' : fac ? '<button type="button" class="wo-inv undo" data-inv="' + o.id + '" data-on="0" title="Quitar la marca de facturado (vuelve a verde)">↩<br> Quitar facturado</button>'
                         : ok ? '<button type="button" class="wo-inv" data-inv="' + o.id + '" data-on="1" title="Marcar como facturado (pasa a naranja)">🧾<br> Marcar facturado</button>' : '') +
                     (other && window.CS_ADMIN ? '<button type="button" class="wo-inv undo" data-unlock="' + o.id + '" title="Soltar el pedido para que otra persona lo alistee">🔓<br> Soltar</button>' : '') +
-                    '<button type="button" class="wo-del" data-del="' + o.id + '" title="Borrar pedido" aria-label="Borrar pedido">🗑</button></div>';
+                    (can.del ? '<button type="button" class="wo-del" data-del="' + o.id + '" title="Borrar pedido" aria-label="Borrar pedido">🗑</button>' : '') + '</div>';
             }).join('') || '<div class="wo-empty">' + (tab === 'listo' ? 'No hay pedidos listos por facturar.' : tab === 'facturado' ? 'Todavía no hay pedidos facturados.' : tab === 'pendiente' ? '✅ No hay pedidos por alistar.' : 'No hay pedidos.') +
                 ' Para enviar uno: Extractor → Lista Bodega → «📦 Enviar a pedidos bodega».</div>';
         }
@@ -185,11 +249,11 @@
             .then((j) => { orders = j.orders || [];
                 const n = orders.find((o) => o.id === isNew); if (n && n.status === 'listo') tab = n.invoiced ? 'facturado' : 'listo';
                 draw();
-                if (isNew) $('woNote').textContent = qs.get('ya') ? 'ℹ️ Ese pedido ya estaba en la lista (resaltado); no se duplicó.' : '✅ Pedido enviado. Queda en rojo hasta que lo alisten.'; })
+                if (isNew) $('woNote').textContent = qs.get('ya') ? 'ℹ️ Ese pedido ya estaba en la lista (resaltado); no se duplicó.' : '✅ Pedido enviado. Queda en «Por alistar» hasta que lo alisten.'; })
             .catch((e) => { $('woList').innerHTML = '<div class="wo-empty">⚠️ No se pudo cargar la lista (' + esc(e.message) + '). Recarga la página.</div>'; });
     })();
     </script>
-    <?php $mnavActive = 'enviar'; include __DIR__ . '/../partials/mobile_nav.php'; ?>
+    <?php $mnavActive = 'enviar'; if (!$woV2) include __DIR__ . '/../partials/mobile_nav.php'; ?>
 </body>
 
 </html>

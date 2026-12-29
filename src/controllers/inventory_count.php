@@ -1,6 +1,6 @@
 <?php
 /**
- * Conteo físico (plan KINO v1.1, fase 2). Solo admin, con KINO_KYTE_INVENTARIO=1.
+ * Conteo físico (plan KINO v1.1, fase 2). Permiso de inventario, con KINO_KYTE_INVENTARIO=1.
  *   /inventario/conteos            → sesiones de conteo; abrir una nueva (zona + responsable)
  *   /inventario/conteos?id=N       → revisión por SKU: cerrar, aprobar (crea la carga CONT), separar, conciliar con SYS, CSV
  *   /inventario/contar?id=N[&sku=] → pantalla de celular para capturar (las capturas van por /api/inventario)
@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/../services/InventoryCount.php';
 
-requireAdmin();
+requirePerm('inventory');
 $db = getDB();
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 $isCount = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) === '/inventario/contar';
@@ -23,24 +23,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $acc = (string) ($_POST['accion'] ?? '');
         $skus = array_values(array_filter(array_map('strval', (array) ($_POST['sku'] ?? [])), 'strlen'));
         if ($acc === 'abrir') {
-            $id = InventoryCount::open($db, (string) ($_POST['zona'] ?? ''), (string) ($_POST['responsable'] ?? ''), ADMIN_USER);
+            $id = InventoryCount::open($db, (string) ($_POST['zona'] ?? ''), (string) ($_POST['responsable'] ?? ''), userName());
             header('Location: /inventario/contar?id=' . $id);
             exit;
         } elseif ($acc === 'cerrar') {
             InventoryCount::close($db, $id);
             $_SESSION['cnt_flash'] = '✅ Conteo cerrado: ya no recibe capturas. Revisa y aprueba.';
         } elseif ($acc === 'aprobar') {
-            $r = InventoryCount::approve($db, $id, $skus, array_map('strval', (array) ($_POST['motivo'] ?? [])), ADMIN_USER);
+            $r = InventoryCount::approve($db, $id, $skus, array_map('strval', (array) ($_POST['motivo'] ?? [])), userName());
             $_SESSION['cnt_flash'] = $r['load']
                 ? '✅ Aprobados ' . count($r['approved']) . " códigos. Quedó la vista previa #{$r['load']} en Admin → Inventario: ahí se aplica a la Hoja master (con respaldo) y se puede revertir."
                 . (InventoryLoad::canApply('CONT') ? '' : ' Aplicar conteos está apagado hasta terminar el piloto (KINO_CONTEO_APLICAR).')
                 : '⚠️ No se aprobó ningún código.';
             $_SESSION['cnt_list'] = $r['skipped'];
         } elseif ($acc === 'separar') {
-            $n = InventoryCount::separate($db, $id, $skus, (string) ($_POST['razon'] ?? ''), ADMIN_USER);
+            $n = InventoryCount::separate($db, $id, $skus, (string) ($_POST['razon'] ?? ''), userName());
             $_SESSION['cnt_flash'] = "✅ Separados $n códigos: no se aplican.";
         } elseif ($acc === 'conciliar') {
-            InventoryCount::reconcile($db, $id, (string) ($_POST['codigo'] ?? ''), (string) ($_POST['nota'] ?? ''), ADMIN_USER);
+            InventoryCount::reconcile($db, $id, (string) ($_POST['codigo'] ?? ''), (string) ($_POST['nota'] ?? ''), userName());
             $_SESSION['cnt_flash'] = '✅ Marcado como conciliado con SYS.';
         }
     } catch (Throwable $e) {

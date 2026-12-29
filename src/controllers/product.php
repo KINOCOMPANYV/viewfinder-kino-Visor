@@ -238,7 +238,7 @@ unset($v);
     <meta name="robots" content="noindex, nofollow">
     <title>
         <?= e($product['sku']) ?> —
-        <?= e($product['name']) ?> · Sistema Kino Company SAS V1
+        <?= e($product['name']) ?> · Sistema Kino V1
     </title>
     <?php
     // Vista previa al compartir el enlace (WhatsApp): foto, código y nombre
@@ -270,7 +270,7 @@ unset($v);
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1</a>
+            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
@@ -333,7 +333,7 @@ unset($v);
                         <?= e($product['name']) ?>
                     </h1>
                     <?= priceTag($product['price_suggested'] ?? null, 'product-price', (!empty($product['in_sheet']) ? $product['stock'] : null)) ?>
-                    <?php $whole = (float) ($product['sys_price'] ?? 0) ?: (float) ($product['price_wholesale'] ?? 0); ?>
+                    <?php $whole = (priceFromSheet() ? 0.0 : (float) ($product['sys_price'] ?? 0)) ?: (float) ($product['price_wholesale'] ?? 0); ?>
                     <?php if (showWholesalePublic() && $whole > 0): ?><div class="product-wholesale" style="color:#9a9aa8;font-size:0.9rem;margin:-0.4rem 0 0.75rem">Mayorista: <?= e(priceText($whole)) ?></div><?php endif; ?>
 
                     <?php include __DIR__ . '/../../templates/partials/share_whatsapp.php'; ?>

@@ -28,6 +28,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '')
     } catch (\Throwable $e) {
         $error = $e->getMessage();
     }
+} elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['accion'] ?? '') === 'fuente') {
+    // De dónde sale el precio público (decisión del dueño 2026-12-29). Solo cambia con este botón, después de ver la vista previa.
+    try {
+        if (!verifyCsrf()) throw new RuntimeException('La sesión expiró: recarga la página.');
+        $hoja = ($_POST['fuente'] ?? '') === 'hoja';
+        setAppSetting(getDB(), 'price_source', $hoja ? 'hoja' : 'sys');
+        $n = recomputePublicPrices(getDB(), null, $hoja); // explícito: appSetting() ya quedó en caché
+        redirect('/admin/precios?cfg=' . $n);
+    } catch (\Throwable $e) {
+        $error = $e->getMessage();
+    }
 } elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
         if (!verifyCsrf()) throw new RuntimeException('La sesión expiró: recarga la página.');
@@ -83,37 +94,53 @@ $pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $
 $src = $result['meta']['origen'] ?? 'archivo';
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= adminUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Precios · Admin Sistema Kino Company SAS V1</title>
+    <title>Precios · Admin Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
 </head>
 
-<body>
-    <header class="header">
-        <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
-            <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
-        </div>
-    </header>
+<?php $adminNav = 'precios'; include __DIR__ . '/../../templates/admin/partials/header.php'; ?>
 
     <main class="container pb-main">
         <?php $adminNav = 'precios'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
         <h1 class="pb-title">💲 Precio público</h1>
-        <p class="pb-help">El precio que ve el público es el <b>Precio SYS × multiplicador</b> (50.000 con ×2 → 100.000). El Precio SYS se sube en
-            <a href="/admin/inventario">📦 Inventario</a> y es el valor <b>mayorista</b>: va a la columna PRICE de la Hoja master y no se muestra al público
-            salvo que lo actives aquí. Un precio editado a mano en Admin → Productos (✏️) sigue mandando. Sin Precio SYS sale «Sin precio en tabla».</p>
+        <?php $deHoja = priceFromSheet(); ?>
+        <p class="pb-help">El precio que ve el público es el <b><?= $deHoja ? 'PRICE de la Hoja master' : 'Precio SYS' ?> × multiplicador</b> (50.000 con ×2 → 100.000).
+            Es el valor <b>mayorista</b> y no se muestra al público salvo que lo actives aquí. Un precio editado a mano en Admin → Productos (✏️) sigue mandando.
+            Sin precio sale «Sin precio en tabla».</p>
         <form method="post" class="pb-bar" style="flex-wrap:wrap;gap:10px">
             <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
             <input type="hidden" name="accion" value="config">
             <label>Multiplicador × <input type="number" name="multiplicador" step="0.01" min="0.1" max="20" value="<?= e((string) priceMultiplier()) ?>" style="width:80px"></label>
             <label><input type="checkbox" name="mayorista" value="1" <?= showWholesalePublic() ? 'checked' : '' ?>> Mostrar el precio mayorista al público (en la ficha)</label>
             <button type="submit" class="btn btn-sm btn-primary">Guardar y recalcular</button>
+        </form>
+
+        <?php $pv = pricePreview(getDB(), priceMultiplier(), !$deHoja); ?>
+        <h2 class="pb-title" style="font-size:1.05rem;margin-top:1.4rem"><?= $deHoja ? 'Volver al Precio SYS guardado' : 'Usar el precio de la Hoja master' ?> (vista previa)</h2>
+        <p class="pb-help">Si cambias, se mueven <b><?= $n($pv['total']) ?></b> precios (<?= $n($pv['visibles']) ?> visibles al público):
+            <?= $n($pv['suben']) ?> suben · <?= $n($pv['bajan']) ?> bajan · <?= $n($pv['ganan']) ?> pasan a tener precio · <b><?= $n($pv['quedan_sin']) ?></b> quedan «Sin precio en tabla».
+            Los <?= $n($pv['manuales']) ?> editados a mano no se tocan. Se mantiene el multiplicador ×<?= e((string) priceMultiplier()) ?>.</p>
+        <?php if ($pv['ejemplos']): ?>
+            <div class="pb-table-wrap"><table class="pb-table">
+                <thead><tr><th>Código</th><th>Precio hoy</th><th>Precio nuevo</th></tr></thead>
+                <tbody>
+                    <?php foreach ($pv['ejemplos'] as $x): ?>
+                        <tr><td data-h="Código"><?= e($x['sku']) ?></td><td data-h="Precio hoy"><?= e(priceText($x['antes'])) ?></td><td data-h="Precio nuevo"><?= e(priceText($x['despues'])) ?></td></tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table></div>
+        <?php endif; ?>
+        <form method="post" class="pb-bar" onsubmit="return confirm('¿Cambiar <?= $pv['total'] ?> precios públicos?')">
+            <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+            <input type="hidden" name="accion" value="fuente"><input type="hidden" name="fuente" value="<?= $deHoja ? 'sys' : 'hoja' ?>">
+            <button type="submit" class="btn btn-sm btn-secondary"><?= $deHoja ? 'Volver al Precio SYS' : 'Aplicar precios de la Hoja master' ?></button>
         </form>
 
         <h2 class="pb-title" style="font-size:1.05rem;margin-top:1.4rem">Comparar un archivo de KYTE (solo reporte)</h2>

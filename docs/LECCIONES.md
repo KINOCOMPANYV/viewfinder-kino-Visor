@@ -27,6 +27,8 @@ Al cometer un error nuevo (o evitar uno por poco), agregar una línea aquí en e
 - En el Extractor la cantidad venía pegada a la descripción (866B-4/866B-5, #207) → **cada recibo real que falle se
   vuelve un caso en `tests/` antes de arreglarlo**.
 
+- Un JOIN entre tablas con y sin `COLLATE` falló («Illegal mix of collations», fase 3) → **las tablas nuevas declaran `utf8mb4_unicode_ci`; al cruzar con una vieja, probar la consulta en una base migrada de cero**.
+
 ## Fotos y productos
 - Un gemelo oculto (M8291-1 viejo) se quedaba con las fotos del producto visible (#44) → **el enlace foto ↔ código
   prefiere el producto visible y activo; un solo flujo: `DriveIndex::relink()`**.

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= adminUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Media · Admin Sistema Kino Company SAS V1</title>
+    <title>Media · Admin Sistema Kino V1</title>
     <style>
         body {
             background: var(--color-bg,#161618);
@@ -531,13 +531,7 @@
     </style>
 </head>
 
-<body>
-    <header class="header">
-        <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
-            <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
-        </div>
-    </header>
+<?php $adminNav = 'media'; include __DIR__ . '/partials/header.php'; ?>
 
     <main class="container fade-in" style="padding-top:2rem; padding-bottom:2rem;">
 
@@ -857,7 +851,7 @@
 
     <footer class="footer">
         <div class="container">
-            <p>Sistema Kino Company SAS V1 · Panel de administración</p>
+            <p>Sistema Kino V1 · Panel de administración</p>
         </div>
     </footer>
 

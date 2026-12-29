@@ -3,7 +3,7 @@
  * GET /api/vender: productos para la pantalla /vender. Solo lee MySQL.
  *   q, marca[], cat[], genero, pmin, pmax, stock=con|sin, oprecio|ocodigo=asc|desc, p=página
  *   skus=A,B         → datos actuales de esos códigos (carrito)
- *   modo=inventario  → solo admin: incluye productos sin foto, cantidad de la Hoja master, color y ubicaciones con cantidad
+ *   modo=inventario  → permiso de inventario: incluye productos sin foto, cantidad de la Hoja master, color y ubicaciones con cantidad
  *                      (fase 2, inventory_locations). Busca también por cualquier ubicación. Filtros: ubic=sin|extra,
  *                      foto=con|sin, color=texto, conteo=sin (nunca contado), dif=1 (reparto ≠ Master o «por distribuir»)
  * El público ve «In Stock / Out stock» sin cantidad (decisión del dueño 2026-11-20).
@@ -14,14 +14,16 @@ require_once __DIR__ . '/../services/InventoryLocations.php';
 
 $admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
-if ($inv) requireAdmin();
+if ($inv) requirePerm('inventory');
+$seller = kinoUser();
+if (kyteOrdersEnabled() && !$inv && !$seller) jsonResponse(['error' => 'Inicia sesión.'], 401);
 session_write_close();
 header('Cache-Control: no-store');
 
 $db = getDB();
 $cols = 'p.sku, p.name, p.category, p.color, p.cover_image_url, p.price_suggested, p.location, p.in_sheet, ' . stockSql('p') . ' AS stock';
 $public = "p.archived = 0 AND p.cover_image_url > ''";
-$map = function (array $r) use ($admin, $inv): array {
+$map = function (array $r) use ($admin, $inv, $seller): array {
     $cover = (string) $r['cover_image_url'] !== '' ? parseStoredCover($r['cover_image_url'], 400)['url'] : '';
     $stock = $r['stock'] === null ? null : (int) $r['stock'];
     $out = [
@@ -32,7 +34,7 @@ $map = function (array $r) use ($admin, $inv): array {
         'price' => max(0, (int) round((float) $r['price_suggested'])),
         'in' => $stock === null ? null : $stock > 0,
     ];
-    if ($admin) $out['stock'] = $stock;
+    if ($admin || $seller) $out['stock'] = $stock;
     if ($inv) {
         $out['location'] = (string) $r['location'];
         $out['inSheet'] = !empty($r['in_sheet']);

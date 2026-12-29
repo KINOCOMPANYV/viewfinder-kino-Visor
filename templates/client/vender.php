@@ -1,13 +1,17 @@
 <?php
 /**
  * /vender: pantallas tipo KYTE con identidad KINO (plan docs/PLAN_KINO_UNIFICADO.md, fase 1).
- *   ?v=vender (por defecto) | productos | pedidos | clientes;  ?v=productos&modo=inventario (admin)
+ *   ?v=vender (por defecto) | productos | pedidos | clientes;  ?v=productos&modo=inventario (permiso de inventario)
  * DEMOSTRACIÓN: carrito, pedidos y clientes viven solo en este navegador. Inventario (fase 2) guarda ubicaciones y traslados
  * en el servidor (/api/inventario) sin cambiar STOCK de la Hoja master.
  */
 $admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
-if ($inv) requireAdmin();
+if ($inv) requirePerm('inventory');
+$real = !$inv && kyteOrdersEnabled(); // fase 3: pedidos reales, solo con sesión
+$user = $real ? kinoUser() : null;
+if ($real && !$user) denyAccess();
+if ($real) require_once __DIR__ . '/../../src/services/Orders.php';
 $titles = ['vender' => 'Vender', 'productos' => 'Productos', 'pedidos' => 'Pedidos', 'clientes' => 'Clientes'];
 $view = $inv ? 'productos' : (isset($titles[$_GET['v'] ?? '']) ? $_GET['v'] : 'vender');
 $list = $view === 'vender' || $view === 'productos'; // vistas con buscador
@@ -18,7 +22,7 @@ $more = [
     ['/catalogo-pdf', 'image', 'Catálogo PDF'],
     ['/extractor', 'receipt', 'Extractor'],
     ['/', 'folder', 'Catálogo público'],
-    [$admin ? '/admin' : '/admin/login', 'sliders', $admin ? 'Panel admin' : 'Entrar como admin'],
+    [homeUrl(), 'sliders', currentUser() ? 'Inicio (Hoy)' : 'Entrar'],
 ];
 $title = $inv ? 'Inventario' : $titles[$view];
 ?><!DOCTYPE html>
@@ -28,25 +32,27 @@ $title = $inv ? 'Inventario' : $titles[$view];
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#fbfbfd">
-    <title><?= e($title) ?> · Kino Company</title>
+    <title><?= e($title) ?> · Sistema Kino V1</title>
     <link rel="preconnect" href="https://lh3.googleusercontent.com">
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
     <link rel="stylesheet" href="/assets/css/vender.css?v=<?= APP_VERSION ?>">
 </head>
-<body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $admin ? 100 : 10 ?>"<?= $inv ? ' data-csrf="' . e(csrfToken()) . '"' : '' ?>>
+<body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $real ? Orders::maxDiscount($user) : ($admin ? 100 : 10) ?>"<?= $inv || $real ? ' data-csrf="' . e(csrfToken()) . '"' : '' ?><?= $real ? ' data-user="' . (int) $user['id'] . '"' . ($admin ? ' data-admin="1"' : '') . (Orders::can($user, 'edit') ? ' data-edit="1"' : '') . (Orders::can($user, 'cancel') ? ' data-cancel="1"' : '') . (Orders::can($user, 'invoice') ? ' data-invoice="1"' : '') : '' ?>>
 <div class="ky-shell">
     <aside class="ky-side" id="kySide">
-        <div class="ky-brand"><b>KINO COMPANY S.A.S</b><span>Sistema Kino</span></div>
+        <div class="ky-brand"><b>KINO COMPANY S.A.S</b><span>Sistema Kino V1</span></div>
         <nav aria-label="Menú">
             <?php foreach ($nav as $k => $ico): ?>
                 <a href="/vender?v=<?= $k ?>" class="ky-item<?= $k === $view ? ' on' : '' ?>"<?= $k === $view ? ' aria-current="page"' : '' ?>><?= icon($ico) ?><span><?= $titles[$k] ?></span></a>
             <?php endforeach; ?>
+            <?php if ($real && $admin): ?><a href="/admin/usuarios" class="ky-item"><?= icon('sliders') ?><span>Usuarios</span></a><?php endif; ?>
             <hr>
             <?php foreach ($more as [$href, $ico, $label]): ?>
                 <a href="<?= $href ?>" class="ky-item"><?= icon($ico) ?><span><?= e($label) ?></span></a>
             <?php endforeach; ?>
         </nav>
+        <?php if ($real && !$admin): ?><p class="ky-out-form"><a class="ky-link" href="/salir">Salir (<?= e($user['name']) ?>)</a></p><?php endif; ?>
     </aside>
     <button type="button" class="ky-scrim" id="kyScrim" aria-label="Cerrar menú" hidden></button>
 
@@ -54,9 +60,9 @@ $title = $inv ? 'Inventario' : $titles[$view];
         <header class="ky-top" data-theme-host>
             <button type="button" class="ky-burger" id="kyBurger" aria-label="Abrir menú" aria-controls="kySide" aria-expanded="false">☰</button>
             <h1><?= e($title) ?></h1>
-            <span class="ky-demo"><?= $inv ? 'Modo inventario: tocar la foto solo amplía' : 'Demostración' ?></span>
+            <?php if ($inv || !$real): ?><span class="ky-demo"><?= $inv ? 'Modo inventario: tocar la foto solo amplía' : 'Demostración' ?></span><?php endif; ?>
             <span class="ky-total" id="kyTotalN" aria-live="polite"></span>
-            <?php if ($view === 'productos' && kyteInventoryEnabled() && $admin): ?>
+            <?php if ($view === 'productos' && kyteInventoryEnabled() && userCan('inventory')): ?>
                 <span class="ky-switch">
                     <a href="/vender?v=productos" class="<?= $inv ? '' : 'on' ?>">Catálogo</a><a href="/vender?v=productos&amp;modo=inventario" class="<?= $inv ? 'on' : '' ?>">Inventario</a>
                 </span>
@@ -140,6 +146,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
     <?php foreach ($nav as $k => $ico): ?><a href="/vender?v=<?= $k ?>" class="<?= $k === $view ? 'on' : '' ?>"><?= icon($ico) ?><span><?= $titles[$k] ?></span></a><?php endforeach; ?>
 </nav>
 <dialog class="ky-dlg" id="kyDlg"></dialog>
+<?php if ($real): ?><script src="/assets/js/vender_pedidos.js?v=<?= APP_VERSION ?>" defer></script><?php endif; ?>
 <script src="/assets/js/vender.js?v=<?= APP_VERSION ?>" defer></script>
 </body>
 </html>

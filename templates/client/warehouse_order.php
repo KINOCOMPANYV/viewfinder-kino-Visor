@@ -3,7 +3,9 @@
  * Pedido de bodega (/pedido-bodega): panel para alistar y chequear un pedido. Lee sessionStorage kinoPedido (el mismo
  * pedido que arma Lista Bodega / Remisión), deja cambiar producto y cantidad, recalcula el total y genera el PDF
  * «Pedido finalizado». Con ?id=N el pedido viene de Pedidos bodega y el avance se guarda en el servidor. PDF en el dispositivo (assets/js/warehouse_order.js + pdf_shared.js); plan: docs/PLAN_PEDIDO_BODEGA.md.
+ * Con el diseño nuevo (adminUiV2) va dentro del menú; solo cambia la apariencia (reglas `body.v2 .pb-…` de v2.css).
  */
+$pbV2 = adminUiV2();
 $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 ?>
 <!DOCTYPE html>
@@ -13,7 +15,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Pedido de bodega · Sistema Kino Company SAS V1</title>
+    <title>Pedido de bodega · Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <link rel="preconnect" href="https://lh3.googleusercontent.com">
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
@@ -110,10 +112,17 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
     </style>
 </head>
 
+<?php if ($pbV2): $adminNav = 'bodega'; include __DIR__ . '/../admin/partials/header.php'; ?>
+    <main class="container pb-main" style="padding-top:1.5rem; max-width:1000px;">
+        <div class="v2-head">
+            <h1>Pedido de bodega</h1>
+            <a class="btn btn-secondary" href="/pedidos-alistar">← Todos los pedidos</a>
+        </div>
+<?php else: ?>
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1</a>
+            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <a href="/lista-pedido" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Lista Bodega</a>
                 <?= pedidosHeaderBtn() ?>
@@ -124,6 +133,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
     <main class="container pb-main" style="padding-top:2rem; max-width:900px;">
         <?= breadcrumbs([['Extractor', '/extractor'], ['Pedidos bodega', '/pedidos-alistar'], ['Pedido de bodega', null]]) ?>
         <h1 style="font-size:1.5rem; margin-bottom:1rem;">📦 Pedido de bodega</h1>
+<?php endif; ?>
 
         <div class="pb-card" id="pbEmpty" hidden>
             <p>No hay un pedido para alistar.</p>
@@ -172,6 +182,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
             <section class="pb-card">
                 <h2>Total</h2>
                 <div class="pb-total" id="pbTotal"></div>
+                <button type="button" class="btn btn-secondary" id="pbPdfBtn" hidden style="margin-top:0.6rem;">📄 PDF del pedido</button>
             </section>
         </div>
     </main>
@@ -180,6 +191,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         <div class="pb-fin-row">
             <input type="text" id="pbWho" maxlength="80" placeholder="Chequeado por (nombre)" autocomplete="name" aria-label="Nombre de quien chequea">
             <button type="button" class="btn btn-primary" id="pbDone" disabled>✅ Finalizar pedido</button>
+            <?php if ($pbV2 && (!staffUser() || userCan('invoice'))): ?><button type="button" class="btn btn-primary" id="pbInv" hidden>Facturar</button><?php endif; ?>
         </div>
         <div class="pb-msg" id="pbMsg" aria-live="polite"></div>
     </div>
@@ -195,12 +207,14 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         <div class="pb-pv-pages" id="pbPages"></div>
     </div>
 
-    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;</script>
+    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;
+        <?php $staff = staffUser(); // empleado: su nombre ya sale en «Chequeado por»; sin permiso de alistar, solo consulta ?>
+        window.CS_USER = <?= json_encode($staff['name'] ?? '', JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>; window.CS_RO = <?= $staff && !$staff['edit'] ? 'true' : 'false' ?>;</script>
     <script src="/assets/vendor/jspdf-4.2.1.umd.min.js" defer></script>
     <script src="/assets/js/pdf_shared.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/location_edit.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/warehouse_order.js?v=<?= $wbJs ?>" defer></script>
-    <?php $mnavActive = 'enviar'; include __DIR__ . '/../partials/mobile_nav.php'; ?>
+    <?php $mnavActive = 'enviar'; if (!$pbV2) include __DIR__ . '/../partials/mobile_nav.php'; ?>
 </body>
 
 </html>

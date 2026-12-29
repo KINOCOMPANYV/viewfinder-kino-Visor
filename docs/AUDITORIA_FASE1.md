@@ -157,3 +157,11 @@ Base MariaDB aislada, Hoja master **simulada** (copia del 21 dic: 6.983 filas, 8
 ## Volver atrás
 - Una carga: «Revertir esta carga». La hoja queda además respaldada en Drive antes de cada escritura.
 - Todo el código: revertir el PR en GitHub. La migración no borra datos.
+
+## Precio público desde la Hoja master (29 dic 2026)
+- Decisión del dueño (29 dic): el precio sale de la Hoja master. Reemplaza la regla del PR #124.
+- Fusionar **no cambia ningún precio**. En Admin → 💲 Precios sale cuántos cambiarían, con ejemplos, y el botón «Aplicar precios de la Hoja master» (se puede volver).
+- Regla: editado a mano → se respeta; si no, PRICE × multiplicador (se mantiene); PRICE vacío → «Sin precio en tabla» (ya no cae al Precio SYS guardado; incluye «Solo Drive»).
+- Código: `wholesaleSql()`, `pricePreview()`, `recomputePublicPrices()` en `src/helpers.php`; `admin_prices.php`; `product.php` (mayorista).
+- Probado solo en simulado: `tests/price_source_test.php` y la pantalla por HTTP. No probado en Railway.
+

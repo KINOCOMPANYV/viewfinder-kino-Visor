@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= adminUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Productos · Admin Sistema Kino Company SAS V1</title>
+    <title>Productos · Admin Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <link rel="preconnect" href="https://lh3.googleusercontent.com">
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
@@ -71,13 +71,7 @@
     </style>
 </head>
 
-<body>
-    <header class="header">
-        <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
-            <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
-        </div>
-    </header>
+<?php $adminNav = 'products'; include __DIR__ . '/partials/header.php'; ?>
 
     <main class="container" style="padding-top:2rem; padding-bottom:3rem;">
         <?php $adminNav = 'products'; include __DIR__ . '/partials/nav.php'; ?>
@@ -129,6 +123,9 @@
                 <?php foreach ($categories as $c): ?>
                     <option value="<?= e($c['category']) ?>" <?= $filters['categoria'] === $c['category'] ? 'selected' : '' ?>><?= e($c['category']) ?> (<?= $c['n'] ?>)</option>
                 <?php endforeach; ?>
+                <?php if ($sinCategoria): ?>
+                    <option value="__sin__" <?= $filters['categoria'] === '__sin__' ? 'selected' : '' ?>>Sin categoría KYTE (<?= $sinCategoria ?>)</option>
+                <?php endif; ?>
             </select>
             <?php if ($folders): ?>
             <select name="carpeta" class="form-input" onchange="this.form.submit()" style="max-width:260px;">

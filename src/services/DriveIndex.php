@@ -464,7 +464,7 @@ class DriveIndex
                     $mark->execute([$code]);
                 } else {
                     $brand = $brandOf[$album] ?? '';
-                    $insert->execute([$code, $code, $brand, $brand]);
+                    $insert->execute([$code, $code, $brand, '']); // marca = carpeta; categoría solo de KYTE
                 }
                 $out['changed'] = true;
             }

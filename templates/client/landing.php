@@ -6,10 +6,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Sistema Kino Company SAS V1 — Centro de Contenido</title>
+    <title>Sistema Kino V1 — Centro de Contenido</title>
     <?= shareMetaTags([
-        'title' => 'Catálogo Kino — Sistema Kino Company SAS V1',
-        'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Sistema Kino Company SAS V1.',
+        'title' => 'Catálogo Kino — Sistema Kino V1',
+        'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Sistema Kino V1.',
         'url' => publicBaseUrl() . '/',
     ]) ?>
     <style>
@@ -36,15 +36,15 @@
         <div class="container header-inner">
             <a href="/" class="logo">
                 <span class="logo-icon">SK</span>
-                Sistema Kino Company SAS V1
+                Sistema Kino V1
             </a>
             <div style="display:flex; gap:0.5rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>
                 <?php if (kyteEnabled()): ?><a href="/vender" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">Vender</a><?php endif; ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
                 <a href="/extractor" class="btn btn-sm btn-secondary hdr-extractor" aria-label="Extractor" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Leer un recibo o pedido en PDF"><?= icon('receipt') ?> <span>Extractor</span></a>
-                <a href="/admin/login" class="btn btn-sm btn-secondary"
-                    style="font-size:0.75rem; padding:0.4rem 0.8rem; opacity:0.4;">Admin</a>
+                <a href="<?= homeUrl() ?>" class="btn btn-sm btn-secondary"
+                    style="font-size:0.75rem; padding:0.4rem 0.8rem; opacity:0.4;"><?= currentUser() ? 'Inicio' : 'Entrar' ?></a>
             </div>
         </div>
     </header>

@@ -164,7 +164,7 @@
         if (srvTimer) saveServer(false);
     });
     window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
-    const ro = false; // sin bloqueo: cualquier celular puede alistar el pedido
+    const ro = !!SID && window.CS_RO === true; // empleado sin permiso de alistar: solo consulta (el servidor también lo rechaza)
     // Al volver la señal se sube el avance pendiente
     async function takeLock() { if (dirty && !srvTimer && SID && !isDone) saveServer(false); }
     let isDone = !!(srv && srv.status === 'listo');
@@ -177,20 +177,28 @@
         b.className = 'pb-state ' + (fac ? 'orange' : isDone ? 'green' : 'red');
         b.innerHTML = isDone
             ? (fac ? '🟠 <b>Facturado</b> ' + esc(new Date(srv.invoiced * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) + ' · Pedido listo' : '🟢 <b>Pedido listo</b>') + (srv && srv.who ? ' · chequeó ' + esc(srv.who) : '') + (srv && srv.finished ? ' · ' + esc(new Date(srv.finished * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) : '').replace(/\.$/, '') + '. Revisa los cambios y copia el listado abajo.'
-            : '🔴 <b>Falta alistar.</b> El avance se guarda solo en el servidor: otro celular puede seguirlo.';
+            : '🔴 <b>Falta alistar.</b> ' + (ro ? 'Solo consulta: tu usuario no alista pedidos.' : 'El avance se guarda solo en el servidor: otro celular puede seguirlo.');
         $('pbDone').textContent = isDone ? '📋 Ver listado para copiar' : '✅ Finalizar pedido';
+        const inv = $('pbInv'); // «Facturar» al final (diseño nuevo y con permiso): solo en un pedido listo
+        if (inv) {
+            inv.hidden = !isDone || !SID;
+            inv.textContent = fac ? 'Quitar facturado' : 'Facturar';
+            inv.className = 'btn ' + (fac ? 'btn-secondary' : 'btn-primary');
+            $('pbDone').className = 'btn ' + (inv.hidden ? 'btn-primary' : 'btn-secondary');
+        }
         if (typeof drawLock === 'function' && SID) drawLock(null);
         drawCopy();
     }
     if (srv && Array.isArray(srv.lines) && srv.lines.length) {
         // Pedido por alistar: el nombre es el de ESTE celular (no el del último que guardó, para que el bloqueo diga quién es quién)
-        lines = srv.lines; who = srv.status === 'listo' ? (srv.who || '') : ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
+        lines = srv.lines; who = srv.status === 'listo' ? (srv.who || '') : (window.CS_USER || ''); uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
         try { if (!who) { const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null'); if (s && s.who) who = s.who; } } catch (e) { /* sin guardado */ }
     } else try {
         const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null');
         if (s && s.key === KEY && Array.isArray(s.lines) && s.lines.length) { lines = s.lines; who = s.who || ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0); }
         else if (s && s.who) who = s.who; // el nombre de quien chequea se recuerda entre pedidos
     } catch (e) { /* sin guardado */ }
+    if (window.CS_USER && !isDone) who = window.CS_USER; // con usuario propio, el nombre es el de la cuenta
 
     // Avance sin subir (se cortó la señal o se cerró la página antes de que el servidor lo confirmara)
     if (SID && srv && srv.status !== 'listo') {
@@ -227,6 +235,31 @@
         return { t: 'Completo', c: 'green' };
     }
     const sub = (l) => l.price == null ? null : l.price * l.qty;
+    // Pedido de Vender: descuento, envío, anticipo y saldo salen del pedido (misma cuenta que el servidor).
+    const com = () => (srv && srv.commercial) || null;
+    const comRows = (fin) => {
+        const c = com();
+        if (!c) return [];
+        const old = comStale ? [['Aviso', 'Sin conexión: estos valores podrían estar desactualizados']] : [];
+        return old.concat([[c.disc ? 'Alistado con ' + c.disc + ' % + envío' : 'Alistado + envío', money(Math.round(fin * (1 - c.disc / 100)) + c.delivery)],
+            ['Total del pedido', money(c.total)], ['Anticipo', money(c.deposit)], [c.balance < 0 ? 'Saldo a favor' : 'Saldo', money(Math.abs(c.balance))]]);
+    };
+    // Antes del PDF: valores del pedido recién leídos del servidor. Sin respuesta, se usan los guardados y se advierte.
+    let comStale = false;
+    async function refreshCom() {
+        try {
+            const r = await fetch('/pedidos-alistar/api/' + SID, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+            if (r.status === 404) throw Object.assign(new Error('el pedido fue cancelado'), { gone: true });
+            const j = await r.json();
+            if (!r.ok || !j.commercial) throw new Error('sin respuesta');
+            srv.commercial = j.commercial;
+            comStale = false;
+        } catch (e) {
+            if (e.gone) throw e;
+            comStale = true;
+        }
+        drawTotal();
+    }
     function totals() {
         let orig = 0, fin = 0, noPrice = 0;
         lines.forEach((l) => {
@@ -254,6 +287,7 @@
             if (l.checked) units += l.qty;
             const s = sub(l); if (l.checked && s != null) ready += s;
         });
+        $('pbProg').style.setProperty('--p', (unitsAll ? Math.min(100, Math.round(units * 100 / unitsAll)) : 0) + '%'); // barra de avance del diseño nuevo
         $('pbProg').innerHTML = '<div class="pb-sum"><div>Productos <b>' + done + ' de ' + lines.length + '</b></div>' +
             '<div><mark class="pb-units">Unidades <b>' + units + ' de ' + unitsAll + '</b></mark></div>' +
             '<div>Alistado <b>' + money(ready) + '</b> de ' + money(pdfTotal()) + ' (PDF)</div></div>' +
@@ -447,15 +481,18 @@
     }
     function drawTotal() {
         const t = totals(), d = t.fin - t.orig;
+        $('pbPdfBtn').hidden = !(isDone && com()); // PDF con los valores del pedido de Vender
         $('pbTotal').innerHTML = '<div><span>Total del PDF</span>' + money(pdfTotal()) + '</div><div><span>Total original (suma de líneas)</span>' + money(t.orig) + '</div>' +
             '<div><span>Total final</span><b class="big">' + money(t.fin) + '</b></div>' +
             '<div><span>Diferencia</span><b class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + money(Math.abs(d)) + '</b></div>' +
+            comRows(t.fin).map((r) => '<div><span>' + esc(r[0]) + '</span>' + r[1] + '</div>').join('') +
             (t.noPrice ? '<div><span>Atención</span>' + t.noPrice + ' ítem(s) sin precio no suman</div>' : '');
     }
     function drawFin() {
         const pend = lines.filter((l) => !l.checked).length;
         $('pbDone').disabled = !isDone && (pend > 0 || !who.trim());
         $('pbDone').title = pend ? 'Faltan ' + pend + ' por chequear' : (!who.trim() ? 'Escribe quién chequea' : '');
+        if (ro) { $('pbDone').disabled = !isDone; msg(isDone ? 'Pedido listo.' : 'Solo consulta: tu usuario no alista pedidos.'); return; }
         if (!$('pbMsg').dataset.keep) msg(isDone ? 'Pedido listo.' : pend ? 'Faltan ' + pend + ' ítem(s) por chequear.' : !who.trim() ? 'Escribe el nombre de quien chequea.' : 'Listo para finalizar.');
     }
     const refresh = () => { save(); drawProg(); drawList(); drawCopy(); };
@@ -739,6 +776,7 @@
         });
         y += 4; if (y > 280) { doc.addPage(); y = 14; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Total final: ' + money(t.fin) + '   (original ' + money(t.orig) + ')', W - M, y, { align: 'right' });
+        comRows(t.fin).forEach((r) => { y += 5; if (y > 288) { doc.addPage(); y = 14; } doc.text(T(r[0] + ': ' + r[1]), W - M, y, { align: 'right' }); });
         const n = doc.getNumberOfPages();
         for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120); doc.text('Pág. ' + p + ' de ' + n, W - M, 292, { align: 'right' }); }
         return new File([doc.output('blob')], defName() + '.pdf', { type: 'application/pdf' });
@@ -777,6 +815,17 @@
     $('pbDown').addEventListener('click', () => KP.download(outFile(), msg));
     $('pbShare').addEventListener('click', () => KP.share(outFile(), 'Pedido finalizado', msg));
 
+    $('pbPdfBtn').addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        try {
+            await refreshCom();
+            pdfFile = await build(); $('pbName').value = defName(); await showPreview();
+            msg(comStale ? '⚠️ Sin conexión: los valores del PDF podrían estar desactualizados.' : '');
+            if (comStale) alert('Sin conexión: los valores del PDF (total, anticipo y saldo) podrían estar desactualizados.');
+        } catch (e) { msg('⚠️ No se pudo armar el PDF: ' + (e && e.message ? e.message : e)); }
+        busy = false;
+    });
     $('pbDone').addEventListener('click', async () => {
         if (busy) return;
         if (!isDone) {
@@ -792,13 +841,32 @@
         }
         drawCopy(); $('pbChgBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
+    // Misma marca que en la lista de Pedidos bodega (verde → naranja, y se puede quitar)
+    if ($('pbInv')) $('pbInv').addEventListener('click', async () => {
+        if (busy || !isDone) return;
+        const b = $('pbInv'), on = !(srv && srv.invoiced);
+        $('pbMsg').dataset.keep = '1';
+        if (offline || !navigator.onLine) { msg('📴 Sin señal: para facturar hace falta señal.'); return; }
+        busy = true; b.disabled = true;
+        try {
+            if (dirty) await saveServer(false); // primero sube el último cambio del pedido
+            if (dirty) throw new Error('no se pudo guardar el último cambio del pedido; inténtalo de nuevo.');
+            const r = await fetch('/pedidos-alistar/api/' + SID + '/facturado', { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' }, body: JSON.stringify({ on }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+            srv.invoiced = j.order.invoiced; srv.invoiced_by = j.order.invoiced_by;
+            setStatus('listo');
+            msg(on ? '🟠 Pedido facturado: ya está en «Facturados».' : '🟢 Se quitó la marca de facturado.');
+        } catch (e) { msg('⚠️ ' + (e && e.message ? e.message : e)); }
+        busy = false; b.disabled = false;
+    });
 
     // ---- Arranque ----
     $('pbBody').hidden = false; $('pbFin').hidden = false;
     setStatus(isDone ? 'listo' : 'pendiente');
     drawOrder(); drawProg(); drawList();
-    if (SID && !isDone) {
-    }
+    if (ro) { $('pbList').inert = true; $('pbAddBox').hidden = true; $('pbWho').disabled = true; }
     if (offline) { wasOffline = true; }
     drawNet();
     // Sin señal (Etapa 4): service worker que guarda la página, los scripts y las fotos para poder abrir el pedido sin internet

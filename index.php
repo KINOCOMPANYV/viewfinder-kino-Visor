@@ -24,6 +24,7 @@ require_once __DIR__ . '/config/app.php';
 require_once __DIR__ . '/src/helpers.php';
 require_once __DIR__ . '/src/services/ErrorLog.php';
 ErrorLog::install(); // errores de PHP → tabla app_errors (Admin → 🧾 Registro)
+restoreStaffSession(); // empleado con «Recordarme en este equipo»
 
 // ============================================================
 // CORS — permitir llamadas desde orígenes configurados
@@ -160,6 +161,21 @@ if ($uri === '/' || $uri === '') {
     exit;
 }
 
+// Vista previa de la tienda de V2. La página y su API exigen la misma sesión.
+if ($uri === '/tienda' || $uri === '/api/tienda') {
+    requireAdmin();
+    session_write_close();
+    header('Cache-Control: private, no-store');
+    if ($method !== 'GET') {
+        header('Allow: GET');
+        http_response_code(405);
+        exit;
+    }
+    checkRateLimit(120);
+    include __DIR__ . '/src/controllers/tienda.php';
+    exit;
+}
+
 if ($uri === '/buscar' || $uri === '/search') {
     // Búsqueda de productos
     session_write_close();
@@ -249,6 +265,38 @@ if (preg_match('#^/c/([A-Za-z0-9]{6,16})(?:/(actualizar|desactivar))?$#', $uri, 
     exit;
 }
 
+// Entrada única (admin y empleados). /admin/login y /vender/entrar quedan por los enlaces guardados.
+if (in_array($uri, ['/entrar', '/admin/login', '/vender/entrar'], true)) {
+    if ($method === 'POST') {
+        include __DIR__ . '/src/controllers/admin_login.php';
+    } elseif (currentUser()) {
+        redirect(homeUrl());
+    } else {
+        include __DIR__ . '/templates/admin/login.php';
+    }
+    exit;
+}
+
+if ($uri === '/salir' || $uri === '/admin/logout') {
+    logout();
+    redirect('/entrar');
+}
+
+// Inicio y clave de cada empleado (el admin usa /admin y cambia su clave en Railway)
+if ($uri === '/hoy' || $uri === '/mi-clave') {
+    if (isAdminLoggedIn()) redirect('/admin');
+    if (!staffUser()) denyAccess();
+    include __DIR__ . ($uri === '/hoy' ? '/templates/admin/hoy.php' : '/src/controllers/my_password.php');
+    exit;
+}
+
+// Pedidos reales (fase 3). Apagado salvo kyteOrdersEnabled().
+if ($uri === '/api/pedidos' && kyteOrdersEnabled()) {
+    checkRateLimit(180);
+    include __DIR__ . '/src/controllers/api_pedidos.php';
+    exit;
+}
+
 // Productos / Vender estilo KYTE (y modo Inventario para el admin, que comparte buscador)
 if ($uri === '/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inventario' || kyteInventoryEnabled())) {
     include __DIR__ . '/templates/client/vender.php';
@@ -261,7 +309,7 @@ if ($uri === '/api/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inven
     exit;
 }
 
-// Inventario por ubicaciones y conteo físico (plan v1.1, fase 2). Solo admin y con KINO_KYTE_INVENTARIO=1.
+// Inventario por ubicaciones y conteo físico (plan v1.1, fase 2). Permiso de inventario y KINO_KYTE_INVENTARIO=1.
 if ($uri === '/api/inventario' && kyteInventoryEnabled()) {
     checkRateLimit(240);
     include __DIR__ . '/src/controllers/api_inventario.php';
@@ -479,22 +527,29 @@ if (preg_match('#^/enviar-catalogo/foto/([a-zA-Z0-9_-]+)$#', $uri, $matches)) {
 
 if ($uri === '/admin' || $uri === '/admin/') {
     requireAdmin();
+    include __DIR__ . (adminUiV2() ? '/templates/admin/hoy.php' : '/templates/admin/dashboard.php');
+    exit;
+}
+
+// Tablero de siempre (con KINO_UI_V2=1, /admin abre «Hoy»)
+if ($uri === '/admin/tablero') {
+    requireAdmin();
     include __DIR__ . '/templates/admin/dashboard.php';
     exit;
 }
 
-if ($uri === '/admin/login') {
-    if ($method === 'POST') {
-        include __DIR__ . '/src/controllers/admin_login.php';
-    } else {
-        include __DIR__ . '/templates/admin/login.php';
-    }
-    exit;
+// Cambiar entre diseño nuevo y anterior en este equipo (solo apariencia)
+if ($uri === '/admin/vista') { // solo una cookie de apariencia: también la usa un equipo de bodega sin usuario
+    setcookie('kino_vista', ($_GET['v'] ?? '') === 'clasica' ? 'clasica' : 'nueva', [
+        'expires' => time() + 31536000, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
+    ]);
+    redirect(isAdminLoggedIn() ? '/admin' : '/pedidos-alistar');
 }
 
-if ($uri === '/admin/logout') {
-    session_destroy();
-    redirect('/admin/login');
+if ($uri === '/admin/usuarios') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_users.php';
+    exit;
 }
 
 if ($uri === '/admin/products') {
@@ -545,6 +600,30 @@ if ($uri === '/admin/hoja') {
     exit;
 }
 
+if (in_array($uri, ['/admin/manifiestos', '/admin/manifiestos/buscar', '/admin/manifiestos/pdf'], true)) {
+    requireAdmin();
+    header('Cache-Control: private, no-store');
+    require_once __DIR__ . '/src/services/KinoTrace.php';
+    if (!KinoTrace::configured()) {
+        http_response_code(404);
+        exit;
+    }
+    $manifAction = basename($uri);
+    $allowed = $manifAction === 'buscar' ? 'POST' : 'GET';
+    if ($method !== $allowed) {
+        header('Allow: ' . $allowed);
+        http_response_code(405);
+        exit;
+    }
+    if ($manifAction === 'manifiestos') {
+        include __DIR__ . '/templates/admin/manifiestos.php';
+    } else {
+        session_write_close();
+        include __DIR__ . '/src/controllers/manifiestos_api.php';
+    }
+    exit;
+}
+
 if ($uri === '/admin/shopify') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_shopify.php';
@@ -552,7 +631,7 @@ if ($uri === '/admin/shopify') {
 }
 
 if ($uri === '/admin/inventario') {
-    requireAdmin();
+    requirePerm('inventory');
     include __DIR__ . '/src/controllers/admin_inventory.php';
     exit;
 }

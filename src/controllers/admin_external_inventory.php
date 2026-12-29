@@ -16,11 +16,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         if (($_POST['accion'] ?? '') === 'consultar') {
             @set_time_limit(240); // la lectura completa tarda unos 10 s; con reintento, más
-            redirect('/admin/inventario-externo?consulta=' . ExternalInventory::run($db, (string) ($_POST['modo'] ?? ''), (string) ($_POST['caso'] ?? ''), ADMIN_USER));
+            redirect('/admin/inventario-externo?consulta=' . ExternalInventory::run($db, (string) ($_POST['modo'] ?? ''), (string) ($_POST['caso'] ?? ''), userName()));
         }
         throw new RuntimeException('Acción desconocida.');
     } catch (\Throwable $e) {
-        $error = $e instanceof RuntimeException && !$e instanceof PDOException ? $e->getMessage() : 'No se pudo guardar. Si el visor se acaba de actualizar, espera un minuto (migración 049).';
+        $error = $e instanceof RuntimeException && !$e instanceof PDOException ? $e->getMessage() : 'No se pudo guardar. Si el visor se acaba de actualizar, espera un minuto (migración 051).';
     }
 }
 
@@ -34,7 +34,7 @@ try {
     $run = $id ? ExternalInventory::find($db, $id) : null;
     if ($id && !$run) $error ??= 'No encontré esa consulta.';
 } catch (PDOException $e) {
-    $error ??= 'Falta la tabla de consultas (migración 049): se crea al reiniciar el visor.';
+    $error ??= 'Falta la tabla de consultas (migración 051): se crea al reiniciar el visor.';
 }
 $result = $run ? json_decode((string) $run['result_json'], true) : null;
 $num = fn($x) => $x === null ? '—' : number_format((float) $x, 0, ',', '.');
@@ -93,24 +93,18 @@ $link = fn(string $ver, int $p = 1, ?string $c = null) => e('/admin/inventario-e
 $missing = SysPlusApi::missing();
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= adminUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Inventario externo · Admin Sistema Kino Company SAS V1</title>
+    <title>Inventario externo · Admin Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
 </head>
 
-<body>
-    <header class="header">
-        <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
-            <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
-        </div>
-    </header>
+<?php $adminNav = 'externo'; include __DIR__ . '/../../templates/admin/partials/header.php'; ?>
 
     <main class="container pb-main">
         <?php $adminNav = 'externo'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
