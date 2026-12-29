@@ -545,6 +545,30 @@ if ($uri === '/admin/hoja') {
     exit;
 }
 
+if (in_array($uri, ['/admin/manifiestos', '/admin/manifiestos/buscar', '/admin/manifiestos/pdf'], true)) {
+    requireAdmin();
+    header('Cache-Control: private, no-store');
+    require_once __DIR__ . '/src/services/KinoTrace.php';
+    if (!KinoTrace::configured()) {
+        http_response_code(404);
+        exit;
+    }
+    $manifAction = basename($uri);
+    $allowed = $manifAction === 'buscar' ? 'POST' : 'GET';
+    if ($method !== $allowed) {
+        header('Allow: ' . $allowed);
+        http_response_code(405);
+        exit;
+    }
+    if ($manifAction === 'manifiestos') {
+        include __DIR__ . '/templates/admin/manifiestos.php';
+    } else {
+        session_write_close();
+        include __DIR__ . '/src/controllers/manifiestos_api.php';
+    }
+    exit;
+}
+
 if ($uri === '/admin/shopify') {
     requireAdmin();
     include __DIR__ . '/src/controllers/admin_shopify.php';
