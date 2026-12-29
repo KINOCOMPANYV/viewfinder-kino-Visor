@@ -12,7 +12,7 @@ $remTpl = RemisionTemplate::forPublic(RemisionTemplate::load(getDB()));
 $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= teamUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
@@ -90,6 +90,7 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
     </style>
 </head>
 
+<?php $ui2 = teamUiV2(); if ($ui2): $adminNav = 'extractor'; include __DIR__ . '/../admin/partials/header.php'; else: ?>
 <body>
     <header class="header">
         <div class="container header-inner">
@@ -100,9 +101,10 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
             </div>
         </div>
     </header>
+<?php endif; ?>
 
     <main class="container ol-main" style="padding-top:2rem; padding-bottom:9rem; max-width:900px;">
-        <?= breadcrumbs([['Extractor', '/extractor'], ['Lista Bodega', null]]) ?>
+        <?= $ui2 ? '<a class="v2-back" href="/extractor">Extractor</a>' : breadcrumbs([['Extractor', '/extractor'], ['Lista Bodega', null]]) ?>
         <h1 id="olTitle" style="font-size:1.5rem; margin-bottom:1rem;">🧾 Lista Bodega</h1>
         <?php if (isAdminLoggedIn()): ?>
             <p class="ol-help ol-tpl-link"><a href="/admin/remision">✏️ Editar plantilla de la Cotización (logos, pie, colores)</a></p>
@@ -180,7 +182,7 @@ $olJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/order_list.js');
             } catch (x) { m.textContent = '⚠️ No se pudo enviar (' + (x && x.message ? x.message : x) + ').'; b.disabled = false; }
         });
     </script>
-    <?php $mnavActive = 'enviar'; include __DIR__ . '/../partials/mobile_nav.php'; ?>
+    <?php $mnavActive = 'enviar'; if (!$ui2) include __DIR__ . '/../partials/mobile_nav.php'; ?>
 </body>
 
 </html>

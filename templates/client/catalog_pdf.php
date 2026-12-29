@@ -13,7 +13,7 @@ $q = $fromFilter && is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 $filters = $fromFilter ? catalogFiltersFromRequest($_GET) : catalogFiltersFromRequest([]);
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= teamUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
@@ -26,6 +26,7 @@ $filters = $fromFilter ? catalogFiltersFromRequest($_GET) : catalogFiltersFromRe
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
 </head>
 
+<?php $ui2 = teamUiV2(); if ($ui2): $adminNav = 'catalogo_pdf'; $v2Body = ['cp-page']; include __DIR__ . '/../admin/partials/header.php'; else: ?>
 <body class="cp-page">
     <header class="header">
         <div class="container header-inner">
@@ -36,10 +37,11 @@ $filters = $fromFilter ? catalogFiltersFromRequest($_GET) : catalogFiltersFromRe
             </div>
         </div>
     </header>
+<?php endif; ?>
 
     <main class="container cp-main">
-        <?= breadcrumbs([['Mi selección', '/mi-seleccion'], ['Catálogo en PDF', null]], 'cpCrumbs') ?>
-        <h1 class="ms-title">📄 Catálogo en PDF <span id="cpCount"></span></h1>
+        <?= $ui2 ? '<div id="cpCrumbs"><a class="v2-back" href="/mi-seleccion">Mi selección</a></div>' : breadcrumbs([['Mi selección', '/mi-seleccion'], ['Catálogo en PDF', null]], 'cpCrumbs') ?>
+        <h1 class="ms-title"><?= $ui2 ? '' : '📄 ' ?>Catálogo en PDF <span id="cpCount"></span></h1>
         <p class="ms-help">Elige colores y textos, revisa el precio de cada código (o quítalos) y, si quieres, escribe otra
             información debajo: si la dejas vacía, no sale nada. Todo se arma <strong>en este dispositivo</strong> y lo que escribes se
             recuerda aquí para la próxima vez.</p>
@@ -170,7 +172,7 @@ $filters = $fromFilter ? catalogFiltersFromRequest($_GET) : catalogFiltersFromRe
     <script src="/assets/vendor/jspdf-4.2.1.umd.min.js" defer></script>
     <script src="/assets/js/pdf_shared.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/catalog_pdf.js?v=<?= APP_VERSION ?>" defer></script>
-    <?php $mnavActive = 'enviar'; include __DIR__ . '/../partials/mobile_nav.php'; ?>
+    <?php $mnavActive = 'enviar'; if (!$ui2) include __DIR__ . '/../partials/mobile_nav.php'; ?>
 </body>
 
 </html>

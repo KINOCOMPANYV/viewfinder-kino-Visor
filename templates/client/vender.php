@@ -25,6 +25,11 @@ $more = [
     [homeUrl(), 'sliders', currentUser() ? 'Inicio (Hoy)' : 'Entrar'],
 ];
 $title = $inv ? 'Inventario' : $titles[$view];
+$ui2 = teamUiV2(); // menú lateral y colores del diseño nuevo; si no, el menú propio de /vender
+$bodyData = 'data-view="' . $view . '" data-maxdisc="' . ($real ? Orders::maxDiscount($user) : ($admin ? 100 : 10)) . '"'
+    . ($inv || $real ? ' data-csrf="' . e(csrfToken()) . '"' : '')
+    . ($real ? ' data-user="' . (int) $user['id'] . '"' . ($admin ? ' data-admin="1"' : '') . (Orders::can($user, 'edit') ? ' data-edit="1"' : '')
+        . (Orders::can($user, 'cancel') ? ' data-cancel="1"' : '') . (Orders::can($user, 'invoice') ? ' data-invoice="1"' : '') : '');
 ?><!DOCTYPE html>
 <html lang="es" data-default-theme="light">
 <head>
@@ -38,7 +43,10 @@ $title = $inv ? 'Inventario' : $titles[$view];
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
     <link rel="stylesheet" href="/assets/css/vender.css?v=<?= APP_VERSION ?>">
 </head>
-<body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $real ? Orders::maxDiscount($user) : ($admin ? 100 : 10) ?>"<?= $inv || $real ? ' data-csrf="' . e(csrfToken()) . '"' : '' ?><?= $real ? ' data-user="' . (int) $user['id'] . '"' . ($admin ? ' data-admin="1"' : '') . (Orders::can($user, 'edit') ? ' data-edit="1"' : '') . (Orders::can($user, 'cancel') ? ' data-cancel="1"' : '') . (Orders::can($user, 'invoice') ? ' data-invoice="1"' : '') : '' ?>>
+<?php if ($ui2): $adminNav = $inv ? 'inventario' : 'vender'; $v2Body = ['ky' . ($inv ? ' ky-inv' : ''), $bodyData]; include __DIR__ . '/../admin/partials/header.php'; ?>
+<div class="ky-shell">
+<?php else: ?>
+<body class="ky<?= $inv ? ' ky-inv' : '' ?>" <?= $bodyData ?>>
 <div class="ky-shell">
     <aside class="ky-side" id="kySide">
         <div class="ky-brand"><b>KINO COMPANY S.A.S</b><span>Sistema Kino V1</span></div>
@@ -55,10 +63,16 @@ $title = $inv ? 'Inventario' : $titles[$view];
         <?php if ($real && !$admin): ?><p class="ky-out-form"><a class="ky-link" href="/salir">Salir (<?= e($user['name']) ?>)</a></p><?php endif; ?>
     </aside>
     <button type="button" class="ky-scrim" id="kyScrim" aria-label="Cerrar menú" hidden></button>
+<?php endif; ?>
 
     <main class="ky-main">
-        <header class="ky-top" data-theme-host>
-            <button type="button" class="ky-burger" id="kyBurger" aria-label="Abrir menú" aria-controls="kySide" aria-expanded="false">☰</button>
+        <?php if ($ui2 && !$inv): ?>
+        <nav class="ky-switch ky-views" aria-label="Secciones de Vender">
+            <?php foreach (array_keys($nav) as $k): ?><a href="/vender?v=<?= $k ?>"<?= $k === $view ? ' class="on" aria-current="page"' : '' ?>><?= $titles[$k] ?></a><?php endforeach; ?>
+        </nav>
+        <?php endif; ?>
+        <header class="ky-top"<?= $ui2 ? '' : ' data-theme-host' ?>>
+            <?php if (!$ui2): ?><button type="button" class="ky-burger" id="kyBurger" aria-label="Abrir menú" aria-controls="kySide" aria-expanded="false">☰</button><?php endif; ?>
             <h1><?= e($title) ?></h1>
             <?php if ($inv || !$real): ?><span class="ky-demo"><?= $inv ? 'Modo inventario: tocar la foto solo amplía' : 'Demostración' ?></span><?php endif; ?>
             <span class="ky-total" id="kyTotalN" aria-live="polite"></span>
@@ -142,9 +156,9 @@ $title = $inv ? 'Inventario' : $titles[$view];
         <?php if ($view === 'vender'): ?><button type="button" class="ky-bar" id="kyBar" hidden><span id="kyBarN"></span><b id="kyBarT"></b><span>Ver carrito ›</span></button><?php endif; ?>
     </main>
 </div>
-<nav class="ky-bottom" aria-label="Navegación">
+<?php if (!$ui2): ?><nav class="ky-bottom" aria-label="Navegación">
     <?php foreach ($nav as $k => $ico): ?><a href="/vender?v=<?= $k ?>" class="<?= $k === $view ? 'on' : '' ?>"><?= icon($ico) ?><span><?= $titles[$k] ?></span></a><?php endforeach; ?>
-</nav>
+</nav><?php endif; ?>
 <dialog class="ky-dlg" id="kyDlg"></dialog>
 <?php if ($real): ?><script src="/assets/js/vender_pedidos.js?v=<?= APP_VERSION ?>" defer></script><?php endif; ?>
 <script src="/assets/js/vender.js?v=<?= APP_VERSION ?>" defer></script>

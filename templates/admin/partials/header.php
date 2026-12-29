@@ -5,6 +5,7 @@
  * KINO_UI_V2=1 → menú lateral + barra de celular (adaptado de v2); si no, el encabezado de siempre.
  * Un empleado (staffUser) ve el mismo menú con solo lo que tiene permitido; el servidor lo vuelve a comprobar en cada ruta.
  * Pedidos bodega también lo usa un equipo sin usuario (clave de bodega): menú corto, solo con pantallas que ya puede abrir.
+ * Opcional antes del include: $v2Body = clases y datos extra de <body> ya escapados (['cp-page', 'data-x="1"']).
  */
 $adminNav = $adminNav ?? '';
 if (!adminUiV2()): ?>
@@ -43,19 +44,19 @@ $v2Main[] = ['products', $v2Admin ? '/admin/products' : '/', $v2Admin ? 'Product
 if (userCan('inventory')) $v2Main[] = ['inventario', '/admin/inventario', 'Inventario'];
 
 // Grupos: las pantallas de nav_items.php que no son principales. Una clave nueva sin grupo cae en Configuración.
-$v2Tools = [['', '/extractor', 'Extractor'], ['', '/enviar-catalogo', 'Enviar fotos con lista'], ['', '/catalogo-pdf', 'Catálogo PDF']];
+$v2Tools = [['extractor', '/extractor', 'Extractor'], ['enviar', '/enviar-catalogo', 'Enviar fotos con lista'], ['catalogo_pdf', '/catalogo-pdf', 'Catálogo PDF']];
 $v2Config = [];
 foreach ($adminNavItems as $k => [$href, $label]) {
     if (in_array($k, ['products', 'inventario'], true)) continue;
     if (!$v2Admin && !($k === 'conteo' && userCan('inventory'))) continue; // lo demás es solo del admin
-    $row = [$k, $href, $v2Plain($label)];
-    if ($k === 'dashboard') $row = [$k, '/admin/tablero', 'Tablero anterior'];
-    if ($k === 'pedidos') $row[2] = 'Respaldo de pedidos';
-    if (in_array($k, ['tienda', 'conteo', 'manifiestos', 'agotados', 'shopify'], true)) $v2Tools[] = $row; else $v2Config[] = $row;
+    $v2Row = [$k, $href, $v2Plain($label)];
+    if ($k === 'dashboard') $v2Row = [$k, '/admin/tablero', 'Tablero anterior'];
+    if ($k === 'pedidos') $v2Row[2] = 'Respaldo de pedidos';
+    if (in_array($k, ['tienda', 'conteo', 'manifiestos', 'agotados', 'shopify'], true)) $v2Tools[] = $v2Row; else $v2Config[] = $v2Row;
 }
-$v2Title = ['hoy' => 'Hoy', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega'][$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
+$v2Title = (['hoy' => 'Hoy', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega', 'vender' => 'Vender'] + array_column($v2Tools, 2, 0))[$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
 ?>
-<body class="v2">
+<body class="v2<?= isset($v2Body) ? ' ' . $v2Body[0] : '' ?>"<?= isset($v2Body[1]) ? ' ' . $v2Body[1] : '' ?>>
 <link rel="stylesheet" href="<?= e(assetVersion('/assets/css/v2.css')) ?>">
 <aside class="v2-side" id="v2Side">
     <div class="v2-brand"><a href="<?= $v2Home ?>">KINO COMPANY S.A.S</a><span>Sistema Kino V1</span></div>
@@ -63,12 +64,12 @@ $v2Title = ['hoy' => 'Hoy', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega']
         <?php foreach ($v2Main as [$k, $href, $label]): ?>
             <a class="v2-item<?= $adminNav === $k ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $adminNav === $k ? ' aria-current="page"' : '' ?>><?= $v2Svg($k) ?><?= e($label) ?></a>
         <?php endforeach; ?>
-        <?php foreach ([['herramientas', 'Herramientas', $v2Tools], ['config', 'Configuración', $v2Config]] as [$gk, $gl, $rows]): if (!$rows) continue; $open = in_array($adminNav, array_column($rows, 0), true) && $adminNav !== ''; ?>
-            <details class="v2-group"<?= $open ? ' open' : '' ?>>
-                <summary class="v2-item<?= $open ? ' on' : '' ?>"><?= $v2Svg($gk) ?><?= $gl ?><i class="v2-caret" aria-hidden="true"></i></summary>
+        <?php foreach ([['herramientas', 'Herramientas', $v2Tools], ['config', 'Configuración', $v2Config]] as [$gk, $gl, $v2Rows]): if (!$v2Rows) continue; $v2Open = in_array($adminNav, array_column($v2Rows, 0), true) && $adminNav !== ''; ?>
+            <details class="v2-group"<?= $v2Open ? ' open' : '' ?>>
+                <summary class="v2-item<?= $v2Open ? ' on' : '' ?>"><?= $v2Svg($gk) ?><?= $gl ?><i class="v2-caret" aria-hidden="true"></i></summary>
                 <div class="v2-subs">
-                    <?php foreach ($rows as [$k, $href, $label]): $on = $k !== '' && $k === $adminNav; ?>
-                        <a class="v2-sub-item<?= $on ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $on ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+                    <?php foreach ($v2Rows as [$k, $href, $label]): $v2On = $k !== '' && $k === $adminNav; ?>
+                        <a class="v2-sub-item<?= $v2On ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $v2On ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
                     <?php endforeach; ?>
                 </div>
             </details>

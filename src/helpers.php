@@ -181,6 +181,15 @@ function adminUiV2(): bool
     return env('KINO_UI_V2', '0') === '1' && ($_COOKIE['kino_vista'] ?? '') !== 'clasica';
 }
 
+/**
+ * Pantallas que también abre un visitante (Extractor, Lista Bodega, Enviar fotos con lista, Catálogo PDF):
+ * el diseño nuevo es solo para el equipo (con usuario o clave de bodega); el visitante ve la página de siempre.
+ */
+function teamUiV2(): bool
+{
+    return adminUiV2() && (currentUser() !== null || hasBodegaKey());
+}
+
 function kyteInventoryEnabled(): bool
 {
     return kyteEnabled() && env('KINO_KYTE_INVENTARIO', '0') === '1';

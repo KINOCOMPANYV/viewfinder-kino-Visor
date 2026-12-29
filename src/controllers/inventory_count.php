@@ -65,7 +65,8 @@ $head = function (string $title) { ?><!DOCTYPE html>
 <meta name="robots" content="noindex, nofollow"><title><?= e($title) ?> · Kino Company</title>
 <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>"><link rel="stylesheet" href="/assets/css/vender.css?v=<?= APP_VERSION ?>">
-</head><body class="ky ky-cnt"><main class="ky-main">
+</head>
+<?php if (teamUiV2()): $adminNav = 'inventario'; $v2Body = ['ky ky-cnt']; include __DIR__ . '/../../templates/admin/partials/header.php'; else: ?><body class="ky ky-cnt"><?php endif; ?><main class="ky-main">
 <?php };
 $nav = '<p class="ky-help"><a href="/vender?v=productos&amp;modo=inventario">← Inventario</a> · <a href="/inventario/conteos">Conteos</a> · <a href="/admin/inventario">Cargas (Admin → Inventario)</a></p>';
 

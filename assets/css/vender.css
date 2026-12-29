@@ -26,7 +26,7 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-search .ico { width: 18px; height: 18px; flex: none; }
 .ky-btn2 { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 44px; min-width: 44px; padding: 0 .8rem; border-radius: 10px; border: 1px solid var(--color-border-hover); background: var(--color-surface); color: inherit; font: inherit; cursor: pointer; }
 .ky-btn2 .ico { width: 17px; height: 17px; }
-.ky-btn2 b { background: var(--color-primary); color: #fff; border-radius: 999px; font-size: .72rem; padding: 0 .45rem; }
+.ky-btn2 b { background: var(--color-primary); color: var(--color-on-primary); border-radius: 999px; font-size: .72rem; padding: 0 .45rem; }
 .ky-filters { display: flex; flex-wrap: wrap; gap: .5rem; padding-top: .6rem; }
 .ky-filters select, .ky-cart input, .ky-cell input { padding: .55rem .6rem; border-radius: 9px; border: 1px solid var(--color-border-hover); background: var(--color-surface); color: inherit; font: inherit; font-size: .88rem; }
 .ky-link { border: 0; background: none; color: var(--color-primary); font: inherit; font-size: .88rem; cursor: pointer; padding: .4rem; }
@@ -43,7 +43,7 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-pic > button { display: block; width: 100%; aspect-ratio: 1; border: 0; padding: 0; background: #fff; cursor: pointer; }
 .ky-pic img, .ky-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ky-noimg { display: grid; place-items: center; width: 100%; height: 100%; font-size: .7rem; color: #6e6e73; background: #fff; }
-.ky-q { position: absolute; right: 6px; top: 6px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--color-primary); color: #fff; font-weight: 800; display: grid; place-items: center; }
+.ky-q { position: absolute; right: 6px; top: 6px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--color-primary); color: var(--color-on-primary); font-weight: 800; display: grid; place-items: center; }
 .ky-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .ky-name small { color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
 .ky-tile .ky-name { padding: .45rem .6rem 0; }
@@ -57,7 +57,7 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-detail { flex-basis: 100%; text-align: center; font-size: .8rem; padding: .3rem; }
 .ky-tile .ky-step { padding: .3rem .6rem .6rem; margin-top: auto; }
 .ky-step button { min-width: 38px; height: 38px; border-radius: 9px; border: 1px solid var(--color-border-hover); background: var(--color-surface-2); color: inherit; font: inherit; cursor: pointer; }
-.ky-step .ky-add, .ky-btn { background: var(--color-primary); color: #fff; border: 0; font-weight: 700; }
+.ky-step .ky-add, .ky-btn { background: var(--color-primary); color: var(--color-on-primary); border: 0; font-weight: 700; }
 .ky-step .ky-add { width: 100%; }
 
 /* Vista lista */
@@ -99,7 +99,7 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-demo { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; border: 1px solid var(--color-primary); color: var(--color-primary); border-radius: 999px; padding: 0 .5rem; }
 .ky-switch { display: inline-flex; border: 1px solid var(--color-border-hover); border-radius: 10px; overflow: hidden; }
 .ky-switch a { padding: .4rem .8rem; font-size: .88rem; color: var(--color-text); background: var(--color-surface); }
-.ky-switch a.on { background: var(--color-primary); color: #fff; font-weight: 700; }
+.ky-switch a.on { background: var(--color-primary); color: var(--color-on-primary); font-weight: 700; }
 .ky-side hr { border: 0; border-top: 1px solid rgba(255,255,255,.1); margin: .4rem 0; }
 .ky-card { display: flex; align-items: center; gap: .8rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; padding: .7rem .9rem; margin-bottom: .5rem; }
 .ky-card div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -109,8 +109,8 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-dlg { margin: auto; width: min(440px, calc(100vw - 1.5rem)); max-height: 88vh; border: 1px solid var(--color-border-hover); border-radius: 14px; padding: 1.1rem; background: var(--color-surface); color: var(--color-text); }
 .ky-dlg::backdrop { background: rgba(0,0,0,.55); }
 .ky-dlg h2 { font-size: 1.1rem; margin-bottom: .5rem; }
-.ky-dlg .ky-btn { width: 100%; margin-top: .8rem; background: var(--color-primary); color: #fff; }
-.ky-newclient .ky-btn { background: var(--color-primary); color: #fff; }
+.ky-dlg .ky-btn { width: 100%; margin-top: .8rem; background: var(--color-primary); color: var(--color-on-primary); }
+.ky-newclient .ky-btn { background: var(--color-primary); color: var(--color-on-primary); }
 .ky-x { float: right; border: 0; background: none; color: inherit; font-size: 1.2rem; min-width: 40px; min-height: 40px; cursor: pointer; }
 .ky-summary { list-style: none; padding: 0; margin: .5rem 0; }
 .ky-summary li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--color-border); padding: .3rem 0; }
@@ -154,11 +154,11 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-cnt-qty input { flex: 1; min-width: 0; font-size: 1.6rem; text-align: center; border-radius: 10px; border: 1px solid var(--color-border-hover); background: var(--color-bg); color: inherit; }
 .ky-cnt-marks { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
 .ky-cnt-marks button { font-size: .9rem; min-height: 44px; }
-.ky-cnt-marks button.on { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
-.ky-cnt-card .ky-btn { background: var(--color-primary); color: #fff; width: 100%; margin-top: .6rem; }
+.ky-cnt-marks button.on { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+.ky-cnt-card .ky-btn { background: var(--color-primary); color: var(--color-on-primary); width: 100%; margin-top: .6rem; }
 .ky-cnt-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; }
 .ky-cnt-bar form { display: inline-flex; gap: .5rem; }
-.ky-cnt-bar .ky-btn, .ky-cnt .ky-btn { background: var(--color-primary); color: #fff; display: inline-flex; align-items: center; }
+.ky-cnt-bar .ky-btn, .ky-cnt .ky-btn { background: var(--color-primary); color: var(--color-on-primary); display: inline-flex; align-items: center; }
 .ky-cnt-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .ky-cnt-table th, .ky-cnt-table td { border-bottom: 1px solid var(--color-border); padding: .45rem .4rem; text-align: left; vertical-align: top; }
 .ky-cnt-table img { border-radius: 6px; background: #fff; object-fit: contain; }
@@ -187,7 +187,7 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
     .ky-cart { display: none; position: fixed; inset: 0; width: auto; max-height: none; z-index: 50; border-radius: 0; }
     .ky-cartopen .ky-cart { display: flex; }
     .ky-close { display: block; }
-    .ky-bar { display: flex; position: fixed; left: .7rem; right: .7rem; bottom: 4.4rem; z-index: 30; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 1rem; border: 0; border-radius: 12px; background: var(--color-primary); color: #fff; font: inherit; box-shadow: var(--shadow-lg); }
+    .ky-bar { display: flex; position: fixed; left: .7rem; right: .7rem; bottom: 4.4rem; z-index: 30; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 1rem; border: 0; border-radius: 12px; background: var(--color-primary); color: var(--color-on-primary); font: inherit; box-shadow: var(--shadow-lg); }
     .ky-bottom { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--ky-side); padding-bottom: env(safe-area-inset-bottom); }
     .ky-bottom a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: .45rem 0; font-size: .72rem; color: #b9bdc8; }
     .ky-bottom a.on { color: #fff; box-shadow: inset 0 3px 0 var(--color-primary); }
