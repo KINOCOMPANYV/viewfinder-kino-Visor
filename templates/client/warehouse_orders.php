@@ -79,7 +79,7 @@ $woV2 = adminUiV2();
             </div>
             <div id="woList"><div class="wo-empty">Cargando…</div></div>
         </div>
-        <p class="v2-hint">Alista el pedido y queda en «Listos». Cuando ya lo factures en la otra aplicación, toca «Marcar facturado».</p>
+        <p class="v2-hint">Alista el pedido y queda en «Listos». Cuando ya lo factures en la otra aplicación, ábrelo y toca «Facturar» al final.</p>
     </main>
 <?php else: ?>
 <body>
@@ -137,8 +137,8 @@ $woV2 = adminUiV2();
             const info = fac ? (o.invoiced_by ? 'por ' + esc(o.invoiced_by) : '') + (o.who ? (o.invoiced_by ? ' · ' : '') + 'chequeó ' + esc(o.who) : '')
                 : ok ? (o.who ? 'chequeó ' + esc(o.who) : '') : o.checked + ' de ' + o.items + ' chequeados';
             const next = !ok ? '<a class="btn btn-sm ' + (can.edit ? 'btn-primary' : 'btn-secondary') + '" href="' + href + '">' + (can.edit ? (o.checked > 0 ? 'Seguir alistando' : 'Alistar') : 'Ver') + '</a>'
-                : !can.invoice ? '<a class="btn btn-sm btn-secondary" href="' + href + '">Ver</a>'
-                : '<button type="button" class="btn btn-sm ' + (fac ? 'btn-secondary' : 'btn-primary') + '" data-inv="' + o.id + '" data-on="' + (fac ? 0 : 1) + '">' + (fac ? 'Quitar facturado' : 'Marcar facturado') + '</button>';
+                : can.invoice && !fac ? '<a class="btn btn-sm btn-primary" href="' + href + '">Ver y facturar</a>' // «Facturar» está al final del pedido ya alistado (#pbInv)
+                : '<a class="btn btn-sm btn-secondary" href="' + href + '">Ver</a>';
             return '<tr data-href="' + href + '" class="st-' + st[0] + (o.id === isNew ? ' new' : '') + '">' +
                 '<td class="c-num"><a href="' + href + '">' + esc(o.number || 'Sin número') + '</a></td>' +
                 '<td class="c-cli">' + esc(o.client || '—') + '</td>' +

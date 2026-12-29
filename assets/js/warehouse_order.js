@@ -179,6 +179,13 @@
             ? (fac ? '🟠 <b>Facturado</b> ' + esc(new Date(srv.invoiced * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) + ' · Pedido listo' : '🟢 <b>Pedido listo</b>') + (srv && srv.who ? ' · chequeó ' + esc(srv.who) : '') + (srv && srv.finished ? ' · ' + esc(new Date(srv.finished * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) : '').replace(/\.$/, '') + '. Revisa los cambios y copia el listado abajo.'
             : '🔴 <b>Falta alistar.</b> ' + (ro ? 'Solo consulta: tu usuario no alista pedidos.' : 'El avance se guarda solo en el servidor: otro celular puede seguirlo.');
         $('pbDone').textContent = isDone ? '📋 Ver listado para copiar' : '✅ Finalizar pedido';
+        const inv = $('pbInv'); // «Facturar» al final (diseño nuevo y con permiso): solo en un pedido listo
+        if (inv) {
+            inv.hidden = !isDone || !SID;
+            inv.textContent = fac ? 'Quitar facturado' : 'Facturar';
+            inv.className = 'btn ' + (fac ? 'btn-secondary' : 'btn-primary');
+            $('pbDone').className = 'btn ' + (inv.hidden ? 'btn-primary' : 'btn-secondary');
+        }
         if (typeof drawLock === 'function' && SID) drawLock(null);
         drawCopy();
     }
@@ -833,6 +840,26 @@
             delete $('pbMsg').dataset.keep; drawFin();
         }
         drawCopy(); $('pbChgBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    // Misma marca que en la lista de Pedidos bodega (verde → naranja, y se puede quitar)
+    if ($('pbInv')) $('pbInv').addEventListener('click', async () => {
+        if (busy || !isDone) return;
+        const b = $('pbInv'), on = !(srv && srv.invoiced);
+        $('pbMsg').dataset.keep = '1';
+        if (offline || !navigator.onLine) { msg('📴 Sin señal: para facturar hace falta señal.'); return; }
+        busy = true; b.disabled = true;
+        try {
+            if (dirty) await saveServer(false); // primero sube el último cambio del pedido
+            if (dirty) throw new Error('no se pudo guardar el último cambio del pedido; inténtalo de nuevo.');
+            const r = await fetch('/pedidos-alistar/api/' + SID + '/facturado', { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.CS_CSRF || '', Accept: 'application/json' }, body: JSON.stringify({ on }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+            srv.invoiced = j.order.invoiced; srv.invoiced_by = j.order.invoiced_by;
+            setStatus('listo');
+            msg(on ? '🟠 Pedido facturado: ya está en «Facturados».' : '🟢 Se quitó la marca de facturado.');
+        } catch (e) { msg('⚠️ ' + (e && e.message ? e.message : e)); }
+        busy = false; b.disabled = false;
     });
 
     // ---- Arranque ----

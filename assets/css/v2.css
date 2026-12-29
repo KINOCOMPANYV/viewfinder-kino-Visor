@@ -165,6 +165,7 @@ body.v2 .pb-prog { top: 56px; }
 body.v2 .pb-prog::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 4px; border-radius: 99px; background: linear-gradient(90deg, var(--color-success) var(--p, 0%), var(--color-surface-3) var(--p, 0%)); }
 body.v2 .pb-fin { left: var(--v2-w); }
 body.v2 .pb-fin-row, body.v2 .pb-msg { max-width: 960px; }
+body.v2 #pbInv[hidden] { display: none; }
 body.v2 .pb-item { grid-template-columns: 96px minmax(0, 1fr); padding: 1rem; }
 body.v2 .pb-ph { width: 96px; height: 96px; border-radius: 10px; }
 body.v2 .pb-item.done { border-color: var(--color-success); background: linear-gradient(90deg, rgb(63 185 80 / .1), transparent 60%), var(--color-surface); }
@@ -189,6 +190,8 @@ body.v2 :is(.pb-chg, .pb-total) .up { color: var(--color-orange); }
     body.v2 main.pb-main { padding-bottom: 10rem !important; }
 }
 @media (max-width: 640px) {
+    body.v2 .pb-fin-row:has(#pbInv:not([hidden])) input { flex-basis: 100%; }
+    body.v2 .pb-fin-row:has(#pbInv:not([hidden])) .btn { flex: 1 1 8rem; min-width: 0; padding: .4rem .6rem; font-size: .9rem; line-height: 1.2; }
     body.v2 .pb-item { grid-template-columns: 76px minmax(0, 1fr); padding: .8rem; }
     body.v2 .pb-ph { width: 76px; height: 76px; }
     body.v2 .pb-chk { flex: 1 1 9rem; justify-content: center; }

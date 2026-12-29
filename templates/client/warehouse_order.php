@@ -191,6 +191,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         <div class="pb-fin-row">
             <input type="text" id="pbWho" maxlength="80" placeholder="Chequeado por (nombre)" autocomplete="name" aria-label="Nombre de quien chequea">
             <button type="button" class="btn btn-primary" id="pbDone" disabled>✅ Finalizar pedido</button>
+            <?php if ($pbV2 && (!staffUser() || userCan('invoice'))): ?><button type="button" class="btn btn-primary" id="pbInv" hidden>Facturar</button><?php endif; ?>
         </div>
         <div class="pb-msg" id="pbMsg" aria-live="polite"></div>
     </div>
