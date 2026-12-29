@@ -168,6 +168,13 @@
     // Al volver la señal se sube el avance pendiente
     async function takeLock() { if (dirty && !srvTimer && SID && !isDone) saveServer(false); }
     let isDone = !!(srv && srv.status === 'listo');
+    const openedDone = isDone; // se abrió ya alistado (no se terminó de alistar en esta misma pantalla)
+    function drawInv() { // «Facturar» (diseño nuevo y con permiso): solo al abrir un pedido ya alistado, nunca mientras se alista
+        const inv = $('pbInv');
+        if (!inv) return;
+        inv.hidden = !(SID && isDone && openedDone && lines.every((l) => l.checked));
+        $('pbDone').className = 'btn ' + (inv.hidden ? 'btn-primary' : 'btn-secondary');
+    }
     function setStatus(st) {
         isDone = st === 'listo';
         const b = $('pbState');
@@ -179,12 +186,11 @@
             ? (fac ? '🟠 <b>Facturado</b> ' + esc(new Date(srv.invoiced * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) + ' · Pedido listo' : '🟢 <b>Pedido listo</b>') + (srv && srv.who ? ' · chequeó ' + esc(srv.who) : '') + (srv && srv.finished ? ' · ' + esc(new Date(srv.finished * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) : '').replace(/\.$/, '') + '. Revisa los cambios y copia el listado abajo.'
             : '🔴 <b>Falta alistar.</b> ' + (ro ? 'Solo consulta: tu usuario no alista pedidos.' : 'El avance se guarda solo en el servidor: otro celular puede seguirlo.');
         $('pbDone').textContent = isDone ? '📋 Ver listado para copiar' : '✅ Finalizar pedido';
-        const inv = $('pbInv'); // «Facturar» al final (diseño nuevo y con permiso): solo en un pedido listo
+        const inv = $('pbInv');
         if (inv) {
-            inv.hidden = !isDone || !SID;
             inv.textContent = fac ? 'Quitar facturado' : 'Facturar';
             inv.className = 'btn ' + (fac ? 'btn-secondary' : 'btn-primary');
-            $('pbDone').className = 'btn ' + (inv.hidden ? 'btn-primary' : 'btn-secondary');
+            drawInv();
         }
         if (typeof drawLock === 'function' && SID) drawLock(null);
         drawCopy();
@@ -489,6 +495,7 @@
             (t.noPrice ? '<div><span>Atención</span>' + t.noPrice + ' ítem(s) sin precio no suman</div>' : '');
     }
     function drawFin() {
+        drawInv(); // desmarcar o agregar un producto es volver a alistar
         const pend = lines.filter((l) => !l.checked).length;
         $('pbDone').disabled = !isDone && (pend > 0 || !who.trim());
         $('pbDone').title = pend ? 'Faltan ' + pend + ' por chequear' : (!who.trim() ? 'Escribe quién chequea' : '');
