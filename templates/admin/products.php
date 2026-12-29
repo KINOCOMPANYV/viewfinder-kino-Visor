@@ -123,6 +123,9 @@
                 <?php foreach ($categories as $c): ?>
                     <option value="<?= e($c['category']) ?>" <?= $filters['categoria'] === $c['category'] ? 'selected' : '' ?>><?= e($c['category']) ?> (<?= $c['n'] ?>)</option>
                 <?php endforeach; ?>
+                <?php if ($sinCategoria): ?>
+                    <option value="__sin__" <?= $filters['categoria'] === '__sin__' ? 'selected' : '' ?>>Sin categoría KYTE (<?= $sinCategoria ?>)</option>
+                <?php endif; ?>
             </select>
             <?php if ($folders): ?>
             <select name="carpeta" class="form-input" onchange="this.form.submit()" style="max-width:260px;">

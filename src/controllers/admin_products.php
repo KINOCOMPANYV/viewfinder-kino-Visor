@@ -61,6 +61,7 @@ $summary = $db->query(
 )->fetch();
 $brands = $db->query("SELECT brand, COUNT(*) AS n FROM products WHERE brand <> '' GROUP BY brand ORDER BY brand")->fetchAll();
 $categories = $db->query("SELECT category, COUNT(*) AS n FROM products WHERE category <> '' GROUP BY category ORDER BY category")->fetchAll();
+$sinCategoria = (int) $db->query("SELECT COUNT(*) FROM products WHERE category IS NULL OR category = ''")->fetchColumn();
 
 // Carpetas de Drive para el filtro (ruta «Marca › Subcarpeta»), las mismas que en el catálogo público
 $folders = catalogFolderOptions($db);
