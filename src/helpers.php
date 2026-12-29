@@ -435,15 +435,45 @@ function showWholesalePublic(): bool
     return appSetting('show_wholesale', '0') === '1';
 }
 
+/** ¿El precio público sale de PRICE de la Hoja master? (decisión del dueño 2026-12-29; se activa en Admin → Precios tras la vista previa) */
+function priceFromSheet(): bool
+{
+    return appSetting('price_source', 'sys') === 'hoja';
+}
+
+/** Precio mayorista en SQL. Con la Hoja master: solo PRICE (vacío = sin precio). Antes: Precio SYS y, si falta, PRICE. */
+function wholesaleSql(bool $fromSheet): string
+{
+    return $fromSheet ? "NULLIF(price_wholesale, 0)" : "COALESCE(NULLIF(sys_price, 0), NULLIF(price_wholesale, 0))";
+}
+
+/** Qué precios cambiarían al usar esa fuente, sin escribir nada. Los editados a mano no cuentan (no se tocan). */
+function pricePreview(PDO $db, float $mult, bool $fromSheet, int $examples = 20): array
+{
+    $new = "COALESCE(ROUND(" . wholesaleSql($fromSheet) . " * " . (float) $mult . "), 0)";
+    $from = "FROM products WHERE price_manual = 0 AND NOT (price_suggested <=> $new)";
+    $visible = "(archived = 0 AND cover_image_url > '')";
+    $out = $db->query("SELECT COUNT(*) total, COALESCE(SUM($visible), 0) visibles,
+        COALESCE(SUM(price_suggested > 0 AND $new > price_suggested), 0) suben,
+        COALESCE(SUM($new > 0 AND $new < price_suggested), 0) bajan,
+        COALESCE(SUM(price_suggested > 0 AND $new = 0), 0) quedan_sin,
+        COALESCE(SUM(COALESCE(price_suggested, 0) = 0 AND $new > 0), 0) ganan $from")->fetch(PDO::FETCH_ASSOC);
+    $out = array_map('intval', $out);
+    $out['ejemplos'] = $db->query("SELECT sku, price_suggested AS antes, $new AS despues $from
+        ORDER BY $visible DESC, ABS($new - COALESCE(price_suggested, 0)) DESC, sku LIMIT " . (int) $examples)->fetchAll(PDO::FETCH_ASSOC);
+    $out['manuales'] = (int) $db->query("SELECT COUNT(*) FROM products WHERE price_manual = 1")->fetchColumn();
+    return $out;
+}
+
 /**
- * Precio que ve el público = precio mayorista (Precio SYS; si falta, la columna PRICE de la Hoja master) × multiplicador.
+ * Precio que ve el público = precio mayorista (wholesaleSql) × multiplicador.
  * No toca los precios editados a mano en el admin (price_manual = 1). Sin precio mayorista → 0 («Sin precio en tabla»).
  * @return int productos cuyo precio cambió
  */
-function recomputePublicPrices(PDO $db, ?float $mult = null): int
+function recomputePublicPrices(PDO $db, ?float $mult = null, ?bool $fromSheet = null): int
 {
     $mult = $mult ?? priceMultiplier();
-    $w = "COALESCE(NULLIF(sys_price, 0), NULLIF(price_wholesale, 0))";
+    $w = wholesaleSql($fromSheet ?? priceFromSheet());
     $st = $db->prepare(
         "UPDATE products SET price_suggested = COALESCE(ROUND({$w} * ?), 0), price_sheet = COALESCE(ROUND({$w} * ?), 0)
          WHERE price_manual = 0 AND (NOT (price_suggested <=> COALESCE(ROUND({$w} * ?), 0)) OR NOT (price_sheet <=> COALESCE(ROUND({$w} * ?), 0)))"
