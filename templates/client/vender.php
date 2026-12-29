@@ -1,19 +1,18 @@
 <?php
 /**
  * /vender: pantallas tipo KYTE con identidad KINO (plan docs/PLAN_KINO_UNIFICADO.md, fase 1).
- *   ?v=vender (por defecto) | productos | pedidos | clientes;  ?v=productos&modo=inventario (admin)
+ *   ?v=vender (por defecto) | productos | pedidos | clientes;  ?v=productos&modo=inventario (permiso de inventario)
  * DEMOSTRACIÓN: carrito, pedidos y clientes viven solo en este navegador. Inventario (fase 2) guarda ubicaciones y traslados
  * en el servidor (/api/inventario) sin cambiar STOCK de la Hoja master.
  */
 $admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
-if ($inv) requireAdmin();
+if ($inv) requirePerm('inventory');
 $real = !$inv && kyteOrdersEnabled(); // fase 3: pedidos reales, solo con sesión
 $user = $real ? kinoUser() : null;
-if ($real && !$user) redirect('/vender/entrar');
+if ($real && !$user) denyAccess();
 if ($real) require_once __DIR__ . '/../../src/services/Orders.php';
 $titles = ['vender' => 'Vender', 'productos' => 'Productos', 'pedidos' => 'Pedidos', 'clientes' => 'Clientes'];
-if ($real && $admin) $titles['vendedores'] = 'Vendedores';
 $view = $inv ? 'productos' : (isset($titles[$_GET['v'] ?? '']) ? $_GET['v'] : 'vender');
 $list = $view === 'vender' || $view === 'productos'; // vistas con buscador
 $nav = ['vender' => 'receipt', 'pedidos' => 'clipboard', 'productos' => 'image', 'clientes' => 'star'];
@@ -23,7 +22,7 @@ $more = [
     ['/catalogo-pdf', 'image', 'Catálogo PDF'],
     ['/extractor', 'receipt', 'Extractor'],
     ['/', 'folder', 'Catálogo público'],
-    [$admin ? '/admin' : '/admin/login', 'sliders', $admin ? 'Panel admin' : 'Entrar como admin'],
+    [homeUrl(), 'sliders', currentUser() ? 'Inicio (Hoy)' : 'Entrar'],
 ];
 $title = $inv ? 'Inventario' : $titles[$view];
 ?><!DOCTYPE html>
@@ -47,13 +46,13 @@ $title = $inv ? 'Inventario' : $titles[$view];
             <?php foreach ($nav as $k => $ico): ?>
                 <a href="/vender?v=<?= $k ?>" class="ky-item<?= $k === $view ? ' on' : '' ?>"<?= $k === $view ? ' aria-current="page"' : '' ?>><?= icon($ico) ?><span><?= $titles[$k] ?></span></a>
             <?php endforeach; ?>
-            <?php if ($real && $admin): ?><a href="/vender?v=vendedores" class="ky-item<?= $view === 'vendedores' ? ' on' : '' ?>"><?= icon('sliders') ?><span>Vendedores</span></a><?php endif; ?>
+            <?php if ($real && $admin): ?><a href="/admin/usuarios" class="ky-item"><?= icon('sliders') ?><span>Usuarios</span></a><?php endif; ?>
             <hr>
             <?php foreach ($more as [$href, $ico, $label]): ?>
                 <a href="<?= $href ?>" class="ky-item"><?= icon($ico) ?><span><?= e($label) ?></span></a>
             <?php endforeach; ?>
         </nav>
-        <?php if ($real && !$admin): ?><form method="POST" action="/vender/salir" class="ky-out-form"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><button class="ky-link">Salir (<?= e($user['name']) ?>)</button></form><?php endif; ?>
+        <?php if ($real && !$admin): ?><p class="ky-out-form"><a class="ky-link" href="/salir">Salir (<?= e($user['name']) ?>)</a></p><?php endif; ?>
     </aside>
     <button type="button" class="ky-scrim" id="kyScrim" aria-label="Cerrar menú" hidden></button>
 
@@ -63,7 +62,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
             <h1><?= e($title) ?></h1>
             <?php if ($inv || !$real): ?><span class="ky-demo"><?= $inv ? 'Modo inventario: tocar la foto solo amplía' : 'Demostración' ?></span><?php endif; ?>
             <span class="ky-total" id="kyTotalN" aria-live="polite"></span>
-            <?php if ($view === 'productos' && kyteInventoryEnabled() && $admin): ?>
+            <?php if ($view === 'productos' && kyteInventoryEnabled() && userCan('inventory')): ?>
                 <span class="ky-switch">
                     <a href="/vender?v=productos" class="<?= $inv ? '' : 'on' ?>">Catálogo</a><a href="/vender?v=productos&amp;modo=inventario" class="<?= $inv ? 'on' : '' ?>">Inventario</a>
                 </span>
@@ -109,16 +108,6 @@ $title = $inv ? 'Inventario' : $titles[$view];
             </section>
             <?php elseif ($view === 'pedidos'): ?>
             <section class="ky-list"><p class="ky-help">Pedidos de prueba guardados en este navegador. No llegan a bodega ni descuentan stock.</p><div id="kyOrders"></div></section>
-            <?php elseif ($view === 'vendedores'): ?>
-            <section class="ky-list">
-                <form class="ky-newclient" id="kyNewUser">
-                    <input name="name" maxlength="120" placeholder="Nombre" aria-label="Nombre" required>
-                    <input name="username" maxlength="40" placeholder="Usuario" aria-label="Usuario" autocapitalize="none" required>
-                    <input name="password" type="password" minlength="8" placeholder="Clave (mínimo 8)" aria-label="Clave" autocomplete="new-password" required>
-                    <button class="ky-btn">Crear vendedor</button>
-                </form>
-                <div id="kyUsers"></div>
-            </section>
             <?php else: ?>
             <section class="ky-list">
                 <form class="ky-newclient" id="kyNewClient">

@@ -1,6 +1,6 @@
 <?php
 /**
- * Pedidos bodega (tabla warehouse_orders, migración 035). JSON; acceso con requireBodega() (admin o clave de bodega), POST con X-CSRF-TOKEN.
+ * Pedidos bodega (tabla warehouse_orders, migración 035). JSON; acceso con requireBodega() (admin, empleado o clave de bodega), POST con X-CSRF-TOKEN.
  * $woAction: 'list' (GET) | 'create' (POST {order}) | 'get' (GET, $woId) | 'save' (POST {lines, who, checked, total, done}, $woId)
  *   | 'delete' (POST {password}, $woId): borra el pedido si la clave coincide con env PEDIDOS_DELETE_PASSWORD (sin valor por defecto: si falta, no se borra).
  *   | 'invoice' (POST {on}, $woId): marca (on=true) o quita la marca «Facturado» (invoiced_at) de un pedido listo.
@@ -30,6 +30,11 @@ if (in_array($woAction, ['create', 'save', 'delete', 'invoice', 'lock', 'unlock'
     }
 }
 session_write_close();
+// Empleado con usuario propio: valen SUS permisos. Un equipo que solo tiene la clave de bodega sigue como siempre.
+$woNeed = ['save' => ['edit', 'alistar ni cambiar pedidos'], 'invoice' => ['invoice', 'marcar facturado'], 'delete' => ['cancel', 'borrar pedidos']][$woAction] ?? null;
+if ($woNeed && staffUser() && !userCan($woNeed[0])) {
+    jsonResponse(['error' => "Tu usuario no tiene permiso para {$woNeed[1]}."], 403);
+}
 
 $woRow = function (array $r, bool $full = false) use (&$woDevice): array {
     $out = [
@@ -46,6 +51,7 @@ $woRow = function (array $r, bool $full = false) use (&$woDevice): array {
         'updated' => (int) $r['updated_ts'],
         'finished' => $r['finished_ts'] === null ? null : (int) $r['finished_ts'],
         'invoiced' => $r['invoiced_ts'] === null ? null : (int) $r['invoiced_ts'],
+        'invoiced_by' => $r['invoiced_ts'] === null ? null : $r['invoiced_by'],
         'lock' => null,
     ];
     if ($full) {
@@ -55,7 +61,7 @@ $woRow = function (array $r, bool $full = false) use (&$woDevice): array {
     }
     return $out;
 };
-$cols = 'id, number, client, order_date, items_count, checked_count, status, checked_by, total_final,
+$cols = 'id, number, client, order_date, items_count, checked_count, status, checked_by, total_final, invoiced_by,
          UNIX_TIMESTAMP(created_at) AS created_ts, UNIX_TIMESTAMP(updated_at) AS updated_ts, UNIX_TIMESTAMP(finished_at) AS finished_ts, UNIX_TIMESTAMP(invoiced_at) AS invoiced_ts, locked_by, locked_device, UNIX_TIMESTAMP(locked_at) AS locked_ts,
          (locked_at IS NOT NULL AND locked_device <> \'\' AND locked_at > NOW() - INTERVAL ' . WO_LOCK_TTL . ' SECOND) AS lock_active';
 
@@ -187,7 +193,7 @@ if ($woAction === 'invoice') {
     $on = !empty($input['on']);
     if ($linked) {
         $user = kinoUser();
-        if (!$user) jsonResponse(['error' => 'Para facturar un pedido de ventas inicia sesión en /vender/entrar.'], 403);
+        if (!$user) jsonResponse(['error' => 'Para facturar un pedido de ventas entra con tu usuario en /entrar.'], 403);
         if (!Orders::can($user, 'invoice')) jsonResponse(['error' => 'Tu cuenta no tiene permiso para facturar.'], 403);
         try {
             Orders::transaction($db, fn() => Orders::setInvoiced($db, $linked, $woId, $on, $user));
@@ -198,8 +204,10 @@ if ($woAction === 'invoice') {
         $st->execute([$woId]);
         jsonResponse(['ok' => true, 'order' => $woRow($st->fetch(PDO::FETCH_ASSOC))]);
     }
-    $st = $db->prepare("UPDATE warehouse_orders SET invoiced_at = IF(? = 1, COALESCE(invoiced_at, NOW()), NULL) WHERE id = ? AND status = 'listo'");
-    $st->execute([$on ? 1 : 0, $woId]);
+    // invoiced_by antes que invoiced_at: MySQL asigna en orden y solo se anota a quien lo marcó primero
+    $st = $db->prepare("UPDATE warehouse_orders SET invoiced_by = IF(? = 1, IF(invoiced_at IS NULL, ?, invoiced_by), NULL),
+        invoiced_at = IF(? = 1, COALESCE(invoiced_at, NOW()), NULL) WHERE id = ? AND status = 'listo'");
+    $st->execute([$on ? 1 : 0, userName() ?: null, $on ? 1 : 0, $woId]);
     $st = $db->prepare("SELECT $cols FROM warehouse_orders WHERE id = ?");
     $st->execute([$woId]);
     $r = $st->fetch(PDO::FETCH_ASSOC);

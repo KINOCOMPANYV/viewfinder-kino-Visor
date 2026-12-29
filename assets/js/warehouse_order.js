@@ -164,7 +164,7 @@
         if (srvTimer) saveServer(false);
     });
     window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
-    const ro = false; // sin bloqueo: cualquier celular puede alistar el pedido
+    const ro = !!SID && window.CS_RO === true; // empleado sin permiso de alistar: solo consulta (el servidor también lo rechaza)
     // Al volver la señal se sube el avance pendiente
     async function takeLock() { if (dirty && !srvTimer && SID && !isDone) saveServer(false); }
     let isDone = !!(srv && srv.status === 'listo');
@@ -177,20 +177,21 @@
         b.className = 'pb-state ' + (fac ? 'orange' : isDone ? 'green' : 'red');
         b.innerHTML = isDone
             ? (fac ? '🟠 <b>Facturado</b> ' + esc(new Date(srv.invoiced * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) + ' · Pedido listo' : '🟢 <b>Pedido listo</b>') + (srv && srv.who ? ' · chequeó ' + esc(srv.who) : '') + (srv && srv.finished ? ' · ' + esc(new Date(srv.finished * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })) : '').replace(/\.$/, '') + '. Revisa los cambios y copia el listado abajo.'
-            : '🔴 <b>Falta alistar.</b> El avance se guarda solo en el servidor: otro celular puede seguirlo.';
+            : '🔴 <b>Falta alistar.</b> ' + (ro ? 'Solo consulta: tu usuario no alista pedidos.' : 'El avance se guarda solo en el servidor: otro celular puede seguirlo.');
         $('pbDone').textContent = isDone ? '📋 Ver listado para copiar' : '✅ Finalizar pedido';
         if (typeof drawLock === 'function' && SID) drawLock(null);
         drawCopy();
     }
     if (srv && Array.isArray(srv.lines) && srv.lines.length) {
         // Pedido por alistar: el nombre es el de ESTE celular (no el del último que guardó, para que el bloqueo diga quién es quién)
-        lines = srv.lines; who = srv.status === 'listo' ? (srv.who || '') : ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
+        lines = srv.lines; who = srv.status === 'listo' ? (srv.who || '') : (window.CS_USER || ''); uid = lines.reduce((m, l) => Math.max(m, l.id), 0);
         try { if (!who) { const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null'); if (s && s.who) who = s.who; } } catch (e) { /* sin guardado */ }
     } else try {
         const s = JSON.parse(localStorage.getItem('kinoBodega') || 'null');
         if (s && s.key === KEY && Array.isArray(s.lines) && s.lines.length) { lines = s.lines; who = s.who || ''; uid = lines.reduce((m, l) => Math.max(m, l.id), 0); }
         else if (s && s.who) who = s.who; // el nombre de quien chequea se recuerda entre pedidos
     } catch (e) { /* sin guardado */ }
+    if (window.CS_USER && !isDone) who = window.CS_USER; // con usuario propio, el nombre es el de la cuenta
 
     // Avance sin subir (se cortó la señal o se cerró la página antes de que el servidor lo confirmara)
     if (SID && srv && srv.status !== 'listo') {
@@ -483,6 +484,7 @@
         const pend = lines.filter((l) => !l.checked).length;
         $('pbDone').disabled = !isDone && (pend > 0 || !who.trim());
         $('pbDone').title = pend ? 'Faltan ' + pend + ' por chequear' : (!who.trim() ? 'Escribe quién chequea' : '');
+        if (ro) { $('pbDone').disabled = !isDone; msg(isDone ? 'Pedido listo.' : 'Solo consulta: tu usuario no alista pedidos.'); return; }
         if (!$('pbMsg').dataset.keep) msg(isDone ? 'Pedido listo.' : pend ? 'Faltan ' + pend + ' ítem(s) por chequear.' : !who.trim() ? 'Escribe el nombre de quien chequea.' : 'Listo para finalizar.');
     }
     const refresh = () => { save(); drawProg(); drawList(); drawCopy(); };
@@ -836,8 +838,7 @@
     $('pbBody').hidden = false; $('pbFin').hidden = false;
     setStatus(isDone ? 'listo' : 'pendiente');
     drawOrder(); drawProg(); drawList();
-    if (SID && !isDone) {
-    }
+    if (ro) { $('pbList').inert = true; $('pbAddBox').hidden = true; $('pbWho').disabled = true; }
     if (offline) { wasOffline = true; }
     drawNet();
     // Sin señal (Etapa 4): service worker que guarda la página, los scripts y las fotos para poder abrir el pedido sin internet

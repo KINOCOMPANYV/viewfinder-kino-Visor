@@ -24,6 +24,7 @@ require_once __DIR__ . '/config/app.php';
 require_once __DIR__ . '/src/helpers.php';
 require_once __DIR__ . '/src/services/ErrorLog.php';
 ErrorLog::install(); // errores de PHP → tabla app_errors (Admin → 🧾 Registro)
+restoreStaffSession(); // empleado con «Recordarme en este equipo»
 
 // ============================================================
 // CORS — permitir llamadas desde orígenes configurados
@@ -264,13 +265,32 @@ if (preg_match('#^/c/([A-Za-z0-9]{6,16})(?:/(actualizar|desactivar))?$#', $uri, 
     exit;
 }
 
-// Pedidos reales (fase 3): entrada de vendedores y API. Apagado salvo kyteOrdersEnabled().
-if (($uri === '/vender/entrar' || $uri === '/vender/salir') && kyteOrdersEnabled()) {
-    checkRateLimit(30);
-    include __DIR__ . '/src/controllers/seller_login.php';
+// Entrada única (admin y empleados). /admin/login y /vender/entrar quedan por los enlaces guardados.
+if (in_array($uri, ['/entrar', '/admin/login', '/vender/entrar'], true)) {
+    if ($method === 'POST') {
+        include __DIR__ . '/src/controllers/admin_login.php';
+    } elseif (currentUser()) {
+        redirect(homeUrl());
+    } else {
+        include __DIR__ . '/templates/admin/login.php';
+    }
     exit;
 }
 
+if ($uri === '/salir' || $uri === '/admin/logout') {
+    logout();
+    redirect('/entrar');
+}
+
+// Inicio y clave de cada empleado (el admin usa /admin y cambia su clave en Railway)
+if ($uri === '/hoy' || $uri === '/mi-clave') {
+    if (isAdminLoggedIn()) redirect('/admin');
+    if (!staffUser()) denyAccess();
+    include __DIR__ . ($uri === '/hoy' ? '/templates/admin/hoy.php' : '/src/controllers/my_password.php');
+    exit;
+}
+
+// Pedidos reales (fase 3). Apagado salvo kyteOrdersEnabled().
 if ($uri === '/api/pedidos' && kyteOrdersEnabled()) {
     checkRateLimit(180);
     include __DIR__ . '/src/controllers/api_pedidos.php';
@@ -289,7 +309,7 @@ if ($uri === '/api/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inven
     exit;
 }
 
-// Inventario por ubicaciones y conteo físico (plan v1.1, fase 2). Solo admin y con KINO_KYTE_INVENTARIO=1.
+// Inventario por ubicaciones y conteo físico (plan v1.1, fase 2). Permiso de inventario y KINO_KYTE_INVENTARIO=1.
 if ($uri === '/api/inventario' && kyteInventoryEnabled()) {
     checkRateLimit(240);
     include __DIR__ . '/src/controllers/api_inventario.php';
@@ -527,18 +547,10 @@ if ($uri === '/admin/vista') {
     redirect('/admin');
 }
 
-if ($uri === '/admin/login') {
-    if ($method === 'POST') {
-        include __DIR__ . '/src/controllers/admin_login.php';
-    } else {
-        include __DIR__ . '/templates/admin/login.php';
-    }
+if ($uri === '/admin/usuarios') {
+    requireAdmin();
+    include __DIR__ . '/src/controllers/admin_users.php';
     exit;
-}
-
-if ($uri === '/admin/logout') {
-    session_destroy();
-    redirect('/admin/login');
 }
 
 if ($uri === '/admin/products') {
@@ -620,7 +632,7 @@ if ($uri === '/admin/shopify') {
 }
 
 if ($uri === '/admin/inventario') {
-    requireAdmin();
+    requirePerm('inventory');
     include __DIR__ . '/src/controllers/admin_inventory.php';
     exit;
 }

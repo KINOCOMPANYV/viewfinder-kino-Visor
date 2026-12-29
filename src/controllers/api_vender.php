@@ -3,7 +3,7 @@
  * GET /api/vender: productos para la pantalla /vender. Solo lee MySQL.
  *   q, marca[], cat[], genero, pmin, pmax, stock=con|sin, oprecio|ocodigo=asc|desc, p=página
  *   skus=A,B         → datos actuales de esos códigos (carrito)
- *   modo=inventario  → solo admin: incluye productos sin foto, cantidad de la Hoja master, color y ubicaciones con cantidad
+ *   modo=inventario  → permiso de inventario: incluye productos sin foto, cantidad de la Hoja master, color y ubicaciones con cantidad
  *                      (fase 2, inventory_locations). Busca también por cualquier ubicación. Filtros: ubic=sin|extra,
  *                      foto=con|sin, color=texto, conteo=sin (nunca contado), dif=1 (reparto ≠ Master o «por distribuir»)
  * El público ve «In Stock / Out stock» sin cantidad (decisión del dueño 2026-11-20).
@@ -14,7 +14,7 @@ require_once __DIR__ . '/../services/InventoryLocations.php';
 
 $admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
-if ($inv) requireAdmin();
+if ($inv) requirePerm('inventory');
 $seller = kinoUser();
 if (kyteOrdersEnabled() && !$inv && !$seller) jsonResponse(['error' => 'Inicia sesión.'], 401);
 session_write_close();

@@ -17,6 +17,7 @@ $adminNavItems = [
     'agotados' => ['/admin/agotados', '📸 Agotados'],
     'pedidos' => ['/admin/pedidos', '🗄 Pedidos'],
     'registro' => ['/admin/registro', '🧾 Registro'],
+    'usuarios' => ['/admin/usuarios', '👥 Usuarios'],
 ];
 require_once __DIR__ . '/../../../src/services/KinoTrace.php';
 if (KinoTrace::configured()) $adminNavItems['manifiestos'] = ['/admin/manifiestos', '📄 Manifiestos'];

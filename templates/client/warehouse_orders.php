@@ -66,8 +66,8 @@
     <header class="header">
         <div class="container header-inner">
             <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
-            <?php if (isAdminLoggedIn() && adminUiV2()): ?>
-            <a href="/admin" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Hoy</a>
+            <?php if (currentUser() && adminUiV2()): ?>
+            <a href="<?= homeUrl() ?>" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Hoy</a>
             <?php else: ?>
             <a href="/extractor" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Extractor</a>
             <?php endif; ?>
@@ -96,7 +96,8 @@
             </div>
         </form>
     </dialog>
-    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;</script>
+    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;
+        window.CS_CAN = <?= json_encode(($u = staffUser()) ? ['edit' => $u['edit'], 'invoice' => $u['invoice'], 'del' => $u['cancel']] : ['edit' => true, 'invoice' => true, 'del' => true]) ?>; // empleado: sus permisos; clave de bodega: como siempre</script>
 
     <script>
     (function () {
@@ -105,7 +106,8 @@
         const when = (t) => t ? new Date(t * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         const qs = new URLSearchParams(location.search), isNew = Number(qs.get('nuevo')) || 0;
-        let orders = [], tab = ['listo', 'facturado', 'todos'].includes(qs.get('tab')) ? qs.get('tab') : 'pendiente';
+        const can = window.CS_CAN;
+        let orders = [], tab = ['listo', 'facturado', 'todos'].includes(qs.get('tab')) ? qs.get('tab') : (can.edit ? 'pendiente' : 'listo'); // quien solo factura empieza en «Listos»
         // Mismo identificador de celular que usa /pedido-bodega para tomar el pedido
         let DEV = ''; try { DEV = localStorage.getItem('kinoDevice') || ''; } catch (e) { /* sin guardado */ }
         if (!/^[a-f0-9]{32}$/.test(DEV)) DEV = '';
@@ -119,17 +121,17 @@
                 const ok = o.status === 'listo', fac = ok && !!o.invoiced, lk = !ok && o.lock ? o.lock : null, other = !!lk && !lk.mine;
                 const title = (o.number ? 'Pedido ' + o.number : 'Pedido sin número') + (o.client ? ' · ' + o.client : '');
                 const sub = fac
-                    ? '🧾 Facturado ' + esc(when(o.invoiced)) + ' · listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
+                    ? '🧾 Facturado ' + esc(when(o.invoiced)) + (o.invoiced_by ? ' por ' + esc(o.invoiced_by) : '') + ' · listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
                     : ok
                     ? '✅ Listo ' + esc(when(o.finished)) + (o.who ? ' · chequeó ' + esc(o.who) : '') + ' · ' + o.items + ' ítems' + (o.total != null ? ' · ' + money(o.total) : '')
                     : (lk ? (lk.mine ? '🔒 Lo tienes tú · ' : '🔒 Lo está alistando ' + esc(lk.by || 'otro celular') + ' · ') : '') + o.checked + ' de ' + o.items + ' chequeados' + (o.date ? ' · fecha ' + esc(o.date) : '') + ' · enviado ' + esc(when(o.created));
-                return '<div class="wo-row' + (ok ? ' has-inv' : '') + '"><a class="wo-item ' + (fac ? 'orange' : ok ? 'green' : 'red') + (o.id === isNew ? ' new' : '') + (other ? ' locked' : lk ? ' mine' : '') + '" href="/pedido-bodega?id=' + o.id + '">' +
+                return '<div class="wo-row' + (ok && can.invoice ? ' has-inv' : '') + '"><a class="wo-item ' + (fac ? 'orange' : ok ? 'green' : 'red') + (o.id === isNew ? ' new' : '') + (other ? ' locked' : lk ? ' mine' : '') + '" href="/pedido-bodega?id=' + o.id + '">' +
                     '<span class="wo-dot">' + (fac ? '🟠' : ok ? '🟢' : '🔴') + '</span><span class="wo-main"><span class="wo-title">' + esc(title) + '</span><br><span class="wo-sub">' + sub + '</span></span>' +
-                    '<span class="wo-act">' + (fac ? 'Ver ›' : ok ? 'Verificar ›' : other ? 'Ver ›' : 'Alistar ›') + '</span></a>' +
-                    (fac ? '<button type="button" class="wo-inv undo" data-inv="' + o.id + '" data-on="0" title="Quitar la marca de facturado (vuelve a verde)">↩<br> Quitar facturado</button>'
+                    '<span class="wo-act">' + (fac ? 'Ver ›' : ok ? 'Verificar ›' : other || !can.edit ? 'Ver ›' : 'Alistar ›') + '</span></a>' +
+                    (!can.invoice ? '' : fac ? '<button type="button" class="wo-inv undo" data-inv="' + o.id + '" data-on="0" title="Quitar la marca de facturado (vuelve a verde)">↩<br> Quitar facturado</button>'
                         : ok ? '<button type="button" class="wo-inv" data-inv="' + o.id + '" data-on="1" title="Marcar como facturado (pasa a naranja)">🧾<br> Marcar facturado</button>' : '') +
                     (other && window.CS_ADMIN ? '<button type="button" class="wo-inv undo" data-unlock="' + o.id + '" title="Soltar el pedido para que otra persona lo alistee">🔓<br> Soltar</button>' : '') +
-                    '<button type="button" class="wo-del" data-del="' + o.id + '" title="Borrar pedido" aria-label="Borrar pedido">🗑</button></div>';
+                    (can.del ? '<button type="button" class="wo-del" data-del="' + o.id + '" title="Borrar pedido" aria-label="Borrar pedido">🗑</button>' : '') + '</div>';
             }).join('') || '<div class="wo-empty">' + (tab === 'listo' ? 'No hay pedidos listos por facturar.' : tab === 'facturado' ? 'Todavía no hay pedidos facturados.' : tab === 'pendiente' ? '✅ No hay pedidos por alistar.' : 'No hay pedidos.') +
                 ' Para enviar uno: Extractor → Lista Bodega → «📦 Enviar a pedidos bodega».</div>';
         }

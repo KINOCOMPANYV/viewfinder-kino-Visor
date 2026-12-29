@@ -442,7 +442,7 @@ class Orders
         $w = self::lockWarehouse($db, $warehouseId);
         if (!$w || $w['status'] !== 'listo') throw new OrderError('Solo se puede marcar como facturado un pedido listo.');
         if ((bool) $w['invoiced_at'] === $on) return;
-        $db->prepare('UPDATE warehouse_orders SET invoiced_at = ' . ($on ? 'NOW()' : 'NULL') . ' WHERE id = ?')->execute([$warehouseId]);
+        $db->prepare('UPDATE warehouse_orders SET invoiced_at = ' . ($on ? 'NOW()' : 'NULL') . ', invoiced_by = ? WHERE id = ?')->execute([$on ? $user['name'] : null, $warehouseId]);
         if (!$on) {
             if (self::units($db, $orderId, ['conciliado'])) throw new OrderError('Ya se concilió con SYS: no se puede quitar «Facturado».');
             if (self::shipped($db, $orderId)) throw new OrderError('Ya tiene despachos: no se puede quitar «Facturado».');

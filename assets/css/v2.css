@@ -99,3 +99,4 @@ body.v2 .re-bar { background: var(--color-bg); }
     .v2-hoy-text { grid-column: 1; }
     .v2-hoy-go { grid-column: 1; margin-top: .2rem; }
 }
+body.v2 .v2-hola { margin: 1rem 0 .8rem; font-size: 1.05rem; }
