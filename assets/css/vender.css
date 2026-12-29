@@ -43,7 +43,6 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-pic > button { display: block; width: 100%; aspect-ratio: 1; border: 0; padding: 0; background: #fff; cursor: pointer; }
 .ky-pic img, .ky-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ky-noimg { display: grid; place-items: center; width: 100%; height: 100%; font-size: .7rem; color: #6e6e73; background: #fff; }
-.ky-q { position: absolute; right: 6px; top: 6px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--color-primary); color: var(--color-on-primary); font-weight: 800; display: grid; place-items: center; }
 .ky-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .ky-name small { color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
 .ky-tile .ky-name { padding: .45rem .6rem 0; }
@@ -62,11 +61,26 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 
 /* Vista lista */
 .ky-grid.ky-compact { grid-template-columns: 1fr; gap: .4rem; }
+/* Vender, cuadrícula como en v2: foto grande, barra oscura y cantidad sobre la foto */
+.ky-sell { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.ky-sell .ky-detail { margin-left: auto; padding: .3rem 0 .3rem .5rem; color: inherit; flex-basis: auto; }
+.ky-sell:not(.ky-compact) .ky-tile { position: relative; background: #171d27; color: #fff; border-color: transparent; border-radius: 8px; }
+.ky-sell:not(.ky-compact) .ky-tile.in { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-primary); }
+.ky-sell:not(.ky-compact) .ky-pic > button { aspect-ratio: 4 / 3; }
+.ky-sell:not(.ky-compact) .ky-pic img { object-fit: cover; }
+.ky-sell:not(.ky-compact) .ky-name small { color: #c3c7d1; }
+.ky-sell:not(.ky-compact) .ky-meta { justify-content: flex-start; flex-wrap: wrap; margin-top: auto; padding-bottom: .25rem; }
+.ky-sell:not(.ky-compact) .ky-st.in { color: #4cd471; }
+.ky-sell:not(.ky-compact) .ky-st.out { color: #ff7a70; }
+.ky-sell:not(.ky-compact) .ky-step { display: none; }
+.ky-sell:not(.ky-compact) .ky-tile.in .ky-step { display: flex; position: absolute; top: 6px; right: 6px; margin: 0; padding: 0; gap: 0; flex-wrap: nowrap; background: #fff; color: #171d27; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+.ky-sell:not(.ky-compact) .ky-step button { background: transparent; border: 0; color: inherit; font-size: 1.1rem; }
+.ky-sell:not(.ky-compact) .ky-qin { width: 2.6rem; border: 0; background: transparent; color: inherit; font-weight: 800; }
+
 .ky-cathead { grid-column: 1 / -1; margin: .6rem 0 0; font-size: .9rem; font-weight: 700; color: var(--color-text-muted); }
 .ky-cathead:first-child { margin-top: 0; }
 .ky-compact .ky-tile { display: grid; grid-template-columns: 64px minmax(0,1fr) auto; align-items: center; column-gap: .6rem; }
 .ky-compact .ky-pic { grid-row: 1 / 3; }
-.ky-compact .ky-q { display: none; }
 .ky-compact .ky-name { grid-column: 2; padding: .3rem 0 0; }
 .ky-compact .ky-meta { grid-column: 2; grid-row: 2; justify-content: flex-start; padding: 0 0 .3rem; }
 .ky-compact .ky-step { grid-column: 3; grid-row: 1 / 3; padding: 0 .5rem 0 0; margin: 0; flex-wrap: nowrap; }
