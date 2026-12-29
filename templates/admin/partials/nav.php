@@ -18,6 +18,8 @@ $adminNavItems = [
     'pedidos' => ['/admin/pedidos', '🗄 Pedidos'],
     'registro' => ['/admin/registro', '🧾 Registro'],
 ];
+require_once __DIR__ . '/../../../src/services/KinoTrace.php';
+if (KinoTrace::configured()) $adminNavItems['manifiestos'] = ['/admin/manifiestos', '📄 Manifiestos'];
 if (kyteInventoryEnabled()) $adminNavItems['conteo'] = ['/vender?v=productos&modo=inventario', '📍 Ubicaciones (demo)'];
 ?>
 <nav class="admin-nav">
