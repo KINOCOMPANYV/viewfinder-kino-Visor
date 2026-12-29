@@ -38,7 +38,7 @@ $bodegaOn = (string) env('PEDIDOS_CLAVE', '') !== '';
             <p>Para pedir clave a bodega define la variable
                 <b>PEDIDOS_CLAVE</b> en Railway.</p>
         <?php endif; ?>
-        <p><a href="/admin/login">Entrar como administrador</a></p>
+        <p><a href="/entrar">Entrar con mi usuario</a></p>
     </form>
 </main>
 </body>

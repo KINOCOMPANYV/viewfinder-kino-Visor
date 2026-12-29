@@ -19,6 +19,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   3 envío más rápido, 4 estética consistente, 5 app instalable, 6 búsqueda inteligente. Hechas: etapas 1 (#34), 2 (#35), 3 (#36) y 4 (#37).
 
 ## Decisiones vigentes (del dueño)
+- **Un usuario por empleado** (2026-12-29, etapa 2 de la integración de v2): Admin → 👥 Usuarios crea las cuentas y prende o apaga lo que puede cada una (alistar, facturar, borrar pedidos, inventario). Todos entran por `/entrar`. Reemplaza «inventario solo Admin» del 2026-12-19: ahora se le puede dar a una persona. Precios, productos, crear códigos en la Hoja master, Shopify, sincronizar y usuarios siguen siendo solo del admin. La clave de bodega (o la bodega abierta sin `PEDIDOS_CLAVE`) sigue funcionando hasta que todos entren con su usuario. Los datos de v2 eran de prueba: no se migra nada.
 - **Diseño de v2 en Administración, etapa 1** (2026-12-29, apagado salvo `KINO_UI_V2=1`): inicio «Hoy», menú lateral, barra de celular y paleta azul noche / rojo Kino, solo dentro del admin. Tablero de siempre en `/admin/tablero`; «Volver a la vista anterior» lo quita solo en ese equipo. Independiente de `KINO_KYTE*`. Orden acordado de lo que falta de v2: usuarios → Vender/Productos → Pedidos y Clientes → tienda pública → números → cerrar v2.
 - **Nombre de la app: «Sistema Kino V1» en todas partes** (decisión del dueño 2026-12-29; reemplaza «Sistema Kino Company SAS V1»). La empresa sigue siendo KINO COMPANY S.A.S.
 - **Fase 3 · pedidos reales** (2026-12-23, PR sin fusionar, apagado salvo `KINO_KYTE_PEDIDOS=1` + `PEDIDOS_CLAVE`): vendedores, clientes, reservas, bodega y despacho parcial. Reglas propuestas y riesgos en `docs/AUDITORIA_KYTE_F3.md`.
@@ -474,3 +475,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-23: PR #283, 4 hallazgos de Codex corregidos (Master contra el conteo, aprobación indivisible, sin doble aprobación, conciliar SYS solo al aplicar).
 - 2026-12-23: PR #283, 2 puntos más: traslados bloqueados y revalidados al aprobar; CONT con SKU exacto y solo códigos aprobados.
 - 2026-12-29: etapa 1 de la integración visual de v2 (Hoy, menú lateral, barra de celular; `KINO_UI_V2`) y nombre «Sistema Kino V1».
+- 2026-12-29: PR #290 fusionado. Etapa 2: usuarios por empleado con permisos, entrada única, «Facturado por» y equipos recordados (migración 049).

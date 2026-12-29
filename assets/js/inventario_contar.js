@@ -38,7 +38,7 @@
     async function search(q, exactOnly) {
         const p = new URLSearchParams({ modo: 'inventario', q, p: 1 });
         const r = await fetch('/api/vender?' + p, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-        if (r.status === 401) { location.href = '/admin/login'; return []; }
+        if (r.status === 401) { location.href = '/entrar'; return []; }
         if (!r.ok) throw new Error('http ' + r.status);
         const items = (await r.json()).items || [];
         const ex = items.filter((i) => i.sku.toLowerCase() === q.toLowerCase());
@@ -106,7 +106,7 @@
     // ── Cola: envía en orden; un error de red deja la captura para el próximo intento ──
     async function post(body) {
         const r = await fetch('/api/inventario', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, Accept: 'application/json' }, body: JSON.stringify(body) });
-        if (r.status === 401) { location.href = '/admin/login'; throw new Error('login'); }
+        if (r.status === 401) { location.href = '/entrar'; throw new Error('login'); }
         const j = await r.json().catch(() => ({}));
         return { status: r.status, j };
     }

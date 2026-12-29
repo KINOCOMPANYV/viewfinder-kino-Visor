@@ -43,8 +43,8 @@
                 <?php if (kyteEnabled()): ?><a href="/vender" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">Vender</a><?php endif; ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
                 <a href="/extractor" class="btn btn-sm btn-secondary hdr-extractor" aria-label="Extractor" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Leer un recibo o pedido en PDF"><?= icon('receipt') ?> <span>Extractor</span></a>
-                <a href="/admin/login" class="btn btn-sm btn-secondary"
-                    style="font-size:0.75rem; padding:0.4rem 0.8rem; opacity:0.4;">Admin</a>
+                <a href="<?= homeUrl() ?>" class="btn btn-sm btn-secondary"
+                    style="font-size:0.75rem; padding:0.4rem 0.8rem; opacity:0.4;"><?= currentUser() ? 'Inicio' : 'Entrar' ?></a>
             </div>
         </div>
     </header>

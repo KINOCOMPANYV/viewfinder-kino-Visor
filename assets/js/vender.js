@@ -47,7 +47,6 @@
 
     if (view === 'pedidos') return real ? real.pedidos(openDlg, dlg) : pedidos();
     if (view === 'clientes') return real ? real.clientes(openDlg, dlg) : clientes();
-    if (view === 'vendedores') return real && real.vendedores();
 
     // ── Buscador (Vender, Productos, Inventario) ──
     const KEYS = ['q', 'cat', 'marca', 'genero', 'stock', 'precio', 'orden', 'foto', 'ubic', 'color', 'conteo', 'dif'];
@@ -77,7 +76,7 @@
     }
     async function api(p) {
         const r = await fetch('/api/vender?' + p, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-        if (r.status === 401) { location.href = '/admin/login'; }
+        if (r.status === 401) { location.href = '/entrar'; }
         if (!r.ok) throw new Error('http ' + r.status);
         return r.json();
     }
@@ -214,7 +213,7 @@
         const flash = (r, html) => { r.querySelector('.ky-saved').innerHTML = html; };
         async function send(body) {
             const r = await fetch('/api/inventario', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, Accept: 'application/json' }, body: JSON.stringify(body) });
-            if (r.status === 401) { location.href = '/admin/login'; throw new Error('login'); }
+            if (r.status === 401) { location.href = '/entrar'; throw new Error('login'); }
             return { status: r.status, j: await r.json().catch(() => ({})) };
         }
         function repaint(sku, fila) {

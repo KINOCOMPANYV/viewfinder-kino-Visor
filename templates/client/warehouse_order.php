@@ -196,7 +196,9 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
         <div class="pb-pv-pages" id="pbPages"></div>
     </div>
 
-    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;</script>
+    <script>window.CS_CSRF = '<?= csrfToken() ?>'; window.CS_ADMIN = <?= isAdminLoggedIn() ? 'true' : 'false' ?>;
+        <?php $staff = staffUser(); // empleado: su nombre ya sale en «Chequeado por»; sin permiso de alistar, solo consulta ?>
+        window.CS_USER = <?= json_encode($staff['name'] ?? '', JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>; window.CS_RO = <?= $staff && !$staff['edit'] ? 'true' : 'false' ?>;</script>
     <script src="/assets/vendor/jspdf-4.2.1.umd.min.js" defer></script>
     <script src="/assets/js/pdf_shared.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/location_edit.js?v=<?= APP_VERSION ?>" defer></script>

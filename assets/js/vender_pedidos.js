@@ -1,5 +1,5 @@
 /*
- * /vender con pedidos reales (plan unificado, fase 3): clientes, confirmar, pedidos, despachos y vendedores contra /api/pedidos.
+ * /vender con pedidos reales (plan unificado, fase 3): clientes, confirmar, pedidos y despachos contra /api/pedidos.
  * vender.js lo usa a través de window.KyReal; con la fase apagada este archivo no se carga y todo sigue en demostración.
  */
 window.KyReal = (function () {
@@ -18,7 +18,7 @@ window.KyReal = (function () {
                 body: body ? JSON.stringify(body) : undefined,
             });
         } catch (e) { throw new Error('Sin conexión. Vuelve a intentar: no se duplica.'); }
-        if (r.status === 401) location.href = '/vender/entrar';
+        if (r.status === 401) location.href = '/entrar';
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'No se pudo (' + r.status + ').');
         return j;
@@ -207,33 +207,5 @@ window.KyReal = (function () {
         load();
     }
 
-    // ── Vendedores (admin) ──
-    async function vendedores() {
-        const box = $('kyUsers');
-        const load = async () => {
-            const users = (await call(null, { a: 'vendedores' })).users;
-            box.innerHTML = users.map((u) => '<article class="ky-card" data-id="' + u.id + '" data-active="' + u.is_active + '"><div><b>' + esc(u.name || u.username) + '</b><small>' + esc(u.username) + (+u.is_active ? '' : ' · desactivado') + '</small></div>' +
-                '<span class="ky-perms">' + [['can_edit', 'edit', 'Editar'], ['can_cancel', 'cancel', 'Cancelar'], ['can_invoice', 'invoice', 'Facturar'], ['can_others', 'others', 'Pedidos ajenos']].map(([c, n, t]) => '<label><input type="checkbox" name="' + n + '"' + (+u[c] ? ' checked' : '') + '> ' + t + '</label>').join('') +
-                '<label>Descuento máx. % <input name="max_disc" inputmode="numeric" maxlength="3" value="' + (+u.max_disc) + '"></label><button type="button" class="ky-btn2" data-perms>Guardar permisos</button></span>' +
-                '<button type="button" class="ky-btn2" data-pass>Cambiar clave</button><button type="button" class="ky-btn2" data-toggle>' + (+u.is_active ? 'Desactivar' : 'Activar') + '</button></article>').join('') || '<p class="ky-help">Aún no hay vendedores.</p>';
-        };
-        $('kyNewUser').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            try { await call(Object.assign({ a: 'vendedor' }, Object.fromEntries(new FormData(e.target)))); e.target.reset(); await load(); } catch (err) { alert(err.message); }
-        });
-        box.addEventListener('click', async (e) => {
-            const card = e.target.closest('[data-id]');
-            if (!card || !e.target.closest('button')) return;
-            const body = { a: 'vendedor_editar', id: +card.dataset.id };
-            if (e.target.closest('[data-toggle]')) body.active = !+card.dataset.active;
-            else if (e.target.closest('[data-perms]')) {
-                ['edit', 'cancel', 'invoice', 'others'].forEach((n) => { body[n] = card.querySelector('[name=' + n + ']').checked; });
-                const d = card.querySelector('[name=max_disc]').value.trim();
-                body.max_disc = /^\d{1,3}$/.test(d) ? +d : -1;
-            } else { body.password = prompt('Nueva clave (mínimo 8 caracteres):') || ''; if (!body.password) return; }
-            try { await call(body); await load(); } catch (err) { alert(err.message); }
-        });
-        load();
-    }
-    return { keys, cartInit, checkout, pedidos, clientes, vendedores };
+    return { keys, cartInit, checkout, pedidos, clientes };
 })();

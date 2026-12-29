@@ -149,9 +149,11 @@ function kyteEnabled(): bool
 /**
  * Diseño nuevo de Administración (Hoy, menú lateral, barra de celular). Apagado salvo KINO_UI_V2=1.
  * La cookie `kino_vista=clasica` (enlace «Volver a la vista anterior») lo quita solo en ese equipo. No toca ventas ni datos.
+ * Los empleados con usuario propio siempre lo ven: el diseño anterior no tiene un menú por permisos.
  */
 function adminUiV2(): bool
 {
+    if (staffUser()) return true;
     return env('KINO_UI_V2', '0') === '1' && ($_COOKIE['kino_vista'] ?? '') !== 'clasica';
 }
 
@@ -169,48 +171,149 @@ function kyteOrdersEnabled(): bool
     return kyteEnabled() && env('KINO_KYTE_PEDIDOS', '0') === '1' && (string) env('PEDIDOS_CLAVE', '') !== '';
 }
 
-/** Admin (cuenta de entorno) o vendedor con sesión vigente. null = sin sesión o fase 3 apagada. */
-function kinoUser(): ?array
+/** Empleado con cuenta propia (Admin → Usuarios) y sesión vigente; se relee en cada petición. null = sin sesión o es el admin. */
+function staffUser(): ?array
 {
-    if (!kyteOrdersEnabled()) return null;
-    if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev',
-        'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => true, 'max_disc' => 100];
-    if (empty($_SESSION['kino_uid'])) return null;
-    require_once __DIR__ . '/services/Users.php';
-    return Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
+    static $seen = [];
+    if (isAdminLoggedIn() || empty($_SESSION['kino_uid'])) return null;
+    $key = (int) $_SESSION['kino_uid'] . ':' . (int) ($_SESSION['kino_av'] ?? -1);
+    if (!array_key_exists($key, $seen)) {
+        require_once __DIR__ . '/services/Users.php';
+        $seen[$key] = Users::session(getDB(), (int) $_SESSION['kino_uid'], (int) ($_SESSION['kino_av'] ?? -1));
+    }
+    return $seen[$key];
 }
 
-/**
- * Requiere autenticación de admin.
- * - Si la petición es AJAX/fetch → responde JSON 401.
- * - Si es petición normal    → redirige al login.
- */
-function requireAdmin(): void
+/** Quién está usando el sistema: el admin (todo permitido), un empleado o null. */
+function currentUser(): ?array
 {
-    if (!isAdminLoggedIn()) {
-        $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH'])
-            || !empty($_SERVER['HTTP_X_CSRF_TOKEN'])
-            || (($_SERVER['HTTP_ACCEPT'] ?? '') !== ''
-                && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
+    if (isAdminLoggedIn()) return ['id' => 0, 'name' => defined('ADMIN_USER') ? (string) ADMIN_USER : 'Admin', 'role' => 'dev',
+        'edit' => true, 'cancel' => true, 'invoice' => true, 'others' => true, 'inventory' => true, 'max_disc' => 100];
+    return staffUser();
+}
 
-        if ($isAjax) {
-            http_response_code(401);
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['error' => 'Sesión expirada. Por favor, recarga la página e inicia sesión de nuevo.']);
-            exit;
-        }
+/** Usuario para los pedidos de Vender. null = sin sesión o fase 3 apagada. */
+function kinoUser(): ?array
+{
+    return kyteOrdersEnabled() ? currentUser() : null;
+}
 
-        // Recordar a dónde iba (p. ej. la vuelta de Google con ?code=...) para
-        // continuar ahí después del login en vez de perder la petición.
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-            $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/admin';
-        }
-        redirect('/admin/login');
+/** ¿El usuario con sesión tiene este permiso (Users::PERMS)? El admin los tiene todos. */
+function userCan(string $perm): bool
+{
+    return !empty(currentUser()[$perm]);
+}
+
+/** Nombre que queda en los registros (cargas, conteos, facturado). '' = equipo que solo tiene la clave de bodega. */
+function userName(): string
+{
+    return (string) (currentUser()['name'] ?? '');
+}
+
+/** Inicio de quien tiene la sesión. */
+function homeUrl(): string
+{
+    return isAdminLoggedIn() ? '/admin' : (staffUser() ? '/hoy' : '/entrar');
+}
+
+/** Deja la sesión en manos de un empleado (nunca junto con la del admin). $dropOld = borrar la sesión anterior (al entrar con clave). */
+function startStaffSession(int $id, int $version, bool $dropOld = false): void
+{
+    session_regenerate_id($dropOld);
+    unset($_SESSION['admin_logged_in']);
+    $_SESSION['kino_uid'] = $id;
+    $_SESSION['kino_av'] = $version;
+}
+
+/** Equipo recordado: si la sesión se perdió (deploy o inactividad), la cookie `kino_user` la recupera. */
+function restoreStaffSession(): void
+{
+    $token = $_COOKIE['kino_user'] ?? '';
+    if (!is_string($token) || $token === '' || isAdminLoggedIn() || !empty($_SESSION['kino_uid'])) return;
+    try {
+        require_once __DIR__ . '/services/Users.php';
+        if ($u = Users::byDevice(getDB(), $token)) startStaffSession((int) $u['id'], (int) $u['auth_version']);
+        else rememberCookie('', 1);
+    } catch (Throwable $e) {
+        error_log('restoreStaffSession: ' . $e->getMessage()); // el visor público nunca se cae por esto
     }
 }
 
+function rememberCookie(string $value, int $expires): void
+{
+    setcookie('kino_user', $value, ['expires' => $expires, 'path' => '/', 'httponly' => true,
+        'secure' => !empty(session_get_cookie_params()['secure']), 'samesite' => 'Lax']);
+}
+
 /**
- * Pedidos bodega (/pedidos-alistar, su API y /pedido-bodega?id=N): solo el admin logueado o un equipo
+ * Intentos fallidos de clave: 10 por IP en 15 minutos bloquean hasta que pase la ventana. Contador en disco.
+ * $kind 'login' = admin, 'login_v' = empleados: van aparte porque en la oficina comparten IP y un olvido no debe dejar por fuera al admin.
+ */
+function loginFails(string $kind, ?string $mark = null): int
+{
+    $dir = __DIR__ . '/../storage/ratelimit';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $file = "$dir/{$kind}_" . md5(getClientIP()) . '.json';
+    if ($mark === 'ok') { @unlink($file); return 0; }
+    $fails = array_values(array_filter(json_decode((string) @file_get_contents($file), true) ?: [], fn($t) => is_int($t) && $t > time() - 900));
+    if ($mark === 'fail') {
+        $fails[] = time();
+        @file_put_contents($file, json_encode($fails), LOCK_EX);
+    }
+    return count($fails);
+}
+const LOGIN_MAX_FAILS = 10;
+
+/** Cierra la sesión (admin o empleado) y olvida este equipo. */
+function logout(): void
+{
+    $token = $_COOKIE['kino_user'] ?? '';
+    if (is_string($token) && $token !== '') {
+        require_once __DIR__ . '/services/Users.php';
+        try { Users::forget(getDB(), $token); } catch (Throwable $e) { error_log('logout: ' . $e->getMessage()); }
+        rememberCookie('', 1);
+    }
+    session_destroy();
+}
+
+/**
+ * Requiere sesión de admin, o de un empleado con el permiso $perm (requirePerm).
+ * - Sin sesión: AJAX/fetch → JSON 401; petición normal → «Entrar», y después vuelve a donde iba.
+ * - Empleado sin permiso: AJAX → JSON 403; normal → su inicio con un aviso.
+ */
+function requireAdmin(): void
+{
+    if (!isAdminLoggedIn()) denyAccess();
+}
+
+function requirePerm(string $perm): void
+{
+    if (!userCan($perm)) denyAccess();
+}
+
+function denyAccess(): never
+{
+    $staff = staffUser() !== null;
+    $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH'])
+        || !empty($_SERVER['HTTP_X_CSRF_TOKEN'])
+        || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+    if ($isAjax) {
+        jsonResponse(['error' => $staff ? 'Tu usuario no tiene permiso para esto.' : 'Sesión expirada. Por favor, recarga la página e inicia sesión de nuevo.'], $staff ? 403 : 401);
+    }
+    if ($staff) {
+        $_SESSION['staff_flash'] = 'Tu usuario no tiene acceso a esa pantalla. Si la necesitas, pídesela al administrador.';
+        redirect('/hoy');
+    }
+    // Recordar a dónde iba (p. ej. la vuelta de Google con ?code=...) para
+    // continuar ahí después del login en vez de perder la petición.
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/admin';
+    }
+    redirect('/entrar');
+}
+
+/**
+ * Pedidos bodega (/pedidos-alistar, su API y /pedido-bodega?id=N): el admin, un empleado que alista o factura, o un equipo
  * que ya escribió la clave de bodega (env PEDIDOS_CLAVE). La clave se recuerda 180 días en una cookie
  * firmada; cambiar PEDIDOS_CLAVE en Railway cierra todos los equipos. Sin PEDIDOS_CLAVE: abierto (como antes).
  */
@@ -222,7 +325,7 @@ function bodegaCookieValue(): string
 
 function isBodegaAllowed(): bool
 {
-    if (isAdminLoggedIn() || !empty(kinoUser()['edit'])) { // un vendedor de solo consulta sigue necesitando la clave de bodega
+    if (userCan('edit') || userCan('invoice')) { // una cuenta de solo consulta sigue necesitando la clave de bodega
         return true;
     }
     $want = bodegaCookieValue();
@@ -253,7 +356,7 @@ function requireBodega(): void
         exit;
     }
     http_response_code(401);
-    $bodegaNext = $_SERVER['REQUEST_URI'] ?? '/pedidos-alistar';
+    $bodegaNext = $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/pedidos-alistar'; // «Entrar con mi usuario» vuelve aquí
     include __DIR__ . '/../templates/client/bodega_key.php';
     exit;
 }
@@ -275,7 +378,7 @@ function csrfToken(): string
 function verifyCsrf(): bool
 {
     $token = $_POST['csrf_token'] ?? '';
-    return hash_equals($_SESSION['csrf_token'] ?? '', $token);
+    return is_string($token) && $token !== '' && hash_equals($_SESSION['csrf_token'] ?? '', $token); // vacío contra vacío no vale
 }
 
 /** Ajuste del admin (tabla app_settings, migración 038). Sin tabla o sin valor → $default. */

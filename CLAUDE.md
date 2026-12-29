@@ -21,6 +21,7 @@ Si cambias cómo funciona algo, actualiza también `docs/ARQUITECTURA.md`. Mant�
   Nunca `ALTER TABLE` en una petición web. `migrate.php` parte el archivo por `;` a fin de línea: un `;` solo al final
   de cada sentencia, sin comentarios después ni `;` dentro de textos. Errores "ya existe" (1050/1060/1061/1091) se ignoran.
 - Variables de entorno: siempre `env('NOMBRE')` (`config/database.php`), no `getenv()` directo (en Apache a veces falla).
+- Permisos: `requireAdmin()` o `requirePerm('…')` en la ruta (lista única: `Users::PERMS`); el autor de una acción es `userName()`, no `ADMIN_USER`.
 - Las páginas públicas NO deben llamar a la API de Drive en vivo. Leen MySQL: `products.cover_image_url` y
   `drive_index` (copia local del árbol de Drive, `src/services/DriveIndex.php`). Solo el sync (admin/cron) recorre Drive.
 - Portada guardada = `lh3Url($fileId)` → `https://lh3.googleusercontent.com/d/{fileId}=s400` (estable). Prefijo `[VIDEO]` = video;

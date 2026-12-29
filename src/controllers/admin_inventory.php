@@ -34,7 +34,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 : "✅ Carga revertida: {$r['reverted']} códigos.";
             $_SESSION['inv_diffs'] = array_slice($r['skipped'], 0, 100);
         } elseif ($accion === 'crear') {
-            // Agrega a la Hoja master los códigos SYS con existencias que faltan (acción explícita del admin)
+            // Agrega a la Hoja master los códigos SYS con existencias que faltan (acción explícita, solo del admin)
+            if (!isAdminLoggedIn()) throw new RuntimeException('Crear productos en la Hoja master es solo del administrador.');
             $summary = json_decode((string) InventoryLoad::load($db, $id)['summary'], true);
             if (empty($summary['crear'])) throw new RuntimeException('No hay códigos pendientes por crear.');
             if (!acquireSyncLock($db)) throw new RuntimeException(SYNC_BUSY_MESSAGE);
@@ -56,7 +57,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             if (!$cut || $cut->format('Y-m-d\TH:i') !== $_POST['corte']) throw new RuntimeException('Escribe la fecha y hora de corte: cuándo se sacó el archivo del sistema.');
             if ($cut > new DateTime('+10 minutes', $tz)) throw new RuntimeException('La fecha de corte está en el futuro.');
             $id = InventoryLoad::preview($db, InventoryImport::readFile($up['tmp_name'], $up['name']), $up['name'],
-                hash_file('sha256', $up['tmp_name']), $cut->format('Y-m-d H:i:00'), ADMIN_USER);
+                hash_file('sha256', $up['tmp_name']), $cut->format('Y-m-d H:i:00'), userName());
         }
         redirect('/admin/inventario?carga=' . $id);
     } catch (\Throwable $e) {
@@ -167,10 +168,10 @@ $dif = fn($r) => $r['old_stock'] === null || $r['new_stock'] === null ? '—' : 
                 <div class="pb-help" style="border:1px solid #c9a24a;border-radius:8px;padding:10px">
                     <b><?= $v(count($cr)) ?> códigos de SYS tienen existencias y no están en la Hoja master.</b>
                     Ejemplos: <?= e(implode(', ', array_map(fn($c) => $c['code'] . ' (' . $c['stock'] . ')', array_slice($cr, 0, 8)))) ?>…
-                    <form method="post" style="margin-top:8px" onsubmit="return confirm('¿Agregar <?= count($cr) ?> filas nuevas a la Hoja master?')">
+                    <?php if (!isAdminLoggedIn()): ?>Avísale al administrador: solo esa cuenta puede crearlos.<?php else: ?><form method="post" style="margin-top:8px" onsubmit="return confirm('¿Agregar <?= count($cr) ?> filas nuevas a la Hoja master?')">
                         <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="accion" value="crear"><input type="hidden" name="id" value="<?= $id ?>">
                         <button type="submit" class="btn btn-sm btn-primary">➕ Crear <?= $v(count($cr)) ?> en la Hoja master</button>
-                    </form>
+                    </form><?php endif; ?>
                 </div>
             <?php endif; ?>
             <p class="pb-help">Ver:
