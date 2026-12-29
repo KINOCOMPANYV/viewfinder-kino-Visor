@@ -19,6 +19,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   3 envío más rápido, 4 estética consistente, 5 app instalable, 6 búsqueda inteligente. Hechas: etapas 1 (#34), 2 (#35), 3 (#36) y 4 (#37).
 
 ## Decisiones vigentes (del dueño)
+- **Pedidos bodega por área** (2026-12-29): abre en «Todos», separado en Bodega (por alistar), Facturación (listos por facturar) y Facturados. Quien solo factura ve primero Facturación; no se oculta ninguna área.
 - **Vender y pedidos encendidos en producción** (2026-12-29): `KINO_KYTE=1`, `KINO_KYTE_PEDIDOS=1` y `PEDIDOS_CLAVE` definida en Railway; Pedidos bodega pide la clave (o usuario). `KINO_KYTE_INVENTARIO` y `KINO_CONTEO_APLICAR` siguen apagados. Reemplaza las notas de «apagado» sobre Vender y Pedidos. Para apagar se quita `KINO_KYTE_PEDIDOS`: los pedidos de Vender quedan guardados, sin facturar ni borrar hasta volver a encender.
 - **Agregar productos en Vender como en v2** (2026-12-29): foto grande con barra oscura; tocar la foto suma 1 y la tarjeta queda marcada con basurero/−, cantidad y + sobre la foto. Productos no cambia.
 - **Etapa 4: Clientes y Pedidos** (2026-12-29): `/clientes` (solo con sesión y diseño nuevo) lleva fichas y **cartera escrita a mano** (saldo en pesos, «debe desde», alertas >20 y >40 días, historial; migración 051). La ven todos los usuarios del equipo; la cambia solo quien puede facturar. No sale de los pedidos ni toca el stock, así que sirve con pedidos apagados. La pantalla de Pedidos (etapas con conteo, «Me toca a mí», «Siguiente paso», buscador, recibo `/pedido-recibo`, aviso de deuda en el carrito) queda **apagada** con `KINO_KYTE_PEDIDOS`. «Eliminado» de v2 = «Cancelado» de main; «desfacturar» = «Quitar facturado» en bodega.
@@ -494,3 +495,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-29: Vender agrega productos como en v2 (foto grande, cantidad sobre la foto).
 - 2026-12-29: «Facturar» ya no sale al terminar de alistar en la misma pantalla; solo al abrir el pedido alistado.
 - 2026-12-29: encendidos Vender y los pedidos con reservas en producción (solo variables de Railway).
+- 2026-12-29: Pedidos bodega abre en «Todos», separado por área.

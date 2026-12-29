@@ -44,6 +44,7 @@ $woV2 = adminUiV2();
         .wo-item.mine { box-shadow:0 0 0 2px #4a90e2aa; }
         .wo-item.new { box-shadow:0 0 0 2px #c4a46b; }
         .wo-dot { font-size:1.4rem; }
+        h2.wo-sec { font-size:1rem; margin:1.2rem 0 0.6rem; }
         .wo-main { flex:1; min-width:0; }
         .wo-title { font-weight:800; word-break:break-word; }
         .wo-sub { color:var(--color-text-muted,#a0a0b0); font-size:0.85rem; }
@@ -125,7 +126,10 @@ $woV2 = adminUiV2();
         const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         const qs = new URLSearchParams(location.search), isNew = Number(qs.get('nuevo')) || 0;
         const can = window.CS_CAN;
-        let orders = [], tab = ['listo', 'facturado', 'todos'].includes(qs.get('tab')) ? qs.get('tab') : (can.edit ? 'pendiente' : 'listo'); // quien solo factura empieza en «Listos»
+        let orders = [], tab = ['pendiente', 'listo', 'facturado'].includes(qs.get('tab')) ? qs.get('tab') : 'todos';
+        // «Todos» va separado por área: cada quien ve primero la suya (quien solo factura, Facturación); no se oculta ninguna
+        const SECS = can.invoice && !can.edit ? ['listo', 'pendiente', 'facturado'] : ['pendiente', 'listo', 'facturado'];
+        const SEC_NAME = { pendiente: 'Bodega · por alistar', listo: 'Facturación · listos por facturar', facturado: 'Facturados' };
         // Mismo identificador de celular que usa /pedido-bodega para tomar el pedido
         let DEV = ''; try { DEV = localStorage.getItem('kinoDevice') || ''; } catch (e) { /* sin guardado */ }
         if (!/^[a-f0-9]{32}$/.test(DEV)) DEV = '';
@@ -156,8 +160,12 @@ $woV2 = adminUiV2();
                 facturado: hit.filter((o) => o.status === 'listo' && o.invoiced).sort((a, b) => b.invoiced - a.invoiced), todos: hit };
             $('woTabs').innerHTML = [['pendiente', 'Por alistar'], ['listo', 'Listos'], ['facturado', 'Facturados'], ['todos', 'Todos']]
                 .map((t) => '<button type="button" data-t="' + t[0] + '" class="v2-chip' + (tab === t[0] ? ' on' : '') + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + ' <b>' + by[t[0]].length + '</b></button>').join('');
+            const cols = can.del ? 8 : 7;
+            const body = tab !== 'todos' ? by[tab].map(rowV2).join('')
+                : SECS.filter((k) => !q || by[k].length).map((k) => '<tr class="wo-sec"><th colspan="' + cols + '">' + SEC_NAME[k] + ' <b>' + by[k].length + '</b></th></tr>'
+                    + (by[k].map(rowV2).join('') || '<tr class="wo-none"><td colspan="' + cols + '">Sin pedidos.</td></tr>')).join('');
             $('woList').innerHTML = by[tab].length
-                ? '<table class="v2-table wo-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Etapa</th><th>Siguiente paso</th><th>Ítems</th><th>Total</th><th>Fecha</th>' + (can.del ? '<th aria-label="Borrar"></th>' : '') + '</tr></thead><tbody>' + by[tab].map(rowV2).join('') + '</tbody></table>'
+                ? '<table class="v2-table wo-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Etapa</th><th>Siguiente paso</th><th>Ítems</th><th>Total</th><th>Fecha</th>' + (can.del ? '<th aria-label="Borrar"></th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table>'
                 : '<div class="wo-empty">' + (q ? 'Ningún pedido de esta etapa coincide con la búsqueda.' + (hit.length ? ' Mira los números de las otras etapas.' : '')
                     : { pendiente: 'No hay pedidos por alistar.', listo: 'No hay pedidos listos por facturar.', facturado: 'Todavía no hay pedidos facturados.', todos: 'No hay pedidos.' }[tab] + ' Para enviar uno: Extractor → Lista Bodega → «Enviar a pedidos bodega».') + '</div>';
         }
@@ -174,8 +182,8 @@ $woV2 = adminUiV2();
                 inv = orders.filter((o) => o.status === 'listo' && o.invoiced).sort((a, b) => b.invoiced - a.invoiced);
             $('woTabs').innerHTML = [['pendiente', '🔴 Por alistar (' + pend.length + ')'], ['listo', '🟢 Listos (' + done.length + ')'], ['facturado', '🟠 Facturados (' + inv.length + ')'], ['todos', 'Todos (' + orders.length + ')']]
                 .map((t) => '<button type="button" data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('');
-            const shown = tab === 'todos' ? orders : tab === 'listo' ? done : tab === 'facturado' ? inv : pend;
-            $('woList').innerHTML = shown.map((o) => {
+            const group = { pendiente: pend, listo: done, facturado: inv, todos: orders };
+            const card = (o) => {
                 const ok = o.status === 'listo', fac = ok && !!o.invoiced, lk = !ok && o.lock ? o.lock : null, other = !!lk && !lk.mine;
                 const title = (o.number ? 'Pedido ' + o.number : 'Pedido sin número') + (o.client ? ' · ' + o.client : '');
                 const sub = fac
@@ -190,7 +198,10 @@ $woV2 = adminUiV2();
                         : ok ? '<button type="button" class="wo-inv" data-inv="' + o.id + '" data-on="1" title="Marcar como facturado (pasa a naranja)">🧾<br> Marcar facturado</button>' : '') +
                     (other && window.CS_ADMIN ? '<button type="button" class="wo-inv undo" data-unlock="' + o.id + '" title="Soltar el pedido para que otra persona lo alistee">🔓<br> Soltar</button>' : '') +
                     (can.del ? '<button type="button" class="wo-del" data-del="' + o.id + '" title="Borrar pedido" aria-label="Borrar pedido">🗑</button>' : '') + '</div>';
-            }).join('') || '<div class="wo-empty">' + (tab === 'listo' ? 'No hay pedidos listos por facturar.' : tab === 'facturado' ? 'Todavía no hay pedidos facturados.' : tab === 'pendiente' ? '✅ No hay pedidos por alistar.' : 'No hay pedidos.') +
+            };
+            const list = tab !== 'todos' || !orders.length ? group[tab].map(card).join('')
+                : SECS.map((k) => '<h2 class="wo-sec">' + SEC_NAME[k] + ' (' + group[k].length + ')</h2>' + (group[k].map(card).join('') || '<p class="wo-sub">Sin pedidos.</p>')).join('');
+            $('woList').innerHTML = list || '<div class="wo-empty">' + (tab === 'listo' ? 'No hay pedidos listos por facturar.' : tab === 'facturado' ? 'Todavía no hay pedidos facturados.' : tab === 'pendiente' ? '✅ No hay pedidos por alistar.' : 'No hay pedidos.') +
                 ' Para enviar uno: Extractor → Lista Bodega → «📦 Enviar a pedidos bodega».</div>';
         }
         $('woTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; draw(); } });
