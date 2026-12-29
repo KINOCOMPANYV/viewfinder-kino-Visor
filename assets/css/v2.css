@@ -140,6 +140,10 @@ body.v2 .wo-empty { border: 0; border-radius: 0; background: none; padding: 1.6r
 .wo-table .st-pend .v2-stage { color: var(--color-danger); }
 .wo-table .st-ok .v2-stage { color: var(--color-success); }
 .wo-table .st-fac .v2-stage { color: var(--color-orange); }
+/* «Todos» separado por área (Bodega, Facturación, Facturados) */
+.wo-table tbody tr.wo-sec, .wo-table tbody tr.wo-none { cursor: default; background: none; }
+.wo-table tr.wo-sec th { padding: 1.3rem .8rem .5rem; border-bottom: 2px solid var(--color-border-hover); color: var(--color-text); font-size: 1rem; font-weight: 700; }
+.wo-table tr.wo-none td { color: var(--color-text-muted); }
 body.v2 #woDlg input, body.v2 #woDlg .dlg-btns button { border-color: var(--color-border-hover); border-radius: 8px; }
 body.v2 #woDlg .dlg-btns .danger { background: #b91f31; border-color: #b91f31; }
 @media (max-width: 760px) {
@@ -151,6 +155,9 @@ body.v2 #woDlg .dlg-btns .danger { background: #b91f31; border-color: #b91f31; }
     .wo-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .8rem; align-items: center; padding: .9rem 1rem; border-bottom: 1px solid var(--color-border);
         grid-template-areas: "num tot" "cli cli" "st items" "date date" "next del"; }
     .wo-table tr:last-child { border-bottom: 0; }
+    .wo-table tr.wo-sec, .wo-table tr.wo-none { display: block; padding: 0; }
+    .wo-table tr.wo-sec th { display: block; padding: 1.1rem 1rem .5rem; }
+    .wo-table tr.wo-none td { display: block; padding: .8rem 1rem; }
     .wo-table td { padding: 0; border: 0; }
     .wo-table .c-num { grid-area: num; font-size: 1.05rem; } .wo-table .c-tot { grid-area: tot; text-align: right; } .wo-table .c-cli { grid-area: cli; } .wo-table .c-st { grid-area: st; }
     .wo-table .c-items { grid-area: items; text-align: right; color: var(--color-text-muted); font-size: .86rem; } .wo-table .c-items span { display: inline; }

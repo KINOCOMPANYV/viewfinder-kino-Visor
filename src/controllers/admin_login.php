@@ -45,4 +45,5 @@ if ($staff) {
 }
 $ok = is_string($next) && preg_match('#^/(admin|vender|inventario|pedidos-alistar|pedido-bodega)([/?]|$)#', $next)
     && !($staff && preg_match('#^/admin/?$#', $next));
-redirect($ok ? $next : homeUrl());
+// Sin página pendiente, quien alista o factura llega directo a su área en Pedidos bodega; los demás, a su inicio.
+redirect($ok ? $next : ($staff && (userCan('edit') || userCan('invoice')) ? '/pedidos-alistar' : homeUrl()));
