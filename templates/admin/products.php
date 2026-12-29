@@ -186,11 +186,23 @@
             <?php if ($ui2): ?></div></details><?php endif; ?>
         </form>
 
+        <?php if ($ui2 && $total > 0): ?>
+            <div class="v2-stats prod-stats">
+                <?php $sinDato = !(int) $totals['datos']; // sin stock cargado no se muestra un cero ?>
+                <div><b><?= $sinDato ? 'Sin dato' : '$' . number_format((float) $totals['valor'], 0, ',', '.') ?></b><span>Valor en stock</span></div>
+                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['con'], 0, ',', '.') ?></b><span>En stock</span></div>
+                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['sin'], 0, ',', '.') ?></b><span>Sin stock</span></div>
+            </div>
+        <?php endif; ?>
+
         <?php if ($total > 0): ?>
             <div class="prod-sum" style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.75rem;">
                 <strong><?= number_format($total) ?> productos<?= isset($tabs[$filters['estado']]) && $filters['estado'] !== '' ? ' · ' . e($tabs[$filters['estado']][0]) : '' ?></strong>
                 <a class="btn btn-sm btn-<?= $ui2 ? 'secondary' : 'primary' ?>" href="/admin/products?<?= e(http_build_query($baseFilters + ['descargar' => 'xlsx'])) ?>"
                    title="Toda la lista de este filtro, no solo esta página">⬇ Descargar Excel</a>
+                <?php if ($ui2 && kyteInventoryEnabled()): ?>
+                    <a class="btn btn-sm btn-secondary" href="/vender?<?= e(http_build_query(array_filter(['v' => 'productos', 'modo' => 'inventario', 'q' => $filters['q']], 'strlen'))) ?>">📍 Ubicaciones y conteo</a>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 
@@ -231,14 +243,16 @@
                             <th>Precio</th>
                             <th>Stock</th>
                             <th title="Ubicación en bodega (columna UBICACION de la Hoja master)">📍 Ubicación</th>
-                            <th style="text-align:center;">Activo</th>
+                            <th style="text-align:center;"><?= $ui2 ? 'Catálogo' : 'Activo' ?></th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($products as $p):
+                        <?php $lastCat = null; foreach ($products as $p):
                             $cover = parseStoredCover($p['cover_image_url'], 240);
                             $visible = $p['is_active'] && ($p['in_sheet'] || $p['from_drive']);
-                        ?>
+                            if ($grouped && ($cat = trim((string) $p['category'])) !== $lastCat): $lastCat = $cat; ?>
+                            <tr class="prod-cat"><td colspan="8"><?= e($cat !== '' ? $cat : 'Sin categoría KYTE') ?></td></tr>
+                            <?php endif; ?>
                             <tr data-id="<?= (int) $p['id'] ?>" class="<?= $visible ? '' : 'is-off' ?>">
                                 <td class="c-check"><input type="checkbox" class="row-check" value="<?= (int) $p['id'] ?>" onchange="updateBulk()"></td>
                                 <td class="c-thumb">
@@ -295,9 +309,10 @@
                                 </td>
                                 <td class="c-active" style="text-align:center;">
                                     <label class="toggle-switch" title="<?= $p['is_active'] ? 'Activo' : 'Desactivado' ?>">
-                                        <input type="checkbox" <?= $p['is_active'] ? 'checked' : '' ?> onchange="toggleOne(this)">
+                                        <input type="checkbox" <?= $p['is_active'] ? 'checked' : '' ?> onchange="toggleOne(this)" aria-label="<?= e($p['sku']) ?> en el catálogo">
                                         <span class="toggle-slider"></span>
                                     </label>
+                                    <?php if ($ui2): ?><small class="prod-si"><?= $p['is_active'] ? 'Sí' : 'No' ?></small><?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -337,14 +352,23 @@
         const CSRF = '<?= csrfToken() ?>';
         const FILTERS = <?= json_encode($filters, JSON_UNESCAPED_UNICODE) ?>;
         const TOTAL = <?= (int) $total ?>;
+        const UI2 = <?= $ui2 ? 'true' : 'false' ?>;
         let allFilter = false; // true = la acción va a todos los del filtro, no solo a los marcados
 
-        function showToast(msg, type = 'success') {
+        function showToast(msg, type = 'success', undo = null) {
             const t = document.createElement('div');
             t.className = `toast ${type}`;
             t.textContent = msg;
+            if (undo) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'toast-undo';
+                b.textContent = 'Deshacer';
+                b.onclick = () => { t.remove(); undo(); };
+                t.appendChild(b);
+            }
             document.getElementById('toast-container').appendChild(t);
-            setTimeout(() => t.remove(), 4000);
+            setTimeout(() => t.remove(), undo ? 8000 : 4000);
         }
 
         function checkedIds() {
@@ -477,19 +501,22 @@
             }
         }
 
-        async function toggleOne(checkbox) {
+        // Diseño nuevo: cambia al tocar y ofrece «Deshacer» (la vista anterior sigue preguntando antes)
+        async function toggleOne(checkbox, undone = false) {
             const row = checkbox.closest('tr');
             const active = checkbox.checked;
-            if (!active && !confirm('¿Seguro que quieres quitar este producto del catálogo?')) { checkbox.checked = true; return; }
+            if (!UI2 && !active && !confirm('¿Seguro que quieres quitar este producto del catálogo?')) { checkbox.checked = true; return; }
             checkbox.disabled = true;
             const body = new FormData();
             body.append('ids', row.dataset.id);
             try {
                 const data = await setActive(active, body);
-                const outOfSheet = !!row.querySelector('.tag-out');
+                const outOfSheet = !!row.querySelector('.c-name .tag-out, .c-sku .tag-out');
                 row.classList.toggle('is-off', !active || outOfSheet);
                 checkbox.closest('.toggle-switch').title = active ? 'Activo' : 'Desactivado';
-                showToast(data.message);
+                const si = row.querySelector('.prod-si');
+                if (si) si.textContent = active ? 'Sí' : 'No';
+                showToast(data.message, 'success', UI2 && !undone ? () => { checkbox.checked = !active; toggleOne(checkbox, true); } : null);
             } catch (e) {
                 checkbox.checked = !active;
                 showToast(e.message || 'Error de conexión', 'error');

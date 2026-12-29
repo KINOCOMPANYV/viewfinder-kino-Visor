@@ -1,29 +1,26 @@
 <?php
 /**
- * GET /api/vender: productos para la pantalla /vender. Solo lee MySQL.
+ * GET /api/vender: productos para la pantalla /vender. Solo lee MySQL. Pide sesión (index.php).
  *   q, marca[], cat[], genero, pmin, pmax, stock=con|sin, oprecio|ocodigo=asc|desc, p=página
- *   skus=A,B         → datos actuales de esos códigos (carrito)
+ *   Sin búsqueda ni una sola categoría, sale agrupado por categoría («grouped»), como KYTE; el orden vale dentro de cada grupo.
+ *   skus=A,B         → datos actuales de esos códigos (carrito: precio al día)
  *   modo=inventario  → permiso de inventario: incluye productos sin foto, cantidad de la Hoja master, color y ubicaciones con cantidad
  *                      (fase 2, inventory_locations). Busca también por cualquier ubicación. Filtros: ubic=sin|extra,
  *                      foto=con|sin, color=texto, conteo=sin (nunca contado), dif=1 (reparto ≠ Master o «por distribuir»)
- * El público ve «In Stock / Out stock» sin cantidad (decisión del dueño 2026-11-20).
  */
 require_once __DIR__ . '/../services/DriveIndex.php';
 require_once __DIR__ . '/../services/SearchIndex.php';
 require_once __DIR__ . '/../services/InventoryLocations.php';
 
-$admin = isAdminLoggedIn();
 $inv = ($_GET['modo'] ?? '') === 'inventario';
 if ($inv) requirePerm('inventory');
-$seller = kinoUser();
-if (kyteOrdersEnabled() && !$inv && !$seller) jsonResponse(['error' => 'Inicia sesión.'], 401);
 session_write_close();
 header('Cache-Control: no-store');
 
 $db = getDB();
 $cols = 'p.sku, p.name, p.category, p.color, p.cover_image_url, p.price_suggested, p.location, p.in_sheet, ' . stockSql('p') . ' AS stock';
 $public = "p.archived = 0 AND p.cover_image_url > ''";
-$map = function (array $r) use ($admin, $inv, $seller): array {
+$map = function (array $r) use ($inv): array {
     $cover = (string) $r['cover_image_url'] !== '' ? parseStoredCover($r['cover_image_url'], 400)['url'] : '';
     $stock = $r['stock'] === null ? null : (int) $r['stock'];
     $out = [
@@ -33,8 +30,8 @@ $map = function (array $r) use ($admin, $inv, $seller): array {
         'cover' => $cover,
         'price' => max(0, (int) round((float) $r['price_suggested'])),
         'in' => $stock === null ? null : $stock > 0,
+        'stock' => $stock,
     ];
-    if ($admin || $seller) $out['stock'] = $stock;
     if ($inv) {
         $out['location'] = (string) $r['location'];
         $out['inSheet'] = !empty($r['in_sheet']);
@@ -97,6 +94,8 @@ $order = $f['oprecio'] === 'desc' ? 'p.price_suggested DESC, p.sku'
     : ($f['oprecio'] === 'asc' ? '(COALESCE(p.price_suggested, 0) = 0), p.price_suggested, p.sku'
     : ($f['ocodigo'] === 'desc' ? 'p.sku DESC' : 'p.sku'));
 $orderArgs = [];
+$grouped = $q === '' && count($f['cat']) !== 1;
+if ($grouped) $order = "COALESCE(p.category, '') = '', p.category, $order"; // «Sin categoría» al final
 if ($q !== '') { // el código exacto primero
     $forms = skuExactForms($q) ?: [''];
     $order = 'CASE WHEN ' . skuSearchSql('p.sku') . ' IN (' . implode(',', array_fill(0, count($forms), '?')) . ") THEN 0 ELSE 1 END, $order";
@@ -118,7 +117,7 @@ if ($inv && $items) { // ubicaciones con cantidad (fase 2): principal primero
     }
     unset($it);
 }
-$out = ['items' => $items, 'total' => $total, 'page' => $page, 'pages' => max(1, (int) ceil($total / $per))];
+$out = ['items' => $items, 'total' => $total, 'page' => $page, 'pages' => max(1, (int) ceil($total / $per)), 'grouped' => $grouped];
 if (!empty($_GET['facets'])) {
     $o = searchFilterOptions($db);
     $out['facets'] = ['brands' => $o['brands'], 'categories' => $o['categories']];

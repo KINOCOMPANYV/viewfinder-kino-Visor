@@ -29,7 +29,7 @@ De main: `catalogWordsSql`, `catalogFilterSql`, `searchFilterOptions`, `stockSql
 - Error al guardar en el navegador: el cambio no se aplica y se avisa; si falla guardar el pedido, el carrito queda intacto.
 
 ## Seguridad
-- Público sin cantidad de stock ni ubicación; inventario exige admin; límite 120/min.
+- Desde 2026-12-29 `/vender` y `/api/vender` piden usuario (antes la demostración era pública). Inventario exige permiso; límite 120/min.
 - Descuento máximo 10 % sin sesión admin (regla de V2). Es un control de pantalla: la fase 3 debe validarlo en el servidor.
 
 ## Prueba de aceptación (MariaDB local, datos inventados, Chromium 1366 px y 390 px)

@@ -297,14 +297,16 @@ if ($uri === '/api/pedidos' && kyteOrdersEnabled()) {
     exit;
 }
 
-// Productos / Vender estilo KYTE (y modo Inventario para el admin, que comparte buscador)
+// Productos / Vender estilo KYTE (y modo Inventario, que comparte buscador). Es del equipo: un visitante va a /entrar (la API, 401)
 if ($uri === '/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inventario' || kyteInventoryEnabled())) {
+    if (!currentUser()) denyAccess();
     include __DIR__ . '/templates/client/vender.php';
     exit;
 }
 
 if ($uri === '/api/vender' && kyteEnabled() && (($_GET['modo'] ?? '') !== 'inventario' || kyteInventoryEnabled())) {
     checkRateLimit(120);
+    if (!currentUser()) jsonResponse(['error' => 'Inicia sesión.'], 401);
     include __DIR__ . '/src/controllers/api_vender.php';
     exit;
 }
