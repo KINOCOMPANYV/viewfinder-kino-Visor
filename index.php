@@ -160,6 +160,21 @@ if ($uri === '/' || $uri === '') {
     exit;
 }
 
+// Vista previa de la tienda de V2. La página y su API exigen la misma sesión.
+if ($uri === '/tienda' || $uri === '/api/tienda') {
+    requireAdmin();
+    session_write_close();
+    header('Cache-Control: private, no-store');
+    if ($method !== 'GET') {
+        header('Allow: GET');
+        http_response_code(405);
+        exit;
+    }
+    checkRateLimit(120);
+    include __DIR__ . '/src/controllers/tienda.php';
+    exit;
+}
+
 if ($uri === '/buscar' || $uri === '/search') {
     // Búsqueda de productos
     session_write_close();
