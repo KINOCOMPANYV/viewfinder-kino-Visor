@@ -3,6 +3,7 @@
 $adminNav = $adminNav ?? '';
 $adminNavItems = [
     'dashboard' => ['/admin', '📊 Dashboard'],
+    'tienda' => ['/tienda', '🛍 Tienda (vista previa)'],
     'products' => ['/admin/products', '📦 Productos'],
     'folders' => ['/admin/folders', '📂 Carpetas'],
     'media' => ['/admin/media', '🖼️ Media'],
