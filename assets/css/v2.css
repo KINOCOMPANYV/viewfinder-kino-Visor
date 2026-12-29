@@ -100,3 +100,96 @@ body.v2 .re-bar { background: var(--color-bg); }
     .v2-hoy-go { grid-column: 1; margin-top: .2rem; }
 }
 body.v2 .v2-hola { margin: 1rem 0 .8rem; font-size: 1.05rem; }
+
+/* Piezas de lista de v2 (primero en Pedidos bodega; sirven para las siguientes pantallas) */
+.v2-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-bottom: 1rem; }
+.v2-head h1 { font-size: 1.5rem; }
+.v2-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
+.v2-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .8rem 1rem; border-bottom: 1px solid var(--color-border); }
+.v2-search { flex: 1 1 240px; max-width: 420px; min-width: 0; min-height: 42px; padding: .5rem .9rem; border-radius: 8px; border: 1px solid var(--color-border-hover); background: var(--color-bg); color: inherit; font: inherit; }
+.v2-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.v2-chip { display: inline-flex; align-items: center; gap: .45rem; min-height: 42px; padding: .45rem .8rem; border-radius: 8px; border: 1px solid var(--color-border-hover); background: var(--color-surface-2); color: var(--color-text); font: 600 .88rem var(--font); cursor: pointer; }
+.v2-chip b { min-width: 1.5em; padding: 0 .4rem; border-radius: 99px; background: var(--color-surface-3); font-size: .78rem; text-align: center; font-variant-numeric: tabular-nums; }
+.v2-chip.on { border-color: var(--color-primary); color: var(--color-primary); }
+.v2-chip.on b { background: var(--color-primary); color: var(--color-on-primary); }
+.v2-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.v2-table th { padding: .75rem .8rem; border-bottom: 1px solid var(--color-border-hover); color: var(--color-text-muted); font-size: .82rem; font-weight: 600; text-align: left; white-space: nowrap; }
+.v2-table td { padding: .8rem; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+.v2-table tr:last-child td { border-bottom: 0; }
+.v2-table small { display: block; margin-top: .2rem; color: var(--color-text-muted); font-size: .8rem; }
+.v2-stage { display: inline-block; padding: .15rem .65rem; border-radius: 99px; border: 1px solid; background: var(--color-surface-2); font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.v2-ico { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--color-text-muted); cursor: pointer; }
+.v2-ico:hover { background: var(--color-surface-2); color: var(--color-danger); }
+.v2-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.v2-hint { margin-top: .8rem; color: var(--color-text-muted); font-size: .88rem; }
+
+/* Pedidos bodega: lista. Rojo = por alistar, verde = listo, naranja = facturado, como siempre */
+body.v2 .wo-note { color: var(--color-text); font-weight: 600; }
+body.v2 .wo-note:empty { display: none; }
+body.v2 .wo-empty { border: 0; border-radius: 0; background: none; padding: 1.6rem 1rem; }
+.wo-table tbody tr { cursor: pointer; }
+.wo-table tbody tr:hover { background: rgb(var(--rgb-fg, 255 255 255) / .03); }
+.wo-table tr.new { box-shadow: inset 4px 0 0 var(--color-primary); }
+.wo-table .c-num a { color: inherit; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.wo-table .c-num a:hover { color: var(--color-primary); }
+.wo-table .c-cli { overflow-wrap: anywhere; }
+.wo-table .c-next .btn { min-height: 38px; white-space: nowrap; }
+.wo-table .c-items span { display: none; }
+.wo-table .c-tot { font-weight: 600; white-space: nowrap; }
+.wo-table .c-date { font-size: .86rem; }
+.wo-table .st-pend .v2-stage { color: var(--color-danger); }
+.wo-table .st-ok .v2-stage { color: var(--color-success); }
+.wo-table .st-fac .v2-stage { color: var(--color-orange); }
+body.v2 #woDlg input, body.v2 #woDlg .dlg-btns button { border-color: var(--color-border-hover); border-radius: 8px; }
+body.v2 #woDlg .dlg-btns .danger { background: #b91f31; border-color: #b91f31; }
+@media (max-width: 760px) {
+    .v2-search { flex-basis: 100%; max-width: none; }
+    .v2-chips { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; }
+    .v2-chip { justify-content: space-between; }
+    .wo-table thead { display: none; }
+    .wo-table, .wo-table tbody { display: block; }
+    .wo-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .8rem; align-items: center; padding: .9rem 1rem; border-bottom: 1px solid var(--color-border);
+        grid-template-areas: "num tot" "cli cli" "st items" "date date" "next del"; }
+    .wo-table tr:last-child { border-bottom: 0; }
+    .wo-table td { padding: 0; border: 0; }
+    .wo-table .c-num { grid-area: num; font-size: 1.05rem; } .wo-table .c-tot { grid-area: tot; text-align: right; } .wo-table .c-cli { grid-area: cli; } .wo-table .c-st { grid-area: st; }
+    .wo-table .c-items { grid-area: items; text-align: right; color: var(--color-text-muted); font-size: .86rem; } .wo-table .c-items span { display: inline; }
+    .wo-table .c-date { grid-area: date; color: var(--color-text-muted); } .wo-table .c-next { grid-area: next; margin-top: .4rem; } .wo-table .c-del { grid-area: del; margin-top: .4rem; text-align: right; }
+    .wo-table .c-st small, .wo-table .c-date small { display: inline; margin-left: .45rem; }
+    .wo-table .c-next .btn { width: 100%; min-height: 46px; }
+    .v2-ico { width: 46px; height: 46px; border: 1px solid var(--color-border-hover); }
+}
+
+/* Pedido de bodega: alistar. Solo apariencia; la página y el modo sin señal son los de siempre */
+body.v2 .pb-prog { top: 56px; }
+body.v2 .pb-prog::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 4px; border-radius: 99px; background: linear-gradient(90deg, var(--color-success) var(--p, 0%), var(--color-surface-3) var(--p, 0%)); }
+body.v2 .pb-fin { left: var(--v2-w); }
+body.v2 .pb-fin-row, body.v2 .pb-msg { max-width: 960px; }
+body.v2 .pb-item { grid-template-columns: 96px minmax(0, 1fr); padding: 1rem; }
+body.v2 .pb-ph { width: 96px; height: 96px; border-radius: 10px; }
+body.v2 .pb-item.done { border-color: var(--color-success); background: linear-gradient(90deg, rgb(63 185 80 / .1), transparent 60%), var(--color-surface); }
+body.v2 .pb-head > div:first-child { min-width: 0; }
+body.v2 .pb-stock { display: inline-block; white-space: normal; word-break: normal; }
+body.v2 .pb-brand { padding: 0; background: none; color: var(--color-text-muted); font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+body.v2 .pb-chk { gap: .5rem; padding: .3rem .9rem; border: 1.5px solid var(--color-border-hover); border-radius: 10px; background: var(--color-surface-2); }
+body.v2 .pb-chk input { width: 22px; height: 22px; accent-color: var(--color-success); }
+body.v2 .pb-item.done .pb-chk { border-color: var(--color-success); color: var(--color-success); }
+body.v2 .pb-price { color: var(--color-text-muted); }
+body.v2 .pb-tag { background: var(--color-surface-2); color: var(--color-warning); }
+body.v2 .pb-tag.red { color: var(--color-danger); }
+body.v2 .pb-tag.green { color: var(--color-success); }
+body.v2 .pb-lval.empty { border-color: var(--color-border-hover); }
+body.v2 :is(.pb-qty button, .pb-qty input, .pb-note, .pb-in, .pb-locin, #pbCopyText, .pb-fin input[type=text]) { border-color: var(--color-border-hover); }
+body.v2 .pb-pick button { border-color: var(--color-border-hover); color: var(--color-text); }
+body.v2 .pb-chg { border-color: var(--color-border-hover); }
+body.v2 .pb-chg .arrow { color: var(--color-warning); }
+body.v2 :is(.pb-chg, .pb-total) .up { color: var(--color-orange); }
+@media (max-width: 900px) {
+    body.v2 .pb-fin { left: 0; bottom: calc(61px + env(safe-area-inset-bottom)); padding-bottom: .6rem; }
+    body.v2 main.pb-main { padding-bottom: 10rem !important; }
+}
+@media (max-width: 640px) {
+    body.v2 .pb-item { grid-template-columns: 76px minmax(0, 1fr); padding: .8rem; }
+    body.v2 .pb-ph { width: 76px; height: 76px; }
+    body.v2 .pb-chk { flex: 1 1 9rem; justify-content: center; }
+}

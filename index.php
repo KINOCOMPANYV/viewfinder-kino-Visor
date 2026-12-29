@@ -539,12 +539,11 @@ if ($uri === '/admin/tablero') {
 }
 
 // Cambiar entre diseño nuevo y anterior en este equipo (solo apariencia)
-if ($uri === '/admin/vista') {
-    requireAdmin();
+if ($uri === '/admin/vista') { // solo una cookie de apariencia: también la usa un equipo de bodega sin usuario
     setcookie('kino_vista', ($_GET['v'] ?? '') === 'clasica' ? 'clasica' : 'nueva', [
         'expires' => time() + 31536000, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
     ]);
-    redirect('/admin');
+    redirect(isAdminLoggedIn() ? '/admin' : '/pedidos-alistar');
 }
 
 if ($uri === '/admin/usuarios') {
