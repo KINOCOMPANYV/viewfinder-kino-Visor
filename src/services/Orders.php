@@ -8,6 +8,7 @@
  * Editar, despachar y cancelar valen solo sobre los pedidos propios, salvo con «others» (pedidos ajenos).
  */
 require_once __DIR__ . '/OrderAvailability.php';
+require_once __DIR__ . '/Customers.php';
 
 class OrderError extends RuntimeException
 {
@@ -183,15 +184,16 @@ class Orders
     {
         $like = '%' . addcslashes(mb_substr(trim($q), 0, 80), '%_\\') . '%';
         $digits = preg_replace('/\D+/', '', $q);
-        $s = $db->prepare('SELECT id, name, phone, city, address, doc_id, note FROM customers WHERE name LIKE ? OR (phone_key IS NOT NULL AND ? <> \'\' AND phone_key LIKE ?) ORDER BY name LIMIT 50');
+        $s = $db->prepare('SELECT id, name, phone, city, address, doc_id, note, balance, debt_since FROM customers WHERE name LIKE ? OR (phone_key IS NOT NULL AND ? <> \'\' AND phone_key LIKE ?) ORDER BY name LIMIT 50');
         $s->execute([$like, $digits, '%' . $digits . '%']);
-        return $s->fetchAll(PDO::FETCH_ASSOC);
+        // balance y days: para avisar en el carrito que el cliente debe
+        return array_map(fn($c) => ['balance' => (int) round((float) $c['balance']), 'days' => Customers::days($c)] + $c, $s->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /** Crea o actualiza una ficha. Se identifica por id o por teléfono, nunca por nombre (hay homónimos). */
     public static function saveCustomer(PDO $db, array $in, array $user): array
     {
-        self::need($user, 'edit');
+        if (!self::can($user, 'invoice')) self::need($user, 'edit'); // quien factura también necesita crear la ficha para la cartera
         $cut = fn(string $k, int $n) => mb_substr(trim((string) (is_scalar($in[$k] ?? '') ? ($in[$k] ?? '') : '')), 0, $n);
         $id = (int) ($in['id'] ?? 0);
         $name = $cut('name', 120);
@@ -746,6 +748,6 @@ class Orders
         }
         $s = $db->prepare(self::SELECT . " WHERE $where ORDER BY o.id DESC LIMIT 200");
         $s->execute($args);
-        return array_map(self::present(...), $s->fetchAll(PDO::FETCH_ASSOC));
+        return array_map(fn($o) => self::present($o) + ['manage' => self::manages($user, $o)], $s->fetchAll(PDO::FETCH_ASSOC));
     }
 }

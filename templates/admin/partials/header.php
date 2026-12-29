@@ -29,6 +29,7 @@ $v2Icons = [
     'vender' => '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
     'bodega' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
     'products' => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    'clientes' => '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4.2a4 4 0 0 1 0 7.6M22 21v-1a6 6 0 0 0-4-5.7"/>',
     'inventario' => '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v9l9 5 9-5V8M12 13v9"/>',
     'herramientas' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
     'config' => '<path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/>',
@@ -41,6 +42,7 @@ $v2Main = $v2Guest ? [] : [['hoy', $v2Home, 'Hoy']];
 if ($v2Admin ? kyteEnabled() : ($v2Staff && kyteOrdersEnabled())) $v2Main[] = ['vender', '/vender', kyteOrdersEnabled() ? 'Vender' : 'Vender (demo)'];
 if (isBodegaAllowed()) $v2Main[] = ['bodega', '/pedidos-alistar', 'Pedidos bodega'];
 $v2Main[] = ['products', $v2Admin ? '/admin/products' : '/', $v2Admin ? 'Productos' : 'Catálogo'];
+if (!$v2Guest) $v2Main[] = ['clientes', '/clientes', 'Clientes'];
 if (userCan('inventory')) $v2Main[] = ['inventario', '/admin/inventario', 'Inventario'];
 
 // Grupos: las pantallas de nav_items.php que no son principales. Una clave nueva sin grupo cae en Configuración.
@@ -54,7 +56,7 @@ foreach ($adminNavItems as $k => [$href, $label]) {
     if ($k === 'pedidos') $v2Row[2] = 'Respaldo de pedidos';
     if (in_array($k, ['tienda', 'conteo', 'manifiestos', 'agotados', 'shopify'], true)) $v2Tools[] = $v2Row; else $v2Config[] = $v2Row;
 }
-$v2Title = (['hoy' => 'Hoy', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega', 'vender' => 'Vender'] + array_column($v2Tools, 2, 0))[$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
+$v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega', 'vender' => 'Vender'] + array_column($v2Tools, 2, 0))[$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
 ?>
 <body class="v2<?= isset($v2Body) ? ' ' . $v2Body[0] : '' ?>"<?= isset($v2Body[1]) ? ' ' . $v2Body[1] : '' ?>>
 <link rel="stylesheet" href="<?= e(assetVersion('/assets/css/v2.css')) ?>">
@@ -88,7 +90,8 @@ $v2Title = (['hoy' => 'Hoy', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega'
     <div class="v2-top-actions" data-theme-host><?php if ($v2Guest): ?><a class="btn btn-sm btn-secondary" href="/entrar">Entrar</a><?php else: ?><span class="v2-avatar" title="<?= e(userName()) ?>"><?= e(mb_strtoupper(mb_substr(userName(), 0, 2))) ?></span><?php endif; ?></div>
 </header>
 <nav class="v2-tabs" aria-label="Accesos rápidos">
-    <?php foreach (array_filter($v2Main, fn($m) => $m[0] !== 'inventario' || !kyteEnabled()) as [$k, $href, $label]): ?>
+    <?php $v2Bar = array_filter($v2Main, fn($m) => $m[0] !== 'clientes' && ($m[0] !== 'inventario' || !kyteEnabled())); // en celular, lo demás va en «Más»
+    foreach (array_slice($v2Bar, 0, 4) as [$k, $href, $label]): ?>
         <a href="<?= e($href) ?>"<?= $adminNav === $k ? ' class="on" aria-current="page"' : '' ?>><?= $v2Svg($k) ?><span><?= e(['bodega' => 'Pedidos', 'vender' => 'Vender'][$k] ?? $label) ?></span></a>
     <?php endforeach; ?>
     <button type="button" aria-controls="v2Side" aria-expanded="false" data-v2-menu-toggle><?= $v2Svg('mas') ?><span>Más</span></button>

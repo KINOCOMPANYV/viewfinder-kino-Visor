@@ -290,7 +290,21 @@ if ($uri === '/hoy' || $uri === '/mi-clave') {
     exit;
 }
 
+// Clientes y cartera (etapa 4): del equipo y con el diseño nuevo. No depende de que los pedidos reales estén encendidos.
+if (preg_match('#^/clientes(?:/(\d+))?$#', $uri, $matches) && adminUiV2()) {
+    checkRateLimit(120);
+    $customerId = (int) ($matches[1] ?? 0);
+    include __DIR__ . '/src/controllers/customers.php';
+    exit;
+}
+
 // Pedidos reales (fase 3). Apagado salvo kyteOrdersEnabled().
+if ($uri === '/pedido-recibo' && kyteOrdersEnabled()) {
+    checkRateLimit(60);
+    include __DIR__ . '/src/controllers/order_receipt.php';
+    exit;
+}
+
 if ($uri === '/api/pedidos' && kyteOrdersEnabled()) {
     checkRateLimit(180);
     include __DIR__ . '/src/controllers/api_pedidos.php';

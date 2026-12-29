@@ -106,6 +106,13 @@ body.ky { margin: 0; --color-primary: #b91f31; --color-primary-hover: #a31b2b; -
 .ky-card { display: flex; align-items: center; gap: .8rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; padding: .7rem .9rem; margin-bottom: .5rem; }
 .ky-card div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ky-card small { color: var(--color-text-muted); overflow-wrap: anywhere; }
+#kyOrders > .ky-search { margin-bottom: .5rem; }
+.ky-states { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .7rem; }
+.ky-state { min-height: 40px; padding: 0 .8rem; border-radius: 999px; border: 1px solid var(--color-border-hover); background: var(--color-surface); color: inherit; font: inherit; font-size: .86rem; cursor: pointer; }
+.ky-state.on { border-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
+.ky-order-acts { display: flex; gap: .4rem; flex: none; }
+.ky-order-acts .ky-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }
+@media (max-width: 700px) { .ky-order { flex-wrap: wrap; } .ky-order > div { flex-basis: 100%; } .ky-order-acts { margin-left: auto; } }
 .ky-newclient { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 1rem; }
 .ky-newclient input { flex: 1 1 200px; }
 .ky-dlg { margin: auto; width: min(440px, calc(100vw - 1.5rem)); max-height: 88vh; border: 1px solid var(--color-border-hover); border-radius: 14px; padding: 1.1rem; background: var(--color-surface); color: var(--color-text); }
