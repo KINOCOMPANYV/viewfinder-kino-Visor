@@ -117,7 +117,7 @@ $bodyData = 'data-view="' . $view . '" data-maxdisc="' . ($real ? Orders::maxDis
             <?php if ($list): ?>
             <section class="ky-list">
                 <p class="ky-help" id="kyHint" role="status">Cargando…</p>
-                <div class="ky-grid<?= $inv ? ' ky-rows' : '' ?>" id="kyItems"></div>
+                <div class="ky-grid<?= $inv ? ' ky-rows' : ($view === 'vender' ? ' ky-sell' : '') ?>" id="kyItems"></div>
                 <div class="ky-more" id="kyMore" hidden><button type="button" class="ky-btn2" id="kyMoreBtn">Ver más</button></div>
             </section>
             <?php elseif ($view === 'pedidos'): ?>

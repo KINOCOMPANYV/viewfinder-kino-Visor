@@ -87,16 +87,17 @@
     const badge = (p) => p.in == null ? '' : '<i class="ky-st ' + (p.in ? 'in' : 'out') + '">' + esc(p.stock != null ? p.stock : (p.in ? 'In Stock' : 'Out stock')) + '</i>';
     const img = (p) => p.cover ? '<img src="' + esc(p.cover) + '" alt="" loading="lazy">' : '<span class="ky-noimg">Sin foto</span>';
     function tile(p) {
-        const sell = view === 'vender', q = sell ? qtyOf(p.sku) : 0;
-        return '<article class="ky-tile' + (q ? ' in' : '') + '" data-sku="' + esc(p.sku) + '">' +
-            '<div class="ky-pic"><button type="button" ' + (sell ? 'data-d="1" aria-label="Agregar ' : 'data-zoom aria-label="Ampliar foto de ') + esc(p.sku) + '">' + img(p) + '</button>' +
-            (q ? '<span class="ky-q">' + q + '</span>' : '') + '</div>' +
-            '<div class="ky-name"><b>' + esc(p.sku) + '</b><small>' + esc(p.name) + '</small></div>' +
-            '<div class="ky-meta"><span class="ky-price">' + (p.price ? money(p.price) : 'Sin precio') + '</span>' + badge(p) + '</div>' +
-            '<div class="ky-step">' + (!sell ? '' : q
-                ? '<button type="button" data-d="-1" aria-label="Menos">−</button><input class="ky-qin" inputmode="numeric" value="' + q + '" aria-label="Cantidad de ' + esc(p.sku) + '"><button type="button" data-d="1" aria-label="Más">+</button>'
-                : '<button type="button" class="ky-add" data-d="1">Agregar</button>') +
-            '<a class="ky-detail" href="/producto/' + encodeURIComponent(p.sku) + '">Detalle</a></div></article>';
+        const sell = view === 'vender', q = sell ? qtyOf(p.sku) : 0, code = esc(p.sku);
+        const detail = '<a class="ky-detail" href="/producto/' + encodeURIComponent(p.sku) + '">Detalle</a>';
+        // Vender (como en v2): tocar la foto suma 1; en el carrito, la cantidad queda sobre la foto (CSS .ky-sell)
+        const step = !sell ? detail : q
+            ? '<button type="button" data-d="-1" aria-label="' + (q === 1 ? 'Quitar ' + code : 'Menos') + '">' + (q === 1 ? '🗑' : '−') + '</button><input class="ky-qin" inputmode="numeric" value="' + q + '" aria-label="Cantidad de ' + code + '"><button type="button" data-d="1" aria-label="Más">+</button>'
+            : '<button type="button" class="ky-add" data-d="1">Agregar</button>';
+        return '<article class="ky-tile' + (q ? ' in' : '') + '" data-sku="' + code + '">' +
+            '<div class="ky-pic"><button type="button" ' + (sell ? 'data-d="1" aria-label="Agregar ' : 'data-zoom aria-label="Ampliar foto de ') + code + '">' + img(p) + '</button></div>' +
+            '<div class="ky-name"><b>' + code + '</b><small>' + esc(p.name) + '</small></div>' +
+            '<div class="ky-meta"><span class="ky-price">' + (p.price ? money(p.price) : 'Sin precio') + '</span>' + badge(p) + (sell ? detail : '') + '</div>' +
+            '<div class="ky-step">' + step + '</div></article>';
     }
     // Inventario (fase 2): ubicaciones reales con cantidad por estante. La principal es la UBICACION de la Hoja master.
     const fmtDate = (d) => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + ' ' + d.slice(11, 16) : '';
