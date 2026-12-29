@@ -3,7 +3,9 @@
  * Pedido de bodega (/pedido-bodega): panel para alistar y chequear un pedido. Lee sessionStorage kinoPedido (el mismo
  * pedido que arma Lista Bodega / Remisión), deja cambiar producto y cantidad, recalcula el total y genera el PDF
  * «Pedido finalizado». Con ?id=N el pedido viene de Pedidos bodega y el avance se guarda en el servidor. PDF en el dispositivo (assets/js/warehouse_order.js + pdf_shared.js); plan: docs/PLAN_PEDIDO_BODEGA.md.
+ * Con el diseño nuevo (adminUiV2) va dentro del menú; solo cambia la apariencia (reglas `body.v2 .pb-…` de v2.css).
  */
+$pbV2 = adminUiV2();
 $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 ?>
 <!DOCTYPE html>
@@ -110,6 +112,13 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
     </style>
 </head>
 
+<?php if ($pbV2): $adminNav = 'bodega'; include __DIR__ . '/../admin/partials/header.php'; ?>
+    <main class="container pb-main" style="padding-top:1.5rem; max-width:1000px;">
+        <div class="v2-head">
+            <h1>Pedido de bodega</h1>
+            <a class="btn btn-secondary" href="/pedidos-alistar">← Todos los pedidos</a>
+        </div>
+<?php else: ?>
 <body>
     <header class="header">
         <div class="container header-inner">
@@ -124,6 +133,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
     <main class="container pb-main" style="padding-top:2rem; max-width:900px;">
         <?= breadcrumbs([['Extractor', '/extractor'], ['Pedidos bodega', '/pedidos-alistar'], ['Pedido de bodega', null]]) ?>
         <h1 style="font-size:1.5rem; margin-bottom:1rem;">📦 Pedido de bodega</h1>
+<?php endif; ?>
 
         <div class="pb-card" id="pbEmpty" hidden>
             <p>No hay un pedido para alistar.</p>
@@ -203,7 +213,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
     <script src="/assets/js/pdf_shared.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/location_edit.js?v=<?= APP_VERSION ?>" defer></script>
     <script src="/assets/js/warehouse_order.js?v=<?= $wbJs ?>" defer></script>
-    <?php $mnavActive = 'enviar'; include __DIR__ . '/../partials/mobile_nav.php'; ?>
+    <?php $mnavActive = 'enviar'; if (!$pbV2) include __DIR__ . '/../partials/mobile_nav.php'; ?>
 </body>
 
 </html>

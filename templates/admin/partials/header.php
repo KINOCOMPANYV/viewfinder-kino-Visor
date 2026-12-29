@@ -4,6 +4,7 @@
  * Antes del include: $adminNav (clave de nav_items.php; 'hoy' = inicio).
  * KINO_UI_V2=1 → menú lateral + barra de celular (adaptado de v2); si no, el encabezado de siempre.
  * Un empleado (staffUser) ve el mismo menú con solo lo que tiene permitido; el servidor lo vuelve a comprobar en cada ruta.
+ * Pedidos bodega también lo usa un equipo sin usuario (clave de bodega): menú corto, solo con pantallas que ya puede abrir.
  */
 $adminNav = $adminNav ?? '';
 if (!adminUiV2()): ?>
@@ -18,6 +19,9 @@ if (!adminUiV2()): ?>
 
 include __DIR__ . '/nav_items.php';
 $v2Staff = staffUser();
+$v2Admin = isAdminLoggedIn();
+$v2Guest = !$v2Admin && !$v2Staff;
+$v2Home = $v2Guest ? '/pedidos-alistar' : homeUrl();
 $v2Plain = fn(string $t) => trim(preg_replace('/^[^\p{L}\p{N}]+/u', '', $t)); // texto sin el emoji inicial
 $v2Icons = [
     'hoy' => '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -32,10 +36,10 @@ $v2Icons = [
 $v2Svg = fn(string $k) => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $v2Icons[$k] . '</svg>';
 
 // Entradas principales: [clave, ruta, texto]. Un módulo apagado o sin permiso no se muestra.
-$v2Main = [['hoy', homeUrl(), 'Hoy']];
-if ($v2Staff ? kyteOrdersEnabled() : kyteEnabled()) $v2Main[] = ['vender', '/vender', kyteOrdersEnabled() ? 'Vender' : 'Vender (demo)'];
+$v2Main = $v2Guest ? [] : [['hoy', $v2Home, 'Hoy']];
+if ($v2Admin ? kyteEnabled() : ($v2Staff && kyteOrdersEnabled())) $v2Main[] = ['vender', '/vender', kyteOrdersEnabled() ? 'Vender' : 'Vender (demo)'];
 if (isBodegaAllowed()) $v2Main[] = ['bodega', '/pedidos-alistar', 'Pedidos bodega'];
-$v2Main[] = ['products', $v2Staff ? '/' : '/admin/products', $v2Staff ? 'Catálogo' : 'Productos'];
+$v2Main[] = ['products', $v2Admin ? '/admin/products' : '/', $v2Admin ? 'Productos' : 'Catálogo'];
 if (userCan('inventory')) $v2Main[] = ['inventario', '/admin/inventario', 'Inventario'];
 
 // Grupos: las pantallas de nav_items.php que no son principales. Una clave nueva sin grupo cae en Configuración.
@@ -43,18 +47,18 @@ $v2Tools = [['', '/extractor', 'Extractor'], ['', '/enviar-catalogo', 'Enviar fo
 $v2Config = [];
 foreach ($adminNavItems as $k => [$href, $label]) {
     if (in_array($k, ['products', 'inventario'], true)) continue;
-    if ($v2Staff && !($k === 'conteo' && userCan('inventory'))) continue; // lo demás es solo del admin
+    if (!$v2Admin && !($k === 'conteo' && userCan('inventory'))) continue; // lo demás es solo del admin
     $row = [$k, $href, $v2Plain($label)];
     if ($k === 'dashboard') $row = [$k, '/admin/tablero', 'Tablero anterior'];
     if ($k === 'pedidos') $row[2] = 'Respaldo de pedidos';
     if (in_array($k, ['tienda', 'conteo', 'manifiestos', 'agotados', 'shopify'], true)) $v2Tools[] = $row; else $v2Config[] = $row;
 }
-$v2Title = ['hoy' => 'Hoy', 'clave' => 'Mi clave'][$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
+$v2Title = ['hoy' => 'Hoy', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega'][$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
 ?>
 <body class="v2">
 <link rel="stylesheet" href="<?= e(assetVersion('/assets/css/v2.css')) ?>">
 <aside class="v2-side" id="v2Side">
-    <div class="v2-brand"><a href="<?= homeUrl() ?>">KINO COMPANY S.A.S</a><span>Sistema Kino V1</span></div>
+    <div class="v2-brand"><a href="<?= $v2Home ?>">KINO COMPANY S.A.S</a><span>Sistema Kino V1</span></div>
     <nav class="v2-menu" aria-label="Menú">
         <?php foreach ($v2Main as [$k, $href, $label]): ?>
             <a class="v2-item<?= $adminNav === $k ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $adminNav === $k ? ' aria-current="page"' : '' ?>><?= $v2Svg($k) ?><?= e($label) ?></a>
@@ -71,16 +75,16 @@ $v2Title = ['hoy' => 'Hoy', 'clave' => 'Mi clave'][$adminNav] ?? $v2Plain($admin
         <?php endforeach; ?>
     </nav>
     <div class="v2-foot">
-        <?php if ($v2Staff): ?><a href="/mi-clave">Cambiar mi clave</a><?php else: ?>
-        <a href="/" target="_blank" rel="noopener">Ver catálogo público</a>
-        <a href="/admin/vista?v=clasica">Volver a la vista anterior</a><?php endif; ?>
-        <a href="/salir">Cerrar sesión</a>
+        <?php if ($v2Staff): ?><a href="/mi-clave">Cambiar mi clave</a><?php endif; ?>
+        <?php if ($v2Admin): ?><a href="/" target="_blank" rel="noopener">Ver catálogo público</a><?php endif; ?>
+        <?php if (!$v2Staff): ?><a href="/admin/vista?v=clasica">Volver a la vista anterior</a><?php endif; ?>
+        <?php if ($v2Guest): ?><a href="/entrar">Entrar con mi usuario</a><?php else: ?><a href="/salir">Cerrar sesión</a><?php endif; ?>
     </div>
 </aside>
 <button class="v2-scrim" type="button" aria-label="Cerrar menú" tabindex="-1"></button>
 <header class="v2-top">
     <b><?= e($v2Title) ?></b>
-    <div class="v2-top-actions" data-theme-host><span class="v2-avatar" title="<?= e(userName()) ?>"><?= e(mb_strtoupper(mb_substr(userName(), 0, 2))) ?></span></div>
+    <div class="v2-top-actions" data-theme-host><?php if ($v2Guest): ?><a class="btn btn-sm btn-secondary" href="/entrar">Entrar</a><?php else: ?><span class="v2-avatar" title="<?= e(userName()) ?>"><?= e(mb_strtoupper(mb_substr(userName(), 0, 2))) ?></span><?php endif; ?></div>
 </header>
 <nav class="v2-tabs" aria-label="Accesos rápidos">
     <?php foreach (array_filter($v2Main, fn($m) => $m[0] !== 'inventario' || !kyteEnabled()) as [$k, $href, $label]): ?>

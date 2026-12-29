@@ -280,6 +280,7 @@
             if (l.checked) units += l.qty;
             const s = sub(l); if (l.checked && s != null) ready += s;
         });
+        $('pbProg').style.setProperty('--p', (unitsAll ? Math.min(100, Math.round(units * 100 / unitsAll)) : 0) + '%'); // barra de avance del diseño nuevo
         $('pbProg').innerHTML = '<div class="pb-sum"><div>Productos <b>' + done + ' de ' + lines.length + '</b></div>' +
             '<div><mark class="pb-units">Unidades <b>' + units + ' de ' + unitsAll + '</b></mark></div>' +
             '<div>Alistado <b>' + money(ready) + '</b> de ' + money(pdfTotal()) + ' (PDF)</div></div>' +
