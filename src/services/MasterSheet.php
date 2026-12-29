@@ -333,7 +333,7 @@ class MasterSheet
             'sku' => $sku,
             'name' => mb_substr(($raw['name'] ?? '') !== '' ? $raw['name'] : $sku, 0, 255),
             'color' => mb_substr($raw['color'] ?? '', 0, 100),
-            'category' => mb_substr($raw['category'] ?? '', 0, 100),
+            'category' => categoriaKyte($raw['category'] ?? ''), // solo categorías KYTE (KYTE_CATEGORIAS)
             'gender' => self::normalizeGender($raw['gender'] ?? ''),
             'movement' => mb_substr($raw['movement'] ?? '', 0, 100),
             // Decisión del dueño 2026-11-24: el precio público sale de SYS × multiplicador (recomputePublicPrices), no de PRICE_SUGGESTED

@@ -57,7 +57,7 @@ Resumen pensado para orientarse rápido (humanos y agentes) sin leer todo el có
 | `/admin/*` | `src/controllers/admin_*.php` + `templates/admin/*` | Panel (login, productos, carpetas, media, sincronizar, caché). Menú común: `templates/admin/partials/nav.php` |
 
 ## Tablas
-- `products`: `sku` (único), `parent_sku` (familia), datos de la hoja maestra (`name`, `color`, `category`, `gender`,
+- `products`: `sku` (único), `parent_sku` (familia), datos de la hoja maestra (`name`, `color`, `category` (solo valores de `KYTE_CATEGORIAS`, si no ''), `gender`,
   `movement`, `price_suggested`, `price_wholesale`, `stock`, `description`, `brand`, `case_material`, `strap_material`,
   `sheet_status`), `cover_image_url`, `album_id` (→ `albums.drive_id`), `sheet_row` (orden de la hoja), `sheet_hash`,
   `is_active` (interruptor del admin), `in_sheet` (está en la hoja) y `archived` (= oculto en el portal, calculado).

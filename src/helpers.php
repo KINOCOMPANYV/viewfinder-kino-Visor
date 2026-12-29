@@ -35,6 +35,30 @@ function acquireSyncLock(PDO $db, int $waitSeconds = 0): bool
     }
 }
 
+/**
+ * Decisión del dueño 2026-12-29: la Categoría del producto es la de KYTE (25 valores, «Productos (32).xlsx»);
+ * la marca va aparte en BRAND. Cualquier otro valor (categorías viejas, carpeta de Drive) se guarda vacío
+ * y en Admin → Productos sale como «Sin categoría KYTE». Si KYTE crea una categoría nueva, agrégala aquí.
+ */
+const KYTE_CATEGORIAS = [
+    'CAJA RELOJERA', 'CURREN', 'CURREN DAMA', 'ECONÓMICOS', 'Estuche/Accesorios', 'EXTRI', 'JAKCOM',
+    'JOEFOX DEPORTIVO', 'JOEFOX LADY', 'JOEFOX LUZ LED', 'JOEFOX METAL HOMBRE', 'JUGUETES', 'Kardoo Cartón',
+    'Kardoo Estuche', 'LUGANOS', 'MINI FOCUS DAMA', 'PARED 3D', 'PARED MDF', 'POEDAGAR DAMA', 'POEDAGAR HOMBRE',
+    'SANSE CARTON', 'SANSE ESTUCHE', 'Smart', 'T5', 'TENDENCIA',
+];
+
+/** Devuelve la categoría KYTE escrita como en KYTE (sin importar mayúsculas ni tildes), o '' si no es de KYTE. */
+function categoriaKyte(string $cat): string
+{
+    static $map = null;
+    $key = fn(string $c) => strtr(mb_strtolower(trim(preg_replace('/\s+/u', ' ', $c))), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u']);
+    if ($map === null) {
+        $map = [];
+        foreach (KYTE_CATEGORIAS as $c) $map[$key($c)] = $c;
+    }
+    return $map[$key($cat)] ?? '';
+}
+
 const SYNC_BUSY_MESSAGE = 'Ya hay una sincronización corriendo (hoja o Drive: automática, cron o desde otro equipo). Espera uno o dos minutos y vuelve a intentar.';
 
 /**
@@ -1377,7 +1401,9 @@ function adminProductFilter(array $f): array
         $where[] = 'brand = ?';
         $params[] = $f['marca'];
     }
-    if (($f['categoria'] ?? '') !== '') {
+    if (($f['categoria'] ?? '') === '__sin__') {
+        $where[] = "(category IS NULL OR category = '')";
+    } elseif (($f['categoria'] ?? '') !== '') {
         $where[] = 'category = ?';
         $params[] = $f['categoria'];
     }
