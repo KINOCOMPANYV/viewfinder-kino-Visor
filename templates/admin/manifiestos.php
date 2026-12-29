@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="es">
+<html lang="es"<?= adminUiV2() ? ' data-default-theme="light"' : '' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Manifiestos · KINO</title>
+<title>Manifiestos · Admin Sistema Kino V1</title>
 <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
 <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
 </head>
-<body>
+<?php $adminNav = 'manifiestos'; include __DIR__ . '/partials/header.php'; ?>
 <main class="container">
 <?php $adminNav = 'manifiestos'; include __DIR__ . '/partials/nav.php'; ?>
 <section class="mf" style="padding:1.5rem 1.75rem; max-width:1100px;">

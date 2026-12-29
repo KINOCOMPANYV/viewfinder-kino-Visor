@@ -507,8 +507,24 @@ if (preg_match('#^/enviar-catalogo/foto/([a-zA-Z0-9_-]+)$#', $uri, $matches)) {
 
 if ($uri === '/admin' || $uri === '/admin/') {
     requireAdmin();
+    include __DIR__ . (adminUiV2() ? '/templates/admin/hoy.php' : '/templates/admin/dashboard.php');
+    exit;
+}
+
+// Tablero de siempre (con KINO_UI_V2=1, /admin abre «Hoy»)
+if ($uri === '/admin/tablero') {
+    requireAdmin();
     include __DIR__ . '/templates/admin/dashboard.php';
     exit;
+}
+
+// Cambiar entre diseño nuevo y anterior en este equipo (solo apariencia)
+if ($uri === '/admin/vista') {
+    requireAdmin();
+    setcookie('kino_vista', ($_GET['v'] ?? '') === 'clasica' ? 'clasica' : 'nueva', [
+        'expires' => time() + 31536000, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
+    ]);
+    redirect('/admin');
 }
 
 if ($uri === '/admin/login') {
