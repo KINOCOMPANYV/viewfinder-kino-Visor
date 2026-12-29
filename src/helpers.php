@@ -146,6 +146,15 @@ function kyteEnabled(): bool
     return env('KINO_KYTE', '0') === '1';
 }
 
+/**
+ * Diseño nuevo de Administración (Hoy, menú lateral, barra de celular). Apagado salvo KINO_UI_V2=1.
+ * La cookie `kino_vista=clasica` (enlace «Volver a la vista anterior») lo quita solo en ese equipo. No toca ventas ni datos.
+ */
+function adminUiV2(): bool
+{
+    return env('KINO_UI_V2', '0') === '1' && ($_COOKIE['kino_vista'] ?? '') !== 'clasica';
+}
+
 function kyteInventoryEnabled(): bool
 {
     return kyteEnabled() && env('KINO_KYTE_INVENTARIO', '0') === '1';
@@ -1649,7 +1658,7 @@ function shareImageUrl(string $fileId): string
 function shareMetaTags(array $m): string
 {
     $tags = [
-        'og:site_name' => 'Sistema Kino Company SAS V1',
+        'og:site_name' => 'Sistema Kino V1',
         'og:type' => $m['type'] ?? 'website',
         'og:title' => $m['title'],
         'og:description' => $m['description'] ?? '',

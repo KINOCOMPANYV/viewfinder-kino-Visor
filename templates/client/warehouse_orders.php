@@ -14,7 +14,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Pedidos bodega · Sistema Kino Company SAS V1</title>
+    <title>Pedidos bodega · Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
@@ -65,8 +65,12 @@
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1</a>
+            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
+            <?php if (isAdminLoggedIn() && adminUiV2()): ?>
+            <a href="/admin" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Hoy</a>
+            <?php else: ?>
             <a href="/extractor" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Extractor</a>
+            <?php endif; ?>
         </div>
     </header>
 
@@ -101,7 +105,7 @@
         const when = (t) => t ? new Date(t * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         const qs = new URLSearchParams(location.search), isNew = Number(qs.get('nuevo')) || 0;
-        let orders = [], tab = 'pendiente';
+        let orders = [], tab = ['listo', 'facturado', 'todos'].includes(qs.get('tab')) ? qs.get('tab') : 'pendiente';
         // Mismo identificador de celular que usa /pedido-bodega para tomar el pedido
         let DEV = ''; try { DEV = localStorage.getItem('kinoDevice') || ''; } catch (e) { /* sin guardado */ }
         if (!/^[a-f0-9]{32}$/.test(DEV)) DEV = '';

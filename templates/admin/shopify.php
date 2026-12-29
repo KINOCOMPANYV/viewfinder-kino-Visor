@@ -11,24 +11,18 @@ $canWrite = ShopifySync::writeEnabled();
 $hidden = fn(string $action) => '<input type="hidden" name="csrf_token" value="' . e(csrfToken()) . '"><input type="hidden" name="accion" value="' . $action . '"><input type="hidden" name="id" value="' . (int) ($send['id'] ?? 0) . '">';
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= adminUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Shopify · Admin Sistema Kino Company SAS V1</title>
+    <title>Shopify · Admin Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
 </head>
 
-<body>
-    <header class="header">
-        <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
-            <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
-        </div>
-    </header>
+<?php $adminNav = 'shopify'; include __DIR__ . '/partials/header.php'; ?>
 
     <main class="container pb-main">
         <?php $adminNav = 'shopify'; include __DIR__ . '/partials/nav.php'; ?>

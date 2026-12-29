@@ -83,24 +83,18 @@ $pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $
 $src = $result['meta']['origen'] ?? 'archivo';
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= adminUiV2() ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Precios · Admin Sistema Kino Company SAS V1</title>
+    <title>Precios · Admin Sistema Kino V1</title>
     <style>body{background:var(--color-bg,#161618);color:var(--color-text,#f5f5f7)}</style>
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
 </head>
 
-<body>
-    <header class="header">
-        <div class="container header-inner">
-            <a href="/admin" class="logo"><span class="logo-icon">SK</span> Sistema Kino Company SAS V1 · Admin</a>
-            <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
-        </div>
-    </header>
+<?php $adminNav = 'precios'; include __DIR__ . '/../../templates/admin/partials/header.php'; ?>
 
     <main class="container pb-main">
         <?php $adminNav = 'precios'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>

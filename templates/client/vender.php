@@ -33,7 +33,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#fbfbfd">
-    <title><?= e($title) ?> · Kino Company</title>
+    <title><?= e($title) ?> · Sistema Kino V1</title>
     <link rel="preconnect" href="https://lh3.googleusercontent.com">
     <script src="/assets/js/theme.js?v=<?= APP_VERSION ?>"></script>
     <link rel="stylesheet" href="/assets/css/style.css?v=<?= APP_VERSION ?>">
@@ -42,7 +42,7 @@ $title = $inv ? 'Inventario' : $titles[$view];
 <body class="ky<?= $inv ? ' ky-inv' : '' ?>" data-view="<?= $view ?>" data-maxdisc="<?= $real ? Orders::maxDiscount($user) : ($admin ? 100 : 10) ?>"<?= $inv || $real ? ' data-csrf="' . e(csrfToken()) . '"' : '' ?><?= $real ? ' data-user="' . (int) $user['id'] . '"' . ($admin ? ' data-admin="1"' : '') . (Orders::can($user, 'edit') ? ' data-edit="1"' : '') . (Orders::can($user, 'cancel') ? ' data-cancel="1"' : '') . (Orders::can($user, 'invoice') ? ' data-invoice="1"' : '') : '' ?>>
 <div class="ky-shell">
     <aside class="ky-side" id="kySide">
-        <div class="ky-brand"><b>KINO COMPANY S.A.S</b><span>Sistema Kino</span></div>
+        <div class="ky-brand"><b>KINO COMPANY S.A.S</b><span>Sistema Kino V1</span></div>
         <nav aria-label="Menú">
             <?php foreach ($nav as $k => $ico): ?>
                 <a href="/vender?v=<?= $k ?>" class="ky-item<?= $k === $view ? ' on' : '' ?>"<?= $k === $view ? ' aria-current="page"' : '' ?>><?= icon($ico) ?><span><?= $titles[$k] ?></span></a>
