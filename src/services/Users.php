@@ -5,21 +5,39 @@
  */
 class Users
 {
-    /** Clave del permiso => [columna, texto del interruptor]. Única lista: sesión, pantalla Usuarios y guardado salen de aquí. */
+    /** Clave del permiso => [columna, título, explicación]. Única lista: sesión, pantalla Usuarios y guardado salen de aquí. */
     public const PERMS = [
-        'edit' => ['can_edit', 'Alistar y editar pedidos'],
-        'invoice' => ['can_invoice', 'Marcar pedidos como facturados'],
-        'cancel' => ['can_cancel', 'Cancelar o borrar pedidos'],
-        'inventory' => ['can_inventory', 'Controlar inventario (subir SYS, conteos y ubicaciones)'],
-        'others' => ['can_others', 'Cambiar pedidos de otros vendedores'],
+        'admin' => ['can_admin', 'Administrador', 'Todo lo de esta lista y descuento hasta 100 %. Usuarios, Shopify, sincronizar y respaldos siguen siendo de la cuenta principal.'],
+        'mobile' => ['can_mobile', 'Usar en celular personal', 'Apagado: solo entra en los equipos autorizados (abajo).'],
+        'see' => ['can_see_others', 'Ver pedidos de otros', 'Apagado: en Vender y Clientes solo ve los suyos.'],
+        'others' => ['can_others', 'Cambiar pedidos de otros', 'Editar, cancelar o despachar pedidos de otra persona.'],
+        'discount' => ['can_discount', 'Dar descuentos', 'Hasta el porcentaje máximo.'],
+        'edit' => ['can_edit', 'Vender y alistar', 'Crea pedidos en Vender y alista en Pedidos bodega.'],
+        'invoice' => ['can_invoice', 'Facturar y cartera (crédito)', 'Marca pedidos facturados y anota lo que deben los clientes.'],
+        'cancel' => ['can_cancel', 'Cancelar o borrar pedidos', ''],
+        'products' => ['can_products', 'Productos', 'Cambiar precios y activar o desactivar productos.'],
+        'inventory' => ['can_inventory', 'Stock', 'Subir SYS, conteos y ubicaciones.'],
     ];
+
+    /** Secciones de la pantalla Usuarios (como KYTE, pero agrupado). */
+    public const GROUPS = [
+        'Acceso' => ['admin', 'mobile'],
+        'Ventas' => ['edit', 'discount', 'see', 'others'],
+        'Pedidos' => ['invoice', 'cancel'],
+        'Productos e inventario' => ['products', 'inventory'],
+    ];
+
+    /** Básicos: encendidos al crear una cuenta. Los perfiles no tocan celular ni ver pedidos de otros. */
+    public const DEFAULT_ON = ['mobile', 'see', 'edit', 'discount'];
+    public const KEEP = ['mobile', 'see'];
 
     /** Perfiles para marcar los interruptores de una vez al crear la cuenta; después se cambia lo que se quiera. */
     public const PROFILES = [
+        'Vendedor' => ['edit', 'discount'],
         'Facturación' => ['invoice'],
         'Facturación e inventario' => ['invoice', 'inventory'],
         'Gestor de bodega' => ['edit', 'cancel', 'others'],
-        'Pedidos' => ['edit'],
+        'Alistador' => ['edit'],
     ];
 
     private const REMEMBER_DAYS = 30;
@@ -32,7 +50,7 @@ class Users
     /** Valida usuario y clave; devuelve la fila activa o null. */
     public static function authenticate(PDO $db, string $username, string $password): ?array
     {
-        $s = $db->prepare('SELECT id, name, username, password_hash, is_active, auth_version FROM users WHERE username = ?');
+        $s = $db->prepare('SELECT id, name, username, password_hash, is_active, auth_version, can_mobile, can_admin FROM users WHERE username = ?');
         $s->execute([strtolower(trim($username))]);
         $u = $s->fetch(PDO::FETCH_ASSOC);
         if (!$u || !(int) $u['is_active'] || !password_verify($password, $u['password_hash'])) return null;
@@ -49,6 +67,12 @@ class Users
         if (!$u) return null;
         $out = ['id' => (int) $u['id'], 'name' => $u['name'] !== '' ? $u['name'] : $u['username'], 'role' => 'basico', 'max_disc' => (int) $u['max_disc']];
         foreach (self::PERMS as $k => [$col]) $out[$k] = (bool) $u[$col];
+        if ($out['admin']) { // «Administrador»: todo lo de la lista, nunca la cuenta principal
+            foreach (self::PERMS as $k => $p) $out[$k] = true;
+            $out['max_disc'] = 100;
+        }
+        if ($out['others']) $out['see'] = true;
+        if (!$out['discount']) $out['max_disc'] = 0;
         return $out;
     }
 
@@ -58,7 +82,7 @@ class Users
     }
 
     /** @param string[] $perms claves de PERMS concedidas */
-    public static function create(PDO $db, string $username, string $name, string $password, array $perms = ['edit']): int
+    public static function create(PDO $db, string $username, string $name, string $password, array $perms = self::DEFAULT_ON): int
     {
         $username = strtolower(trim($username));
         if (!preg_match('/^[a-z0-9._-]{3,40}$/', $username)) throw new InvalidArgumentException('Usuario: 3 a 40 letras minúsculas, números, punto, guion o guion bajo.');
@@ -119,6 +143,41 @@ class Users
     public static function forget(PDO $db, string $token): void
     {
         $db->prepare('DELETE FROM user_devices WHERE token_hash = ?')->execute([hash('sha256', $token)]);
+    }
+
+    // ── Equipos autorizados (para quien no tiene «uso en celular personal»): cookie `kino_equipo`, en la base solo su huella ──
+
+    public const DEVICE_COOKIE = 'kino_equipo';
+
+    /** Autoriza el equipo desde el que entra el admin. @return string token para la cookie */
+    public static function trustDevice(PDO $db, string $label, string $by): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $db->prepare('INSERT INTO trusted_devices (token_hash, label, created_by) VALUES (?, ?, ?)')
+            ->execute([hash('sha256', $token), mb_substr(trim($label), 0, 80) ?: 'Equipo', mb_substr($by, 0, 120)]);
+        return $token;
+    }
+
+    /** ¿El token de este equipo está autorizado? */
+    public static function deviceTrusted(PDO $db, string $token): bool
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) return false;
+        $s = $db->prepare('UPDATE trusted_devices SET last_used_at = NOW() WHERE token_hash = ?');
+        $s->execute([hash('sha256', $token)]);
+        if ($s->rowCount()) return true;
+        $s = $db->prepare('SELECT 1 FROM trusted_devices WHERE token_hash = ?'); // rowCount 0 si last_used_at no cambió en el mismo segundo
+        $s->execute([hash('sha256', $token)]);
+        return (bool) $s->fetchColumn();
+    }
+
+    public static function devices(PDO $db): array
+    {
+        return $db->query('SELECT id, token_hash, label, created_by, created_at, last_used_at FROM trusted_devices ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public static function untrustDevice(PDO $db, int $id): void
+    {
+        $db->prepare('DELETE FROM trusted_devices WHERE id = ?')->execute([$id]);
     }
 
     private static function checkPassword(string $p): void

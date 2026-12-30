@@ -19,6 +19,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   3 envío más rápido, 4 estética consistente, 5 app instalable, 6 búsqueda inteligente. Hechas: etapas 1 (#34), 2 (#35), 3 (#36) y 4 (#37).
 
 ## Decisiones vigentes (del dueño)
+- 2026-12-29: permisos por persona como KYTE (Admin → Usuarios, migración 052): Administrador, uso en celular personal (apagado = solo equipos autorizados), ver pedidos de otros, dar descuentos (con %), productos (precio y activar/desactivar), stock, vender/alistar, facturar y cartera, cancelar. Agrupados en Acceso, Ventas, Pedidos, Productos e inventario; cada cuenta muestra un resumen y se abre para editar. Básicos encendidos al crear: celular, ver pedidos de otros, vender/alistar y descuento. Usuarios, Shopify, sincronizar y respaldos siguen siendo de la cuenta principal.
 - **Entrada con usuario** (2026-12-29): «📋 Pedidos bodega» pide primero usuario y contraseña (la clave común queda como segunda opción); quien alista o factura llega directo ahí al entrar; «Entrar» visible en el inicio. El catálogo público sigue abierto.
 - **Pedidos bodega por área** (2026-12-29): abre en «Todos», separado en Bodega (por alistar), Facturación (listos por facturar) y Facturados. Quien solo factura ve primero Facturación; no se oculta ninguna área.
 - **Vender y pedidos encendidos en producción** (2026-12-29): `KINO_KYTE=1`, `KINO_KYTE_PEDIDOS=1` y `PEDIDOS_CLAVE` definida en Railway; Pedidos bodega pide la clave (o usuario). `KINO_KYTE_INVENTARIO` y `KINO_CONTEO_APLICAR` siguen apagados. Reemplaza las notas de «apagado» sobre Vender y Pedidos. Para apagar se quita `KINO_KYTE_PEDIDOS`: los pedidos de Vender quedan guardados, sin facturar ni borrar hasta volver a encender.
@@ -498,3 +499,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-29: encendidos Vender y los pedidos con reservas en producción (solo variables de Railway).
 - 2026-12-29: Pedidos bodega abre en «Todos», separado por área.
 - 2026-12-29: entrada con usuario y contraseña primero en Pedidos bodega y botón «Entrar» visible.
+- 2026-12-29: permisos de usuario estilo KYTE y «Equipos autorizados» (migración 052).

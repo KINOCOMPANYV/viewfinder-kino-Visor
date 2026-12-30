@@ -31,6 +31,9 @@ if (!$isAdmin && !$staff) {
     loginFails($kind, 'fail');
     $fail('Usuario o contraseña incorrectos');
 }
+if ($staff && !(int) $staff['can_mobile'] && !(int) $staff['can_admin'] && !staffDeviceTrusted()) {
+    $fail('Tu usuario solo entra en los equipos de la empresa y este no está autorizado. Pide al administrador que lo autorice.');
+}
 loginFails($kind, 'ok');
 
 // Volver a la página que pidió entrar (solo rutas internas del equipo).

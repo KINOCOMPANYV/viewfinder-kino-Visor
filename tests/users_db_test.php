@@ -25,7 +25,26 @@ ok(Users::authenticate($db, 'PRUEBA_FAC', 'clave-larga-1') !== null && Users::au
 
 Users::permissions($db, $id, ['edit']);
 $u = Users::session($db, $id, $version($id));
-ok($u['edit'] && !$u['invoice'] && !$u['inventory'] && $u['max_disc'] === 10, 'cambiar permisos vale enseguida y conserva el descuento');
+ok($u['edit'] && !$u['invoice'] && !$u['inventory'] && $u['max_disc'] === 0 && (int) $db->query("SELECT max_disc FROM users WHERE id = $id")->fetchColumn() === 10,
+    'cambiar permisos vale enseguida; sin «dar descuentos» el máximo es 0 pero el % guardado se conserva');
+Users::permissions($db, $id, ['edit', 'discount']);
+ok(Users::session($db, $id, $version($id))['max_disc'] === 10, 'con «dar descuentos» vale el % guardado');
+Users::permissions($db, $id, ['admin']);
+$u = Users::session($db, $id, $version($id));
+ok($u['invoice'] && $u['products'] && $u['mobile'] && $u['see'] && $u['max_disc'] === 100 && $u['role'] === 'basico', '«Administrador» enciende todo, sin volverse la cuenta principal');
+Users::permissions($db, $id, ['others']);
+$u = Users::session($db, $id, $version($id));
+ok($u['see'] && !$u['mobile'], '«cambiar pedidos de otros» incluye verlos');
+$db->exec("DELETE FROM trusted_devices WHERE label LIKE 'prueba%'");
+$t = Users::trustDevice($db, 'prueba equipo', 'test');
+ok(Users::deviceTrusted($db, $t) && !Users::deviceTrusted($db, str_repeat('a', 64)) && !Users::deviceTrusted($db, 'x'), 'equipo autorizado: vale su token y no otro');
+$dev = array_values(array_filter(Users::devices($db), fn($d) => $d['label'] === 'prueba equipo'))[0];
+ok($dev['token_hash'] === hash('sha256', $t), 'equipo autorizado: en la base solo la huella');
+Users::untrustDevice($db, (int) $dev['id']);
+ok(!Users::deviceTrusted($db, $t), 'quitar la autorización: ya no vale');
+$def = Users::create($db, 'prueba_def', 'Nueva', 'clave-larga-1');
+$u = Users::session($db, $def, $version($def));
+ok($u['mobile'] && $u['see'] && $u['edit'] && $u['discount'] && !$u['invoice'] && !$u['products'] && !$u['admin'], 'cuenta nueva: los básicos encendidos (celular, ver pedidos, vender y descuento)');
 ok($err(fn() => Users::permissions($db, $id, ['edit'], 101), '0 a 100'), 'descuento fuera de rango: se rechaza');
 
 $v = $version($id);
