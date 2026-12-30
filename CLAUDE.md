@@ -42,7 +42,7 @@ Las notas antiguas (`Auditoria_Tecnica_ViewfinderKino.docx`, `VISOR KINO.txt`) s
 
 ## Sync (lo único que llama a Drive/hoja)
 `scripts/sync_loop.sh` (lo lanza el `CMD` del Dockerfile; `AUTO_SYNC=0` lo apaga) corre al arrancar y cada hora, en orden:
-`migrate.php` → `php scripts/cli_sync.php indice` → `carpetas` → `hoja` → `portadas`; y `imagenes` (Jina) cada 5 min.
+`migrate.php` → `php scripts/cli_sync.php indice` → `carpetas` → `hoja` → `portadas` → `revision` (7 y 14 h); y `imagenes` (Jina) cada 5 min.
 Cada paso de `cli_sync.php` ejecuta el mismo controller que el botón de Admin → Sincronizar (`admin_sync_*.php`).
 
 ## Comandos

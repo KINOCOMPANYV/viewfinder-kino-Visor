@@ -1140,6 +1140,16 @@ if ($uri === '/api/webhook/sheets' && $method === 'POST') {
 // HEALTH CHECK
 // ============================================================
 
+// Resumen de la revisión del sistema (SystemReview): solo números y fechas, sin textos de error
+if ($uri === '/api/estado-sistema') {
+    require_once __DIR__ . '/src/services/SystemReview.php';
+    try {
+        jsonCachedResponse(SystemReview::publicSummary(getDB()), 60);
+    } catch (\Throwable $e) {
+        jsonResponse(['ok' => null], 500);
+    }
+}
+
 if ($uri === '/health') {
     try {
         $db = getDB();
