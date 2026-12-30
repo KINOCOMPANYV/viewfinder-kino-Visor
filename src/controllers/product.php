@@ -345,6 +345,11 @@ unset($v);
                                     <?php if ($locEdit): ?><input type="text" id="locInput" maxlength="100" value="<?= e((string) ($product['location'] ?? '')) ?>" data-old="<?= e((string) ($product['location'] ?? '')) ?>" data-code="<?= e($product['sku']) ?>" placeholder="Sin ubicación" style="width:100%;max-width:14rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit"> <span class="loc-pencil" aria-hidden="true">✏️</span><?php else: ?><?= e($locVal) ?><?php endif; ?>
                                 </span></li>
                         <?php endif; ?>
+                        <?php if (!empty($product['in_sheet']) && userCan('inventory')): // stock: solo con permiso «Stock»; se guarda en la Hoja master ?>
+                            <li><span>📦 Stock</span><span>
+                                    <input type="text" id="stockInput" inputmode="numeric" maxlength="6" value="<?= $product['stock'] === null ? '' : (int) $product['stock'] ?>" data-old="<?= $product['stock'] === null ? '' : (int) $product['stock'] ?>" data-sku="<?= e($product['sku']) ?>" data-csrf="<?= csrfToken() ?>" placeholder="Sin dato" aria-label="Stock" style="width:100%;max-width:7rem;padding:.25rem .5rem;border:1px solid var(--color-border,#ccc);border-radius:6px;background:transparent;color:inherit;font:inherit"> <span aria-hidden="true">✏️</span>
+                                </span></li>
+                        <?php endif; ?>
                         <?php if ($product['category']): ?>
                             <li><span>Categoría</span><span>
                                     <?= e($product['category']) ?>
@@ -488,6 +493,34 @@ unset($v);
             };
             inp.addEventListener('change', save);
             inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+        })();
+    </script>
+    <script>
+        // Stock editable (permiso «Stock»): el servidor escribe la Hoja master y luego el visor.
+        (function () {
+            const inp = document.getElementById('stockInput');
+            if (!inp) return;
+            const toast = (m, t) => (window.showToast ? showToast(m, t) : alert(m));
+            inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+            inp.addEventListener('change', async () => {
+                const val = inp.value.trim().replace(/[.,\s]/g, '');
+                if (val === inp.dataset.old) { inp.value = val; return; }
+                if (!/^\d{1,6}$/.test(val)) { inp.value = inp.dataset.old; toast('Escribe el stock en números enteros (0 o más).', 'error'); return; }
+                inp.disabled = true;
+                try {
+                    const body = new FormData();
+                    body.append('sku', inp.dataset.sku);
+                    body.append('stock', val);
+                    const r = await fetch('/admin/products/stock', { method: 'POST', body, credentials: 'same-origin', headers: { 'X-CSRF-TOKEN': inp.dataset.csrf, Accept: 'application/json' } });
+                    const data = await r.json().catch(() => ({}));
+                    if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo guardar el stock');
+                    inp.value = inp.dataset.old = String(data.stock);
+                    toast(data.message);
+                } catch (e) {
+                    inp.value = inp.dataset.old;
+                    toast(e.message || 'Error de conexión', 'error');
+                } finally { inp.disabled = false; }
+            });
         })();
     </script>
     <script src="/assets/js/location_edit.js?v=<?= APP_VERSION ?>"></script>
