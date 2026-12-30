@@ -49,7 +49,7 @@
                     </label>
                 </div>
                 <label style="display:flex; gap:0.5rem; align-items:center; font-size:0.9rem; min-height:40px; cursor:pointer;">
-                    <input type="checkbox" name="remember" value="1" checked> Recordarme en este equipo (30 días)
+                    <input type="checkbox" name="remember" value="1" checked> Recordarme en este equipo (180 días, se renueva al usarlo)
                 </label>
                 <button type="submit" class="btn btn-primary btn-block" style="margin-top:0.5rem;">
                     Entrar

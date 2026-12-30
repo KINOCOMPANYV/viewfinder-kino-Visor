@@ -37,7 +37,7 @@ $bodegaOn = (string) env('PEDIDOS_CLAVE', '') !== '';
             <input type="text" name="username" placeholder="Usuario" aria-label="Usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
             <input type="password" name="password" placeholder="Contraseña" aria-label="Contraseña" autocomplete="current-password" required>
             <label class="rem"><input type="checkbox" data-show-pass> Mostrar contraseña</label>
-            <label class="rem"><input type="checkbox" name="remember" value="1" checked> Recordarme en este equipo (30 días)</label>
+            <label class="rem"><input type="checkbox" name="remember" value="1" checked> Recordarme en este equipo (180 días, se renueva al usarlo)</label>
             <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
             <button type="submit">Entrar</button>
         </form>

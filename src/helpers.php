@@ -278,7 +278,10 @@ function restoreStaffSession(): void
     if (!is_string($token) || $token === '' || isAdminLoggedIn() || !empty($_SESSION['kino_uid'])) return;
     try {
         require_once __DIR__ . '/services/Users.php';
-        if ($u = Users::byDevice(getDB(), $token)) startStaffSession((int) $u['id'], (int) $u['auth_version']);
+        if ($u = Users::byDevice(getDB(), $token)) {
+            startStaffSession((int) $u['id'], (int) $u['auth_version']);
+            rememberCookie($token, Users::renew(getDB(), $token)); // renovación: otros 180 días desde hoy
+        }
         else rememberCookie('', 1);
     } catch (Throwable $e) {
         error_log('restoreStaffSession: ' . $e->getMessage()); // el visor público nunca se cae por esto
@@ -286,7 +289,7 @@ function restoreStaffSession(): void
 }
 
 /**
- * Admin recordado (cookie `kino_admin`, 30 días): vence sola, se borra al salir y deja de servir si cambia
+ * Admin recordado (cookie `kino_admin`, 180 días, se renueva al recuperar la sesión): vence sola, se borra al salir y deja de servir si cambia
  * ADMIN_PASSWORD / ADMIN_PASSWORD_HASH o ADMIN_USER en Railway (la firma depende de ellos).
  */
 function adminRememberSig(int $expires): string
@@ -298,7 +301,7 @@ function adminRememberSig(int $expires): string
 
 function adminRememberCookie(bool $on): void
 {
-    $expires = $on ? time() + 30 * 86400 : 1;
+    $expires = $on ? time() + 180 * 86400 : 1;
     $sig = $on ? adminRememberSig($expires) : '';
     if ($on && $sig === '') return;
     setcookie('kino_admin', $on ? $expires . '.' . $sig : '', ['expires' => $expires, 'path' => '/', 'httponly' => true,
@@ -315,6 +318,7 @@ function restoreAdminSession(): void
     if ($want !== '' && hash_equals($want, $sig)) {
         session_regenerate_id(true);
         $_SESSION['admin_logged_in'] = true;
+        adminRememberCookie(true); // renovación: otros 180 días desde hoy
     } else {
         adminRememberCookie(false);
     }
