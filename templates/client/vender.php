@@ -87,16 +87,16 @@ $bodyData = 'data-view="' . $view . '" data-maxdisc="' . ($real ? Orders::maxDis
         <div class="ky-tools">
             <div class="ky-searchrow">
                 <label class="ky-search"><?= icon('search') ?><input type="search" id="kyQ" placeholder="<?= $inv ? 'Código, nombre o ubicación' : 'Código o nombre' ?>" autocomplete="off" aria-label="Buscar"></label>
-                <button type="button" class="ky-btn2" id="kyFiltersBtn" aria-controls="kyFilters" aria-expanded="false"><?= icon('sliders') ?><span>Filtros</span> <b id="kyNf" hidden></b></button>
+                <button type="button" class="ky-btn2" id="kyFiltersBtn" aria-controls="kyFilters" aria-expanded="true"><?= icon('sliders') ?><span>Filtros</span> <b id="kyNf" hidden></b></button>
                 <?php if (!$inv): ?><button type="button" class="ky-btn2" id="kyView" aria-label="Cambiar entre fotos y lista">☰</button><?php endif; ?>
             </div>
-            <div class="ky-filters" id="kyFilters" hidden>
+            <div class="ky-filters" id="kyFilters">
                 <select data-f="cat" aria-label="Categoría"><option value="">Todas las categorías</option></select>
                 <select data-f="marca" aria-label="Marca"><option value="">Todas las marcas</option></select>
                 <select data-f="genero" aria-label="Género"><option value="">Todo género</option><option value="hombre">Hombre</option><option value="mujer">Mujer</option><option value="unisex">Unisex</option></select>
                 <select data-f="stock" aria-label="Stock"><option value="">Con y sin stock</option><option value="con">Con stock</option><option value="sin">Sin stock</option></select>
                 <select data-f="precio" aria-label="Precio"><option value="">Cualquier precio</option><option value="0-50000">Hasta $50,000</option><option value="50000-100000">$50,000 a $100,000</option><option value="100000-200000">$100,000 a $200,000</option><option value="200000-">Más de $200,000</option></select>
-                <select data-f="orden" aria-label="Orden"><option value="">Código A-Z</option><option value="codigo-desc">Código Z-A</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option></select>
+                <select data-f="orden" aria-label="Orden"><option value="">Orden: POEDAGAR, JOEFOX, CURREN</option><option value="codigo-asc">Código A-Z</option><option value="codigo-desc">Código Z-A</option><option value="precio-asc">Precio: menor a mayor</option><option value="precio-desc">Precio: mayor a menor</option></select>
                 <?php if ($inv): ?>
                 <select data-f="foto" aria-label="Fotografía"><option value="">Con y sin foto</option><option value="con">Con foto</option><option value="sin">Sin foto</option></select>
                 <select data-f="ubic" aria-label="Ubicación"><option value="">Toda ubicación</option><option value="sin">Sin ubicación</option><option value="extra">Con ubicación extra</option></select>

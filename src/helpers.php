@@ -2000,3 +2000,15 @@ function pedidosHeaderBtn(): string
     if (!isTeamDevice()) return '';
     return '<a href="/pedidos-alistar" class="btn btn-sm btn-primary hdr-pedidos" aria-label="Pedidos bodega" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Pedidos por alistar (rojo) y listos (verde)">' . icon('clipboard') . ' Pedidos bodega</a>';
 }
+
+/**
+ * Orden por defecto de marcas (decisión del usuario 2026-12-30): primero POEDAGAR, luego JOEFOX, luego CURREN
+ * y después el resto. Mira la categoría KYTE (p. ej. «JOEFOX LADY») o, si no tiene, la marca.
+ * Devuelve una expresión SQL para poner en ORDER BY (0, 1, 2 o 3).
+ */
+function brandFirstSql(string $alias = ''): string
+{
+    $a = $alias !== '' ? $alias . '.' : '';
+    $key = "UPPER(COALESCE(NULLIF({$a}category, ''), {$a}brand, ''))";
+    return "CASE WHEN {$key} LIKE 'POEDAGAR%' THEN 0 WHEN {$key} LIKE 'JOEFOX%' THEN 1 WHEN {$key} LIKE 'CURREN%' THEN 2 ELSE 3 END";
+}

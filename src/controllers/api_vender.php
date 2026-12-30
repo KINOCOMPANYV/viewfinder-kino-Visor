@@ -95,7 +95,9 @@ $order = $f['oprecio'] === 'desc' ? 'p.price_suggested DESC, p.sku'
     : ($f['ocodigo'] === 'desc' ? 'p.sku DESC' : 'p.sku'));
 $orderArgs = [];
 $grouped = $q === '' && count($f['cat']) !== 1;
-if ($grouped) $order = "COALESCE(p.category, '') = '', p.category, $order"; // «Sin categoría» al final
+// Primero POEDAGAR, JOEFOX y CURREN (brandFirstSql); si se elige un orden de precio o código y no hay grupos, manda ese orden
+if ($grouped) $order = "COALESCE(p.category, '') = '', " . brandFirstSql('p') . ", p.category, $order"; // «Sin categoría» al final
+elseif ($f['oprecio'] === '' && $f['ocodigo'] === '') $order = brandFirstSql('p') . ", $order";
 if ($q !== '') { // el código exacto primero
     $forms = skuExactForms($q) ?: [''];
     $order = 'CASE WHEN ' . skuSearchSql('p.sku') . ' IN (' . implode(',', array_fill(0, count($forms), '?')) . ") THEN 0 ELSE 1 END, $order";
