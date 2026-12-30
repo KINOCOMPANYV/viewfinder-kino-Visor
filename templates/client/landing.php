@@ -39,10 +39,7 @@
                 Sistema Kino V1
             </a>
             <div style="display:flex; gap:0.5rem; align-items:center;">
-                <?= pedidosHeaderBtn() ?>
-                <?php if (kyteEnabled() && currentUser()): ?><a href="/vender" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">Vender</a><?php endif; ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
-                <?php if (isTeamDevice()): ?><a href="/extractor" class="btn btn-sm btn-secondary hdr-extractor" aria-label="Extractor" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Leer un recibo o pedido en PDF"><?= icon('receipt') ?> <span>Extractor</span></a><?php endif; ?>
                 <a href="<?= homeUrl() ?>" class="btn btn-sm <?= currentUser() ? 'btn-secondary' : 'btn-primary' ?>" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= currentUser() ? 'Inicio' : 'Entrar' ?></a>
             </div>
         </div>

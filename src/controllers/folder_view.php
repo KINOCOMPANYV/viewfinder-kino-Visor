@@ -128,7 +128,6 @@ $shareDesc = implode(' · ', array_filter([
         <div class="container header-inner">
             <a href="/catalogo" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
             <div style="display:flex; gap:0.5rem; align-items:center;">
-                <?= pedidosHeaderBtn() ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
                 <a href="/catalogo" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Inicio</a>
             </div>

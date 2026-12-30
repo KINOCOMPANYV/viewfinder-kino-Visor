@@ -39,6 +39,12 @@ a.v2-item.on { background: linear-gradient(180deg, #f0111f, #d90a17); box-shadow
 .v2-subs { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 1.6rem; }
 .v2-sub-item { padding: .45rem .7rem; border-radius: 8px; color: var(--v2-side-dim); text-decoration: none; font-size: .87rem; }
 .v2-sub-item.on { background: #d90a17; color: #fff; font-weight: 600; }
+/* Bloque rojo aparte: Extractor, Agotados, Manifiestos (2026-12-30) */
+.v2-red { margin: .45rem 0; padding: .3rem; border-radius: 10px; background: linear-gradient(180deg, #e30613, #b00714); box-shadow: 0 8px 22px -12px rgb(227 6 19 / .9); display: flex; flex-direction: column; gap: 2px; }
+.v2-red-item { display: flex; align-items: center; gap: .75rem; min-height: 40px; padding: .45rem .7rem; border-radius: 7px; color: #fff; text-decoration: none; font-size: .92rem; font-weight: 600; }
+.v2-red-item svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.v2-red-item:hover { background: rgba(0, 0, 0, .18); }
+.v2-red-item.on { background: rgba(0, 0, 0, .32); box-shadow: inset 3px 0 0 #fff; }
 .v2-foot { padding: .7rem 1.2rem 1rem; border-top: 1px solid rgba(255, 255, 255, .08); display: flex; flex-direction: column; }
 .v2-foot a { color: var(--v2-side-dim); text-decoration: none; font-size: .85rem; padding: .25rem 0; }
 .v2-foot a:hover { color: #fff; }

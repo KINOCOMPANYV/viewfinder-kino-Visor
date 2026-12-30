@@ -283,7 +283,7 @@ h1 b em{font-style:normal;background:linear-gradient(100deg,#ff4a55,var(--red) 6
     </a>
     <a class="team" href="/entrar" title="Espacio exclusivo para el equipo de Kino Company">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="shackle" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M12 14.4v2.4"/></svg>
-      <b>Sistema KINO</b> <small>Solo equipo</small>
+      <b>Sistema KINO</b>
     </a>
   </nav>
 </main>

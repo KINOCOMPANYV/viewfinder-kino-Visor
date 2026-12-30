@@ -1,7 +1,10 @@
-/* Modo claro / oscuro (2026-11-25). Oscuro por defecto; la elección se recuerda en este navegador.
+/* Modo claro / oscuro (2026-11-25). La elección se recuerda en este navegador.
+   2026-12-30: Administración (páginas con data-default-theme="light") abre en claro y el catálogo público en oscuro;
+   cada zona guarda su propia elección, así cambiar una no cambia la otra.
    Se carga en <head> para pintar el tema antes de mostrar la página (sin parpadeo). */
 (function () {
-    var KEY = 'kinoTheme', root = document.documentElement, saved = null;
+    var root = document.documentElement, saved = null;
+    var KEY = root.getAttribute('data-default-theme') === 'light' ? 'kinoThemeAdmin' : 'kinoThemeCatalogo';
     try { saved = localStorage.getItem(KEY); } catch (e) {}
     function apply(t) {
         root.setAttribute('data-theme', t);
