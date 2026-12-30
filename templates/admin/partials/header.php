@@ -44,7 +44,7 @@ $v2Svg = fn(string $k) => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $v2Ic
 $v2Main = $v2Guest ? [] : [['hoy', $v2Home, 'Hoy']];
 if ($v2Admin ? kyteEnabled() : ($v2Staff && kyteOrdersEnabled())) $v2Main[] = ['vender', '/vender', kyteOrdersEnabled() ? 'Vender' : 'Vender (demo)'];
 if (isBodegaAllowed()) $v2Main[] = ['bodega', '/pedidos-alistar', 'Pedidos bodega'];
-$v2Prod = userCan('products');
+$v2Prod = userCan('products') || userCan('inventory');
 $v2Main[] = ['products', $v2Prod ? '/admin/products' : '/catalogo', $v2Prod ? 'Productos' : 'Catálogo'];
 if (!$v2Guest) $v2Main[] = ['clientes', '/clientes', 'Clientes'];
 if (userCan('inventory')) $v2Main[] = ['inventario', '/admin/inventario', 'Inventario'];

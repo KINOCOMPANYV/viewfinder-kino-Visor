@@ -1,7 +1,7 @@
 <?php
 /**
  * Admin — Productos: listado con filtros y activar/desactivar (uno, varios o todos los del filtro).
- * Los datos vienen de la Hoja master; aquí el admin decide qué se ve y puede cambiar el precio (solo en el visor).
+ * Los datos vienen de la Hoja master; aquí el admin decide qué se ve y, según permisos, cambia el stock (Hoja master) y el precio (solo la cuenta principal, solo en el visor).
  */
 $filters = [
     'q' => trim($_GET['q'] ?? ''),
@@ -43,20 +43,12 @@ if (($_GET['descargar'] ?? '') === 'xlsx') {
     exit;
 }
 
-// Diseño nuevo (como KYTE): barra de totales de TODO el filtro y, sin búsqueda ni categoría elegida, agrupado por categoría
-$grouped = false;
-$totals = null;
-if (adminUiV2()) {
-    $grouped = $filters['q'] === '' && $filters['categoria'] === '';
-    $stock = stockSql();
-    $sum = $db->prepare(
-        "SELECT COUNT({$stock}) AS datos, COALESCE(SUM({$stock} > 0), 0) AS con, COALESCE(SUM({$stock} <= 0), 0) AS sin,
-                COALESCE(SUM(CASE WHEN {$stock} > 0 THEN {$stock} * COALESCE(price_suggested, 0) END), 0) AS valor
-         FROM products WHERE {$where}"
-    );
-    $sum->execute($params);
-    $totals = $sum->fetch();
-}
+// Diseño nuevo (como KYTE): sin búsqueda ni categoría elegida, agrupado por categoría
+$grouped = adminUiV2() && $filters['q'] === '' && $filters['categoria'] === '';
+// Cada cosa con su permiso; el precio, solo la cuenta principal (el servidor lo vuelve a comprobar en cada ruta)
+$canPrice = isAdminLoggedIn();
+$canStock = userCan('inventory');
+$canActive = userCan('products');
 
 // Por defecto primero POEDAGAR, luego JOEFOX, luego CURREN y después el resto (por categoría KYTE o, si no tiene, por marca)
 $brandFirst = brandFirstSql();

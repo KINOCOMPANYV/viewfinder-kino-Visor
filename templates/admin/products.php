@@ -30,6 +30,9 @@
         .price-input { width:110px; padding:0.35rem 0.5rem; font-size:0.85rem; text-align:right; }
         .price-input.saving { opacity:0.5; }
         .price-input.saved { border-color:#22c55e; }
+        .stock-input { width:70px; padding:0.35rem 0.5rem; font-size:0.85rem; text-align:right; }
+        .stock-input.saving { opacity:0.5; }
+        .stock-input.saved { border-color:#22c55e; }
         .loc-input { width:120px; padding:0.35rem 0.5rem; font-size:0.85rem; }
         .loc-input.saving { opacity:0.5; }
         .loc-input.saved { border-color:#22c55e; }
@@ -108,7 +111,7 @@
         <?php $ui2 = adminUiV2(); ?>
         <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1rem; flex-wrap:wrap; gap:0.5rem;">
             <h1 style="font-size:1.5rem;">Productos</h1>
-            <span class="cell-muted">Los datos vienen de la hoja maestra (<a href="/admin/sync" style="color:var(--color-primary);">sincronizar</a>). Aquí se activa o desactiva y se cambia el precio (solo en el visor; la Hoja master no se toca).</span>
+            <span class="cell-muted">Los datos vienen de la hoja maestra (<a href="/admin/sync" style="color:var(--color-primary);">sincronizar</a>). El stock se guarda en la Hoja master (permiso «Stock»); el precio solo lo cambia la cuenta principal, y solo en el visor.</span>
         </div>
 
         <?php
@@ -215,15 +218,6 @@
             <?php if ($ui2): ?></div></details><?php endif; ?>
         </form>
 
-        <?php if ($ui2 && $total > 0): ?>
-            <div class="v2-stats prod-stats">
-                <?php $sinDato = !(int) $totals['datos']; // sin stock cargado no se muestra un cero ?>
-                <div><b><?= $sinDato ? 'Sin dato' : '$' . number_format((float) $totals['valor'], 0, '.', ',') ?></b><span>Valor en stock</span></div>
-                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['con'], 0, '.', ',') ?></b><span>En stock</span></div>
-                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['sin'], 0, '.', ',') ?></b><span>Sin stock</span></div>
-            </div>
-        <?php endif; ?>
-
         <?php if ($total > 0): ?>
             <div class="prod-sum" style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.75rem;">
                 <strong><?= number_format($total) ?> productos<?= isset($tabs[$filters['estado']]) && $filters['estado'] !== '' ? ' · ' . e($tabs[$filters['estado']][0]) : '' ?></strong>
@@ -247,7 +241,7 @@
                 <?php if (!$summary['total']): ?><a href="/admin/sync" class="btn btn-primary" style="margin-top:1rem;">🔄 Sincronizar</a><?php endif; ?>
             </div>
         <?php else: ?>
-            <div class="bulk-bar">
+            <div class="bulk-bar"<?= $canActive ? '' : ' style="display:none"' ?>>
                 <span id="bulkCount" class="muted">Marca productos para activarlos o desactivarlos juntos.</span>
                 <button type="button" class="link" id="bulkAllBtn" onclick="selectAllFilter()" style="display:none;">
                     Seleccionar los <?= number_format($total) ?> del filtro
@@ -317,21 +311,25 @@
                                 <td class="cell-muted c-meta"><?= e($p['category']) ?: '—' ?></td>
                                 <?php endif; ?>
                                 <td class="c-price">
+                                    <?php if ($canPrice): ?>
                                     <div class="price-edit">
                                         <input type="text" inputmode="numeric" class="form-input price-input" value="<?= $p['price_suggested'] > 0 ? number_format((float) $p['price_suggested'], 0, '.', ',') : '' ?>"
                                                placeholder="Sin precio" data-id="<?= (int) $p['id'] ?>" data-old="<?= $p['price_suggested'] > 0 ? number_format((float) $p['price_suggested'], 0, '.', ',') : '' ?>"
                                                onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="savePrice(this)" aria-label="Precio de <?= e($p['sku']) ?>">
                                     </div>
+                                    <?php else: ?>
+                                    <div class="price-edit" title="El precio solo lo cambia la cuenta principal"><?= $p['price_suggested'] > 0 ? e(priceText($p['price_suggested'])) : '' ?></div>
+                                    <?php endif; ?>
                                     <div class="price-note">
                                         <?php if ($p['price_manual']): ?>
                                             <span class="tag-manual" title="Hoja master: <?= e(priceText($p['price_sheet'])) ?>">✏️ Editado</span>
-                                            <button type="button" class="link-reset" onclick="resetPrice(<?= (int) $p['id'] ?>, this)" title="Volver al precio de la Hoja master">↩ Hoja</button>
+                                            <?php if ($canPrice): ?><button type="button" class="link-reset" onclick="resetPrice(<?= (int) $p['id'] ?>, this)" title="Volver al precio de la Hoja master">↩ Hoja</button><?php endif; ?>
                                         <?php elseif (!($p['price_suggested'] > 0)): ?>
                                             <span class="tag-out">Sin precio en tabla</span>
                                         <?php endif; ?>
                                     </div>
                                 </td>
-                                <td class="cell-muted c-meta c-stock<?= $p['stock'] !== null && (int) $p['stock'] <= 0 ? ' is-out' : '' ?>"><?= $p['stock'] === null ? '—' : (int) $p['stock'] ?></td>
+                                <td class="cell-muted c-meta c-stock<?= $p['stock'] !== null && (int) $p['stock'] <= 0 ? ' is-out' : '' ?>"><?php if ($canStock && $p['in_sheet']): ?><input type="text" inputmode="numeric" class="form-input stock-input" value="<?= $p['stock'] === null ? '' : (int) $p['stock'] ?>" data-sku="<?= e($p['sku']) ?>" data-old="<?= $p['stock'] === null ? '' : (int) $p['stock'] ?>" placeholder="—" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveStock(this)" aria-label="Stock de <?= e($p['sku']) ?>" title="Se guarda en la Hoja master"><?php else: ?><?= $p['stock'] === null ? '—' : (int) $p['stock'] ?><?php endif; ?></td>
                                 <td class="c-loc">
                                     <?php if ($p['in_sheet']): ?>
                                         <input type="text" class="form-input loc-input" maxlength="100" value="<?= e((string) $p['location']) ?>" data-code="<?= e($p['sku']) ?>" data-old="<?= e((string) $p['location']) ?>"
@@ -342,7 +340,7 @@
                                 </td>
                                 <td class="c-active" style="text-align:center;">
                                     <label class="toggle-switch" title="<?= $p['is_active'] ? 'Activo' : 'Desactivado' ?>">
-                                        <input type="checkbox" <?= $p['is_active'] ? 'checked' : '' ?> onchange="toggleOne(this)" aria-label="<?= e($p['sku']) ?> en el catálogo">
+                                        <input type="checkbox" <?= $p['is_active'] ? 'checked' : '' ?><?= $canActive ? '' : ' disabled' ?> onchange="toggleOne(this)" aria-label="<?= e($p['sku']) ?> en el catálogo">
                                         <span class="toggle-slider"></span>
                                     </label>
                                     <?php if ($ui2): ?><small class="prod-si"><?= $p['is_active'] ? 'Sí' : 'No' ?></small><?php endif; ?>
@@ -482,6 +480,31 @@
             const data = await resp.json();
             if (!data.ok) throw new Error(data.error || 'Error al guardar');
             return data;
+        }
+
+        // Stock (permiso «Stock»): escribe primero la Hoja master y luego el visor.
+        async function saveStock(input) {
+            const val = input.value.trim().replace(/[.,\s]/g, '');
+            if (val === input.dataset.old) { input.value = val; return; }
+            if (!/^\d{1,6}$/.test(val)) { input.value = input.dataset.old; showToast('Escribe el stock en números enteros (0 o más).', 'error'); return; }
+            const body = new FormData();
+            body.append('sku', input.dataset.sku);
+            body.append('stock', val);
+            input.classList.add('saving');
+            try {
+                const r = await fetch('/admin/products/stock', { method: 'POST', body, credentials: 'same-origin', headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' } });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo guardar el stock');
+                input.value = input.dataset.old = String(data.stock);
+                input.classList.add('saved');
+                input.closest('td').classList.toggle('is-out', data.stock <= 0);
+                showToast(data.message);
+            } catch (e) {
+                input.value = input.dataset.old;
+                showToast(e.message || 'Error de conexión', 'error');
+            } finally {
+                input.classList.remove('saving');
+            }
         }
 
         async function savePrice(input) {

@@ -7,7 +7,7 @@ class Users
 {
     /** Clave del permiso => [columna, título, explicación]. Única lista: sesión, pantalla Usuarios y guardado salen de aquí. */
     public const PERMS = [
-        'admin' => ['can_admin', 'Administrador', 'Todo lo de esta lista y descuento hasta 100 %. Usuarios, Shopify, sincronizar y respaldos siguen siendo de la cuenta principal.'],
+        'admin' => ['can_admin', 'Administrador', 'Todo lo de esta lista y descuento hasta 100 %. Precios, usuarios, Shopify, sincronizar y respaldos siguen siendo de la cuenta principal.'],
         'mobile' => ['can_mobile', 'Usar en celular personal', 'Apagado: solo entra en los equipos autorizados (abajo).'],
         'see' => ['can_see_others', 'Ver pedidos de otros', 'Apagado: en Vender y Clientes solo ve los suyos.'],
         'others' => ['can_others', 'Cambiar pedidos de otros', 'Editar, cancelar o despachar pedidos de otra persona.'],
@@ -15,8 +15,8 @@ class Users
         'edit' => ['can_edit', 'Vender y alistar', 'Crea pedidos en Vender y alista en Pedidos bodega.'],
         'invoice' => ['can_invoice', 'Facturar y cartera (crédito)', 'Marca pedidos facturados y anota lo que deben los clientes.'],
         'cancel' => ['can_cancel', 'Cancelar o borrar pedidos', ''],
-        'products' => ['can_products', 'Productos', 'Cambiar precios y activar o desactivar productos.'],
-        'inventory' => ['can_inventory', 'Stock', 'Subir SYS, conteos y ubicaciones.'],
+        'products' => ['can_products', 'Productos', 'Activar o desactivar productos. El precio solo lo cambia la cuenta principal.'],
+        'inventory' => ['can_inventory', 'Stock', 'Editar el stock en Productos y en la ficha (se guarda en la Hoja master), subir SYS, conteos y ubicaciones.'],
     ];
 
     /** Secciones de la pantalla Usuarios (como KYTE, pero agrupado). */

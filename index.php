@@ -576,7 +576,7 @@ if ($uri === '/admin/usuarios') {
 }
 
 if ($uri === '/admin/products') {
-    requirePerm('products'); // «Registrar o alterar productos»
+    if (!userCan('products') && !userCan('inventory')) denyAccess(); // «Productos» o «Stock» (este solo edita el stock)
     include __DIR__ . '/src/controllers/admin_products.php';
     exit;
 }
@@ -683,8 +683,15 @@ if ($uri === '/admin/import') {
 }
 
 if ($uri === '/admin/products/price' && $method === 'POST') {
-    requirePerm('products'); // «Registrar o alterar productos»
+    requireAdmin(); // el precio solo lo cambia la cuenta principal (decisión del dueño 2026-12-30)
     include __DIR__ . '/src/controllers/admin_products_price.php';
+    exit;
+}
+
+if ($uri === '/admin/products/stock' && $method === 'POST') {
+    requirePerm('inventory'); // permiso «Stock»
+    checkRateLimit(60);
+    include __DIR__ . '/src/controllers/admin_products_stock.php';
     exit;
 }
 
