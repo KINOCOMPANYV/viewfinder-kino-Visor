@@ -74,7 +74,9 @@
     async function share(file, title, msg) {
         if (!file) return;
         try {
-            await navigator.share({ files: [file], title });
+            // Solo el archivo: si se manda también title/text, WhatsApp (PC y algunos Android)
+            // lo pega como un archivo aparte «0.textplain.txt».
+            await navigator.share({ files: [file] });
             msg('✅ Compartido. Si no lo viste en WhatsApp, toca 📲 otra vez.');
         } catch (e) {
             if (e && e.name === 'AbortError') msg('Cancelado.');
