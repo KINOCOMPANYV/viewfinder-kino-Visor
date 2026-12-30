@@ -128,5 +128,6 @@ $tagline = 'Vista previa · Solo referencias con existencias en Master';
     </div>
 </aside>
 
+<script src="<?= e(assetVersion('/assets/js/volver.js')) ?>" defer></script>
 <script src="/assets/js/tienda.js?v=<?= @filemtime(BASE_DIR . '/assets/js/tienda.js') ?>" defer></script>
 </body></html>

@@ -171,14 +171,14 @@
         const n = KEYS.filter((k) => k !== 'q' && st[k]).length;
         $('kyNf').hidden = !n; $('kyNf').textContent = n;
     }
-    function changed() {
-        history.replaceState(null, '', '/vender?' + stateQs());
+    function changed(texto) {
+        window.kinoPaso('/vender?' + stateQs(), texto);
         syncFilterUi();
         window.scrollTo(0, 0);
         load(1);
     }
     let timer = 0;
-    $('kyQ').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { st.q = $('kyQ').value.trim(); changed(); }, 300); });
+    $('kyQ').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { st.q = $('kyQ').value.trim(); changed(true); }, 300); });
     document.querySelectorAll('[data-f]').forEach((s) => s.addEventListener('change', () => { st[s.dataset.f] = s.value; changed(); }));
     $('kyClear').addEventListener('click', () => { KEYS.forEach((k) => { st[k] = ''; }); changed(); });
     $('kyFiltersBtn').addEventListener('click', () => {
@@ -193,6 +193,16 @@
         if (p && p.cover) openDlg('<h2>' + esc(p.sku) + '</h2><img class="ky-zoom" src="' + esc(p.cover.replace(/=s\d+$/, '=s1200-rj')) + '" alt="Foto de ' + esc(p.sku) + '">');
     });
 
+    // Volver a la búsqueda anterior (paso del historial creado por kinoPaso)
+    window.addEventListener('popstate', async (e) => {
+        const q = new URLSearchParams(location.search);
+        KEYS.forEach((k) => { st[k] = q.get(k) || ''; });
+        clearTimeout(timer);
+        syncFilterUi();
+        const antes = e.state || {};
+        if (!(await load(1))) return;
+        window.scrollTo(0, antes.y || 0);
+    });
     // Al volver (otra sección, ficha o recarga) se recupera la búsqueda, las páginas cargadas y la posición.
     window.addEventListener('pagehide', () => {
         try {
@@ -204,11 +214,12 @@
         let pos = null, bus = null;
         try { pos = JSON.parse(sessionStorage.getItem(posKey)); bus = JSON.parse(sessionStorage.getItem(busKey)); } catch (e) { /* nada guardado */ }
         // Desde el menú se llega sin filtros: se recupera la última búsqueda (la misma en las tres secciones)
-        if ((pos || bus) && !KEYS.some((k) => st[k])) {
+        if (!history.state && (pos || bus) && !KEYS.some((k) => st[k])) {
             const q = new URLSearchParams(pos ? pos.qs : '');
             KEYS.forEach((k) => { st[k] = (bus && SHARED.includes(k) ? bus[k] : q.get(k)) || ''; });
             history.replaceState(null, '', '/vender?' + stateQs());
         }
+        if (!history.state) history.replaceState({ kinoBusq: 0 }, '');
         syncFilterUi();
         if (!(await load(1))) return;
         if (!pos || pos.qs !== stateQs()) return;
