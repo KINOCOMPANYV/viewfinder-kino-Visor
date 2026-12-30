@@ -76,6 +76,10 @@ a{color:inherit}
 .gD{width:min(20vmin,200px);height:min(20vmin,200px);left:calc(min(52vmin,520px) / 2.2);bottom:calc(min(52vmin,520px) / 2.6)}
 .dots i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;background:var(--c);left:var(--x);top:var(--y);opacity:0;
   box-shadow:0 0 calc(var(--s) * 3) var(--c);animation:float var(--t) var(--dl) ease-in-out infinite}
+/* Chispas tenues que suben detrás de los textos */
+.sparks i{position:absolute;left:var(--x);top:var(--y);width:2px;height:var(--h);border-radius:2px;opacity:0;
+  background:linear-gradient(180deg,#ffd9c2,rgba(255,60,50,.75) 45%,transparent);box-shadow:0 0 7px 1px rgba(227,6,19,.55);
+  animation:spark var(--t) var(--dl) linear infinite}
 .vignette{position:absolute;inset:0;background:radial-gradient(120% 100% at 50% 45%,transparent 50%,rgba(0,0,0,.75) 100%)}
 
 /* ===== Contenido ===== */
@@ -194,7 +198,7 @@ h1 b em{font-style:normal;background:linear-gradient(100deg,#ff4a55,var(--red) 6
 @media (max-height:360px) and (orientation:landscape){.wl{column-gap:1rem;grid-template-columns:.8fr 1.2fr}.brand{width:min(30vw,180px)}h1{font-size:1.15rem}.sub{font-size:.74rem}}
 
 /* Equipos lentos o «ahorro de datos»: menos capas en movimiento */
-.lite .dots,.lite .gB,.lite .gD,.lite .beam,.lite .spot{display:none}
+.lite .sparks i:nth-child(even),.lite .dots,.lite .gB,.lite .gD,.lite .beam,.lite .spot{display:none}
 .lite .glow{filter:none;animation:fadeIn 1s forwards}
 .lite .card{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(22,22,22,.92)}
 /* Pestaña oculta: todo en pausa */
@@ -209,6 +213,7 @@ h1 b em{font-style:normal;background:linear-gradient(100deg,#ff4a55,var(--red) 6
 @keyframes sheen{to{background-position:-60% 0}}
 @keyframes sheenLoop{0%,88%{background-position:150% 0}100%{background-position:-60% 0}}
 @keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes spark{0%{opacity:0;transform:translate3d(0,0,0) rotate(var(--r))}15%{opacity:var(--o)}45%{opacity:calc(var(--o) * .35)}60%{opacity:var(--o)}100%{opacity:0;transform:translate3d(var(--dx),-180px,0) rotate(var(--r))}}
 @keyframes cardIn{from{opacity:0;transform:translateY(22px) rotateX(8deg)}}
 @keyframes shine{to{background-position:-200% 0}}
 
@@ -216,7 +221,7 @@ h1 b em{font-style:normal;background:linear-gradient(100deg,#ff4a55,var(--red) 6
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   .glow,.dial,.gear,.brand,h1,.sub,.rule,.card,.sign,.beam{opacity:1!important}
-  .dots,.spot{display:none}
+  .dots,.sparks,.spot{display:none}
   .sheen{display:none}
   .desc{opacity:1!important;transform:none!important}
 }
@@ -252,6 +257,11 @@ h1 b em{font-style:normal;background:linear-gradient(100deg,#ff4a55,var(--red) 6
   <div class="layer dots" style="--d:34">
     <?php for ($i = 0; $i < 18; $i++): $red = $i % 3 === 0; ?>
     <i style="--x:<?= mt_rand(2, 98) ?>%;--y:<?= mt_rand(20, 100) ?>%;--s:<?= mt_rand(10, 26) / 10 ?>px;--c:<?= $red ? 'rgba(255,40,55,.9)' : 'rgba(255,255,255,.85)' ?>;--o:<?= mt_rand(25, 70) / 100 ?>;--t:<?= mt_rand(9, 18) ?>s;--dl:<?= mt_rand(0, 80) / 10 ?>s;--dx:<?= mt_rand(-40, 40) ?>px"></i>
+    <?php endfor; ?>
+  </div>
+  <div class="layer sparks" style="--d:14">
+    <?php for ($i = 0; $i < 34; $i++): $dx = mt_rand(-70, 70); ?>
+    <i style="--x:<?= mt_rand(6, 94) ?>%;--y:<?= mt_rand(22, 92) ?>%;--h:<?= mt_rand(6, 16) ?>px;--o:<?= mt_rand(45, 85) / 100 ?>;--t:<?= mt_rand(35, 75) / 10 ?>s;--dl:-<?= mt_rand(0, 70) / 10 ?>s;--dx:<?= $dx ?>px;--r:<?= round(rad2deg(atan($dx / 180)), 1) ?>deg"></i>
     <?php endfor; ?>
   </div>
   <div class="vignette"></div>
