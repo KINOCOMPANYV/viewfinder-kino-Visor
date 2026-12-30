@@ -95,7 +95,7 @@
     // Precio cambiado a mano por código (pesos, entero); lo que no está aquí usa el precio del visor
     const prices = asMap(readJson(ls, 'kinoPdfPrices', {}));
     const toNum = (v) => { const d = String(v == null ? '' : v).replace(/[^\d]/g, ''); return d ? Math.min(+d, 999999999999) : 0; };
-    const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     // Antes el precio se escribía en el texto libre: si el texto de un código es solo un precio, pasa a su casilla
     Object.keys(texts).forEach((k) => {
         const m = /^\s*(?:precio\s*:?)?\s*\$?\s*([\d][\d.,]*)\s*$/i.exec(String(texts[k] || ''));

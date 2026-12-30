@@ -38,7 +38,7 @@ $fbUrl = function (array $drop, ?array $only = null) use ($fbQ, $fbReal, $fbTarg
     foreach (['contiene', 'stock', 'oprecio', 'ocodigo'] as $k) if ($fbF[$k] !== '' && !in_array($k, $drop, true)) $qs[$k] = $fbF[$k];
     return $fbTarget . '?' . http_build_query(array_filter($qs, fn($v) => $v !== '' && $v !== []));
 };
-$fbPrice = fn($v) => '$' . number_format((float) $v, 0, ',', '.');
+$fbPrice = fn($v) => '$' . number_format((float) $v, 0, '.', ',');
 $fbChips = [];
 foreach ($fbReal['marca'] as $v) $fbChips[] = [$v, $fbUrl([], ['marca', $v])];
 foreach ($fbReal['cat'] as $v) $fbChips[] = [ucfirst(mb_strtolower($v, 'UTF-8')), $fbUrl([], ['cat', $v])];
@@ -99,9 +99,9 @@ $fbFold = !$fbExtra;
     <?php if ($fbO['prices']): ?>
         <span class="filter-price">
             <input type="text" name="pmin" inputmode="numeric" placeholder="Precio desde $" aria-label="Precio desde"
-                   class="filter-field<?= $fbF['pmin'] !== null ? ' on' : '' ?>" value="<?= $fbF['pmin'] !== null ? e(number_format($fbF['pmin'], 0, ',', '.')) : '' ?>">
+                   class="filter-field<?= $fbF['pmin'] !== null ? ' on' : '' ?>" value="<?= $fbF['pmin'] !== null ? e(number_format($fbF['pmin'], 0, '.', ',')) : '' ?>">
             <input type="text" name="pmax" inputmode="numeric" placeholder="hasta $" aria-label="Precio hasta"
-                   class="filter-field<?= $fbF['pmax'] !== null ? ' on' : '' ?>" value="<?= $fbF['pmax'] !== null ? e(number_format($fbF['pmax'], 0, ',', '.')) : '' ?>">
+                   class="filter-field<?= $fbF['pmax'] !== null ? ' on' : '' ?>" value="<?= $fbF['pmax'] !== null ? e(number_format($fbF['pmax'], 0, '.', ',')) : '' ?>">
         </span>
     <?php endif; ?>
     <input type="text" name="contiene" value="<?= e($fbF['contiene']) ?>" maxlength="60" placeholder="Contiene la palabra…"

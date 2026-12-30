@@ -118,7 +118,7 @@ async function visorPrices(codes) {
     if (!r.ok || !j.photos) throw new Error('error ' + r.status);
     return j.photos;
 }
-// Precios en el estilo único «$165.000» (sin decimales) para mostrar y pasar a los documentos. Solo cambia el texto:
+// Precios en el estilo único «$165,000» (coma de miles, sin decimales) para mostrar y pasar a los documentos. Solo cambia el texto:
 // los números leídos (it.price, it.lineTotal, order.total) quedan iguales, así el chequeo contra el TOTAL no cambia.
 function pesos(r) {
     r.items.forEach((it) => {

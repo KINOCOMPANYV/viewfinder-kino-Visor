@@ -181,7 +181,7 @@ if ($tableOk) {
                 <a class="btn btn-sm btn-secondary" href="/admin/agotados?comparar=1">🔎 Comparar ahora (2 ciclos)</a>
                 <?php if ($cmp): $last = $cmp['ultimo']; ?>
                     <p><?= $cmp['estable'] ? '✅ Los dos ciclos dieron el mismo resultado.' : '⚠️ El resultado cambió entre ciclos: vuelve a comparar antes de actuar.' ?>
-                        <?= number_format($last['leidos'], 0, ',', '.') ?> códigos en la hoja · <b><?= count($last['rows']) ?></b> diferencias.</p>
+                        <?= number_format($last['leidos'], 0, '.', ',') ?> códigos en la hoja · <b><?= count($last['rows']) ?></b> diferencias.</p>
                     <?php foreach (MasterCompare::TIPOS as $tipo => $label): if (!$last['counts'][$tipo]) continue; ?>
                         <details><summary><?= e($label) ?>: <b><?= (int) $last['counts'][$tipo] ?></b></summary>
                             <table><thead><tr><th>Código</th><th>Hoja master</th><th>Visor</th><th>Nota</th></tr></thead><tbody>

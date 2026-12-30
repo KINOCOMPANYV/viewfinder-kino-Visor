@@ -86,7 +86,7 @@ if ($id) {
     }
 }
 $summary = $load ? (json_decode((string) $load['summary'], true) ?: []) : [];
-$v = fn($x) => $x === null || $x === '' ? '—' : number_format((float) $x, 0, ',', '.');
+$v = fn($x) => $x === null || $x === '' ? '—' : number_format((float) $x, 0, '.', ',');
 $labels = ['revisar' => 'Por revisar', 'cambio' => 'Cambia', 'igual' => 'Igual'];
 $states = ['revision' => 'Por revisar (sin aplicar)', 'aplicada' => 'Aplicada y sincronizada', 'pendiente' => 'Aplicada en Master, pendiente de sincronización', 'incompleta' => 'Incompleta', 'revertida' => 'Revertida', 'parcial' => 'Revertida en parte', 'escribiendo' => 'Interrumpida: aplicar o revertir', 'descartada' => 'Descartada'];
 

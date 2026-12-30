@@ -511,7 +511,7 @@ function recomputePublicPrices(PDO $db, ?float $mult = null, ?bool $fromSheet = 
 function priceText($price): string
 {
     $p = (float) ($price ?? 0);
-    return $p > 0 ? '$' . number_format($p, 0, ',', '.') : 'Sin precio en tabla';
+    return $p > 0 ? '$' . number_format($p, 0, '.', ',') : 'Sin precio en tabla';
 }
 
 /**

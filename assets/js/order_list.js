@@ -30,9 +30,9 @@
         const n = parseFloat(s);
         return isFinite(n) && n > 0 ? n : null;
     };
-    // Estilo único de precios (2026-12-07): «$165.000», punto de miles, sin decimales (se redondean).
-    const money = (n) => (n < 0 ? '-' : '') + '$' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    // Texto de precio del Extractor en cualquier forma («55000,00», «$295,000.00», «55.000») → «$55.000» (también pedidos guardados antes)
+    // Estilo único de precios (2026-12-07): «$165,000», coma de miles (antes punto, cambio 2026-12-30), sin decimales (se redondean).
+    const money = (n) => (n < 0 ? '-' : '') + '$' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    // Texto de precio del Extractor en cualquier forma («55000,00», «$295,000.00», «55.000») → «$55,000» (también pedidos guardados antes)
     const pesosText = (t) => { const n = parsePrice(t); return n == null ? String(t || '') : money(n); };
     if (order.totalText) order.totalText = pesosText(order.totalText);
     // Cada línea del pedido, en el orden del Extractor; la foto se le pone a esta misma línea (por su código)
@@ -260,7 +260,7 @@
         }
         $('olDiscOn').checked = discApplied;
         box.classList.toggle('on', discApplied);
-        $('olDiscNum').placeholder = discMode === 'pct' ? 'Ej.: 10' : 'Ej.: $50.000';
+        $('olDiscNum').placeholder = discMode === 'pct' ? 'Ej.: 10' : 'Ej.: $50,000';
         const s = subtotal(), d = discAmt();
         $('olDiscSum').innerHTML = !discApplied ? '<small class="ol-help">Márcalo para poner un descuento en % o en pesos.</small>'
             : '<span>Subtotal <b>' + esc(money(s)) + '</b></span><span class="neg">' + esc(discName()) + ' <b>-' + esc(money(d)) + '</b></span>' +
@@ -284,7 +284,7 @@
         if (!t || !t.closest || !t.closest('#olDisc')) return;
         if (t.id === 'olDiscOn') discApplied = t.checked;
         else if (t.id === 'olDiscMode') { discMode = t.value === 'val' ? 'val' : 'pct'; $('olDiscNum').value = discMode === 'pct' ? String(pct) : (discVal ? money(discVal) : ''); }
-        else if (t.id === 'olDiscNum') t.value = discMode === 'pct' ? String(pct) : (discVal ? money(discVal) : ''); // al salir: «$50.000»
+        else if (t.id === 'olDiscNum') t.value = discMode === 'pct' ? String(pct) : (discVal ? money(discVal) : ''); // al salir: «$50,000»
         saveDisc();
     });
     drawDisc();

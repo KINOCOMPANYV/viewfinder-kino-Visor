@@ -89,8 +89,8 @@ foreach ($result['report'] ?? [] as $r) $counts[$r['tipo']] = ($counts[$r['tipo'
 if (!isset($counts[$tab])) $tab = array_key_first($counts) ?? '';
 $shown = array_slice(array_values(array_filter($result['report'] ?? [], fn($r) => $r['tipo'] === $tab)), 0, 300);
 $s = $result['summary'] ?? [];
-$n = fn($v) => $v === null || $v === '' ? '—' : number_format((float) $v, 0, ',', '.');
-$pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $v, 0, ',', '.'); // precios: $150.000
+$n = fn($v) => $v === null || $v === '' ? '—' : number_format((float) $v, 0, '.', ',');
+$pn = fn($v) => $v === null || $v === '' ? '—' : '$' . number_format((float) $v, 0, '.', ','); // precios: $150,000
 $src = $result['meta']['origen'] ?? 'archivo';
 ?>
 <!DOCTYPE html>
@@ -111,7 +111,7 @@ $src = $result['meta']['origen'] ?? 'archivo';
         <?php $adminNav = 'precios'; include __DIR__ . '/../../templates/admin/partials/nav.php'; ?>
         <h1 class="pb-title">💲 Precio público</h1>
         <?php $deHoja = priceFromSheet(); ?>
-        <p class="pb-help">El precio que ve el público es el <b><?= $deHoja ? 'PRICE de la Hoja master' : 'Precio SYS' ?> × multiplicador</b> (50.000 con ×2 → 100.000).
+        <p class="pb-help">El precio que ve el público es el <b><?= $deHoja ? 'PRICE de la Hoja master' : 'Precio SYS' ?> × multiplicador</b> (50,000 con ×2 → 100,000).
             Es el valor <b>mayorista</b> y no se muestra al público salvo que lo actives aquí. Un precio editado a mano en Admin → Productos (✏️) sigue mandando.
             Sin precio sale «Sin precio en tabla».</p>
         <form method="post" class="pb-bar" style="flex-wrap:wrap;gap:10px">

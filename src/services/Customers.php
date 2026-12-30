@@ -71,12 +71,12 @@ class Customers
         return $s->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
-    /** Pesos enteros escritos a mano: «1.250.000», «$1250000», «1.250.000,00». null = no es un número. */
+    /** Pesos enteros escritos a mano: «1,250,000», «1.250.000», «$1250000», «1,250,000.00». null = no es un número. */
     public static function pesos(string $raw): ?int
     {
-        $raw = trim(preg_replace('/,\d{1,2}\s*$/', '', trim($raw)));
+        $raw = trim(preg_replace('/[.,]\d{1,2}\s*$/', '', trim($raw)));
         if ($raw === '') return 0;
-        if (!preg_match('/^\$?\s*\d[\d. ]*$/', $raw)) return null; // un signo menos o letras no se adivinan
+        if (!preg_match('/^\$?\s*\d[\d., ]*$/', $raw)) return null; // un signo menos o letras no se adivinan
         $digits = preg_replace('/\D/', '', $raw);
         return strlen($digits) <= 11 ? (int) $digits : null;
     }

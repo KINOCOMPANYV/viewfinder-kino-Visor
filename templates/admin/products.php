@@ -129,7 +129,7 @@
             <?php if ($baseFilters): ?><a href="/admin/products" class="btn btn-sm btn-secondary">Limpiar</a><?php endif; ?>
             <nav class="v2-chips" aria-label="Accesos rápidos">
                 <?php foreach ($quick as $key): ?>
-                    <a class="v2-chip<?= $filters['estado'] === $key ? ' on' : '' ?>" href="<?= e($tabUrl($key)) ?>"<?= $filters['estado'] === $key ? ' aria-current="true"' : '' ?>><?= $tabs[$key][0] ?><?= $tabs[$key][1] !== null ? ' <b>' . number_format((int) $tabs[$key][1], 0, ',', '.') . '</b>' : '' ?></a>
+                    <a class="v2-chip<?= $filters['estado'] === $key ? ' on' : '' ?>" href="<?= e($tabUrl($key)) ?>"<?= $filters['estado'] === $key ? ' aria-current="true"' : '' ?>><?= $tabs[$key][0] ?><?= $tabs[$key][1] !== null ? ' <b>' . number_format((int) $tabs[$key][1], 0, '.', ',') . '</b>' : '' ?></a>
                 <?php endforeach; ?>
                 <a class="v2-chip<?= $filters['stock'] === 'sin' ? ' on' : '' ?>" href="<?= e($stockUrl) ?>">Sin stock</a>
             </nav>
@@ -189,9 +189,9 @@
         <?php if ($ui2 && $total > 0): ?>
             <div class="v2-stats prod-stats">
                 <?php $sinDato = !(int) $totals['datos']; // sin stock cargado no se muestra un cero ?>
-                <div><b><?= $sinDato ? 'Sin dato' : '$' . number_format((float) $totals['valor'], 0, ',', '.') ?></b><span>Valor en stock</span></div>
-                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['con'], 0, ',', '.') ?></b><span>En stock</span></div>
-                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['sin'], 0, ',', '.') ?></b><span>Sin stock</span></div>
+                <div><b><?= $sinDato ? 'Sin dato' : '$' . number_format((float) $totals['valor'], 0, '.', ',') ?></b><span>Valor en stock</span></div>
+                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['con'], 0, '.', ',') ?></b><span>En stock</span></div>
+                <div><b><?= $sinDato ? 'Sin dato' : number_format((int) $totals['sin'], 0, '.', ',') ?></b><span>Sin stock</span></div>
             </div>
         <?php endif; ?>
 
@@ -285,8 +285,8 @@
                                 <?php endif; ?>
                                 <td class="c-price">
                                     <div class="price-edit">
-                                        <input type="text" inputmode="numeric" class="form-input price-input" value="<?= $p['price_suggested'] > 0 ? number_format((float) $p['price_suggested'], 0, ',', '.') : '' ?>"
-                                               placeholder="Sin precio" data-id="<?= (int) $p['id'] ?>" data-old="<?= $p['price_suggested'] > 0 ? number_format((float) $p['price_suggested'], 0, ',', '.') : '' ?>"
+                                        <input type="text" inputmode="numeric" class="form-input price-input" value="<?= $p['price_suggested'] > 0 ? number_format((float) $p['price_suggested'], 0, '.', ',') : '' ?>"
+                                               placeholder="Sin precio" data-id="<?= (int) $p['id'] ?>" data-old="<?= $p['price_suggested'] > 0 ? number_format((float) $p['price_suggested'], 0, '.', ',') : '' ?>"
                                                onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="savePrice(this)" aria-label="Precio de <?= e($p['sku']) ?>">
                                     </div>
                                     <div class="price-note">
@@ -381,7 +381,7 @@
             const label = document.getElementById('bulkCount');
             const allBtn = document.getElementById('bulkAllBtn');
             if (allFilter) {
-                label.textContent = `Seleccionados los ${TOTAL.toLocaleString('es-CO')} productos del filtro.`;
+                label.textContent = `Seleccionados los ${TOTAL.toLocaleString('en-US')} productos del filtro.`;
                 allBtn.style.display = 'none';
             } else {
                 label.textContent = n ? `${n} seleccionado${n === 1 ? '' : 's'}.` : 'Marca productos para activarlos o desactivarlos juntos.';
@@ -426,8 +426,8 @@
                 body.append('ids', ids.join(','));
                 count = ids.length;
             }
-            if (!active && !confirm(`¿Seguro que quieres quitar ${count === 1 ? 'este producto' : count.toLocaleString('es-CO') + ' productos'} del catálogo?`)) return;
-            if (active && count > 50 && !confirm(`¿Activar ${count.toLocaleString('es-CO')} productos?`)) return;
+            if (!active && !confirm(`¿Seguro que quieres quitar ${count === 1 ? 'este producto' : count.toLocaleString('en-US') + ' productos'} del catálogo?`)) return;
+            if (active && count > 50 && !confirm(`¿Activar ${count.toLocaleString('en-US')} productos?`)) return;
             try {
                 const data = await setActive(active, body);
                 showToast(data.message);
@@ -454,7 +454,7 @@
             input.classList.add('saving');
             try {
                 const data = await postPrice(body);
-                input.value = input.dataset.old = data.price > 0 ? Math.round(data.price).toLocaleString('es-CO') : '';
+                input.value = input.dataset.old = data.price > 0 ? Math.round(data.price).toLocaleString('en-US') : '';
                 input.classList.add('saved');
                 const note = input.closest('td').querySelector('.price-note');
                 note.innerHTML = '<span class="tag-manual">✏️ Editado</span> <button type="button" class="link-reset" title="Volver al precio de la Hoja master">↩ Hoja</button>';
@@ -476,7 +476,7 @@
                 const data = await postPrice(body);
                 const td = btn.closest('td');
                 const input = td.querySelector('.price-input');
-                input.value = input.dataset.old = data.price > 0 ? Math.round(data.price).toLocaleString('es-CO') : '';
+                input.value = input.dataset.old = data.price > 0 ? Math.round(data.price).toLocaleString('en-US') : '';
                 td.querySelector('.price-note').innerHTML = data.price > 0 ? '' : '<span class="tag-out">Sin precio en tabla</span>';
                 showToast(data.message);
             } catch (e) {

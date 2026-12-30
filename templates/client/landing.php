@@ -219,7 +219,7 @@
         <?php if (!empty($pageRoots)): ?>
             <div class="section-header-landing">
                 <h2>Productos recientes</h2>
-                <span class="product-count" title="Una tarjeta por referencia; las variantes se ven al abrir el producto"><?= number_format($totalSkus, 0, ',', '.') ?> referencias</span>
+                <span class="product-count" title="Una tarjeta por referencia; las variantes se ven al abrir el producto"><?= number_format($totalSkus, 0, '.', ',') ?> referencias</span>
             </div>
 
             <div class="parent-grid">

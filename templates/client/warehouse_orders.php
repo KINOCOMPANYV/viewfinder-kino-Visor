@@ -123,7 +123,7 @@ $woV2 = adminUiV2();
         const $ = (id) => document.getElementById(id);
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const when = (t) => t ? new Date(t * 1000).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-        const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        const money = (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         const qs = new URLSearchParams(location.search), isNew = Number(qs.get('nuevo')) || 0;
         const can = window.CS_CAN;
         let orders = [], tab = ['pendiente', 'listo', 'facturado'].includes(qs.get('tab')) ? qs.get('tab') : 'todos';

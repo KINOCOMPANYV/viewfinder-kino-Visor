@@ -342,7 +342,7 @@ if ($uri === '/mi-seleccion') {
     exit;
 }
 
-// Precio público de una lista de códigos (para rellenar el Catálogo PDF): /api/precios?codes=A,B,C → {"A":"$100.000"}
+// Precio público de una lista de códigos (para rellenar el Catálogo PDF): /api/precios?codes=A,B,C → {"A":"$100,000"}
 if ($uri === '/api/precios') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
