@@ -20,7 +20,7 @@
         <div class="container-sm fade-in" style="max-width:400px;">
             <div style="text-align:center; margin-bottom:2rem;">
                 <div class="logo" style="justify-content:center; font-size:1.4rem; margin-bottom:0.5rem;">
-                    <span class="logo-icon" style="width:48px;height:48px;font-size:1rem;">SK</span>
+                    <span class="logo-icon logo-lg">SK</span>
                     Sistema Kino V1
                 </div>
                 <p style="color:var(--color-text-muted); font-size:0.9rem;">Entrada para el equipo de Kino.</p>

@@ -62,7 +62,7 @@ $v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'b
 <body class="v2<?= isset($v2Body) ? ' ' . $v2Body[0] : '' ?>"<?= isset($v2Body[1]) ? ' ' . $v2Body[1] : '' ?>>
 <link rel="stylesheet" href="<?= e(assetVersion('/assets/css/v2.css')) ?>">
 <aside class="v2-side" id="v2Side">
-    <div class="v2-brand"><a href="<?= $v2Home ?>">KINO COMPANY S.A.S</a><span>Sistema Kino V1</span></div>
+    <div class="v2-brand"><a href="<?= $v2Home ?>" aria-label="KINO COMPANY · inicio"><img src="/assets/img/marcas/kino-company-oscuro.webp" alt="KINO COMPANY" width="900" height="346" decoding="async"></a><span>Sistema Kino V1</span></div>
     <nav class="v2-menu" aria-label="Menú">
         <?php foreach ($v2Main as [$k, $href, $label]): ?>
             <a class="v2-item<?= $adminNav === $k ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $adminNav === $k ? ' aria-current="page"' : '' ?>><?= $v2Svg($k) ?><?= e($label) ?></a>
@@ -86,6 +86,7 @@ $v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'b
 </aside>
 <button class="v2-scrim" type="button" aria-label="Cerrar menú" tabindex="-1"></button>
 <header class="v2-top">
+    <a class="v2-top-logo kino-logo" href="<?= $v2Home ?>" aria-label="KINO COMPANY · inicio"></a>
     <b><?= e($v2Title) ?></b>
     <div class="v2-top-actions" data-theme-host><?php if ($v2Guest): ?><a class="btn btn-sm btn-secondary" href="/entrar">Entrar</a><?php else: ?><span class="v2-avatar" title="<?= e(userName()) ?>"><?= e(mb_strtoupper(mb_substr(userName(), 0, 2))) ?></span><?php endif; ?></div>
 </header>
