@@ -19,7 +19,7 @@ $bodegaOn = (string) env('PEDIDOS_CLAVE', '') !== '';
         .bk h1 { font-size: 1.3rem; margin: 0 0 .6rem; }
         .bk p { color: var(--color-text-muted,#c8c8d0); font-size: .92rem; }
         .bk input:not([type=checkbox]) { width: 100%; min-height: 46px; margin: .4rem 0 .8rem; padding: 0 .8rem; border-radius: 10px; border: 1px solid #555; background: transparent; color: inherit; font-size: 1.05rem; box-sizing: border-box; }
-        .bk button { width: 100%; min-height: 46px; border: 0; border-radius: 99px; background: var(--color-primary); color: var(--color-on-primary); font-weight: 800; font-size: 1rem; cursor: pointer; }
+        .bk button { width: 100%; min-height: 46px; border: 0; border-radius: 99px; background: var(--color-primary-bg); color: var(--color-on-primary); font-weight: 800; font-size: 1rem; cursor: pointer; }
         .bk .err { color: #ff7b72; font-weight: 700; }
         .bk .rem { display: flex; gap: .5rem; align-items: center; min-height: 40px; margin-bottom: .6rem; font-size: .9rem; }
         .bk details { margin-top: 1.2rem; border-top: 1px solid #444; }

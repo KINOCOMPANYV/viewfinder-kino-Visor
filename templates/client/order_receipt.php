@@ -13,9 +13,9 @@ $draft = $order['stage'] !== 'confirmado';
     <meta name="robots" content="noindex, nofollow">
     <title>Recibo <?= e($order['number']) ?> · Sistema Kino V1</title>
     <style>
-        body { margin: 0; padding: 1.2rem; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; color: #171d27; background: #fff; }
+        body { margin: 0; padding: 1.2rem; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; color: #111111; background: #fff; }
         main { max-width: 720px; margin: 0 auto; }
-        header { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 3px solid #b91f31; padding-bottom: .7rem; }
+        header { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 3px solid #c70a16; padding-bottom: .7rem; }
         h1 { margin: 0; font-size: 1.15rem; } p { margin: .2rem 0; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
         th, td { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid #dde2e8; vertical-align: top; }
@@ -23,9 +23,9 @@ $draft = $order['stage'] !== 'confirmado';
         .totals { margin: .8rem 0 0 auto; width: min(320px, 100%); }
         .totals p { display: flex; justify-content: space-between; gap: 1rem; }
         .totals .big { font-size: 1.15rem; font-weight: 700; }
-        .mark { color: #b91f31; font-weight: 700; text-transform: uppercase; }
+        .mark { color: #c70a16; font-weight: 700; text-transform: uppercase; }
         small { color: #5d6b7e; }
-        button { min-height: 44px; padding: 0 1.2rem; border: 0; border-radius: 8px; background: #b91f31; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+        button { min-height: 44px; padding: 0 1.2rem; border: 0; border-radius: 8px; background: #c70a16; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
         @media print { button { display: none; } body { padding: 0; } }
     </style>
 </head>

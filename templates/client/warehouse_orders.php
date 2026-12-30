@@ -23,7 +23,7 @@ $woV2 = adminUiV2();
     <style>
         .wo-tabs { display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem; }
         .wo-tabs button { min-height:40px; padding:0 1rem; border-radius:99px; border:1px solid #444; background:var(--color-surface,#1c1c1e); color:var(--color-text,#f5f5f7); font-weight:700; cursor:pointer; }
-        .wo-tabs button.on { background:var(--color-primary); color:var(--color-on-primary); border-color:var(--color-primary); }
+        .wo-tabs button.on { background: var(--color-primary-bg); color:var(--color-on-primary); border-color:var(--color-primary); }
         .wo-item { display:flex; align-items:center; gap:0.8rem; padding:0.9rem 1rem; margin-bottom:0.6rem; border-radius:12px; text-decoration:none; color:inherit;
             border:1px solid; border-left-width:6px; }
         .wo-item.red { border-color:#e0505a88; border-left-color:#e0505a; background:#e0505a14; }
