@@ -259,7 +259,7 @@ Desde 600 px se agrega `-rj` (JPEG): si el original es PNG, lh3 lo da en PNG (5-
   se bajan con su botón) y `product_page.js` llama `KinoWaBatch.sync()` al dibujarla. Ya no hay barra propia ni pie de foto.
 
 ## Estética (etapa 4)
-- Colores SOLO con los tokens de `:root` en `style.css` (`--color-*`; WhatsApp: `--color-wa`, `--color-wa-hover`; dorado
+- Colores SOLO con los tokens de `:root` en `style.css` (`--color-*`; WhatsApp: `--color-wa`, `--color-wa-hover`; dorado (desde 2026-12-30 el color principal es rojo Kino; transparencias con `rgb(var(--rgb-primary) / x)`)
   claro: `--color-primary-light`). No escribas hex sueltos en CSS nuevo.
 - Mientras una foto de tarjeta o galería no carga, su recuadro tiene un brillo animado (`kino-shimmer`, con `:has` sobre
   `.img-fade-in:not(.loaded)`); se apaga con `prefers-reduced-motion`.
@@ -295,13 +295,13 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
   se esconde cuando está abierta la barra de WhatsApp), encabezado no fijo y sin botones `.hdr-hide-m`, `.hero` con
   `display: contents` para que `.search-box` quede `sticky` en toda la página, carpetas `#carpetas` de 3 en 3,
   `.folder-hits` (carpetas en la búsqueda) como filas, y la casilla `.search-check-footer` como círculo sobre la foto.
-- Navegación: `mobile_nav.php` también agrega el botón `.hdr-back` («← Atrás», dorado, solo ≤ 640 px, no en `/`): `history.back()` si se llegó desde el sitio; si no, va al `href` del botón ← que el encabezado esconde en el celular, o a `/`. Migas de pan con `breadcrumbs([[texto, href], …])` de `helpers.php` (clase `.crumbs`); en `/catalogo-pdf` la del medio sale de `kinoPdfSrc.from`.
+- Navegación: `mobile_nav.php` también agrega el botón `.hdr-back` («← Atrás», color principal, solo ≤ 640 px, no en `/`): `history.back()` si se llegó desde el sitio; si no, va al `href` del botón ← que el encabezado esconde en el celular, o a `/`. Migas de pan con `breadcrumbs([[texto, href], …])` de `helpers.php` (clase `.crumbs`); en `/catalogo-pdf` la del medio sale de `kinoPdfSrc.from`.
 - Bloque "Celular: navegación y rapidez" (2026-11-20, final de `style.css`): en ≤ 640 px `filter_bar.php` pone el botón
   `.filter-toggle` («⚙️ Filtros y orden (N)») y la barra `.fb-fold` queda plegada hasta tocarlo (no en `/catalogo-pdf`);
   la barra de abajo tiene 5 botones (+ «⭐ Selección» → `/mi-seleccion`, contador `#mnavSelCount` que lee `kinoWaSel` y
   escucha el evento `kinoselchange` que dispara `wa_batch.js` al guardar); la ficha esconde `#btnBackCatalog`.
 - Migas de pan visibles (todas las pantallas, final de `style.css`): cada paso de `.crumbs`, `.breadcrumb-path` (ficha) y
-  `.folder-breadcrumb` (carpetas) es un botón dorado redondeado; «Inicio» lleva 🏠; la página actual va en blanco y negrita.
+  `.folder-breadcrumb` (carpetas) es un botón del color principal redondeado; «Inicio» lleva 🏠; la página actual va en blanco y negrita.
 - «Cargar más» (carpetas y Novedades, todas las pantallas): las tarjetas desde la 61 llevan `loadMoreClass($idx)` (`.lm-hide`,
   oculta; sus fotos lazy no se bajan) y `loadMoreButton(count)` debajo de la grilla muestra de a `LOAD_MORE_STEP` (60).
   «Marcar todas (esta vista)» solo marca las visibles.

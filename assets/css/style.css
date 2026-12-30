@@ -9,42 +9,43 @@
 :root {
     /* Paleta tranquila estilo macOS (2026-11-25): grises neutros sin tinte azul,
        contraste calmado, dorado de la marca como único acento fuerte. */
-    --color-bg: #161618;
-    --color-surface: #1c1c1e;
-    --color-surface-2: #242426;
-    --color-surface-3: #2c2c2e;
+    --color-bg: #11161e; /* paleta única de la app (2026-12-30): azul noche #171d27 + rojo Kino #b91f31 */
+    --color-surface: #171d27;
+    --color-surface-2: #1e2530;
+    --color-surface-3: #272f3c;
     --color-border: rgb(var(--rgb-fg) / 0.09);
     --color-border-hover: rgb(var(--rgb-fg) / 0.16);
-    --color-text: #f5f5f7;
-    --color-text-muted: #a1a1a6;
-    --color-text-dim: #8e8e93; /* contraste ≥ 4.7 sobre fondos */
-    --color-primary: #c4a46b; /* dorado champaña, más sobrio (antes #c9a84c) */
-    --color-primary-hover: #d0b27e;
-    --color-primary-glow: rgba(196, 164, 107, 0.22);
-    --color-accent: #409cff;
+    --color-text: #f4f6f9;
+    --color-text-muted: #aab4c3;
+    --color-text-dim: #8d9db3; /* contraste ≥ 4.5 sobre fondos */
+    --color-primary: #ff7a89; /* rojo Kino aclarado para fondo oscuro */
+    --color-primary-hover: #ff93a0;
+    --color-primary-glow: rgba(255, 122, 137, 0.22);
+    --rgb-primary: 255 122 137; /* para transparencias del color principal */
+    --color-accent: #6ea8ff;
     --color-success: #30d158;
     --color-warning: #ffd60a;
-    --color-danger: #ff6961;
-    --color-primary-light: #dcc497;
+    --color-danger: #ff8a8a;
+    --color-primary-light: #ffb0b9;
     --color-text-on-light: #1d1d1f; /* texto en casillas blancas */
     --color-white: #fff;
     --color-black: #000;
     --color-success-strong: #30d158;
     --color-danger-strong: #ff453a;
     --color-placeholder-light: #6e6e73; /* texto tenue sobre casillas blancas (5:1) */
-    --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, sans-serif; /* fuente del sistema (San Francisco en Mac/iPhone) */
+    --font: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Roboto, sans-serif; /* misma fuente que el menú nuevo */
     --radius: 10px;
     --radius-sm: 6px;
     --radius-lg: 12px;
     --shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
     --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.35);
-    --color-on-primary: #1b1405; /* texto sobre fondos dorados */
+    --color-on-primary: #171d27; /* texto sobre botones del color principal */
     --color-orange: #ff9f0a; --color-orange-soft: rgba(255, 159, 10, 0.14); --color-orange-line: rgba(255, 159, 10, 0.6); /* acento secundario intenso */
     --ic-blue: #4da3ff; --ic-purple: #c77dff; --ic-pink: #ff6b8b; --ic-green: #3ddc6b; --ic-teal: #4fd1e0; /* iconos de línea, uno por función */
     --color-warning-soft: rgba(255, 214, 10, 0.14); --color-success-soft: rgba(48, 209, 88, 0.15);
     --color-wa-btn: #128040; --color-wa-btn-hover: #0f6b35;
     --color-sel-bg: rgba(255, 159, 10, 0.1);
-    --rgb-bg: 22 22 24; --rgb-surface: 28 28 30; --rgb-fg: 255 255 255; /* canales para transparencias; cambian en modo claro */
+    --rgb-bg: 17 22 30; --rgb-surface: 23 29 39; --rgb-fg: 255 255 255; /* canales para transparencias; cambian en modo claro */
     color-scheme: dark;
     --radius-control: 8px; /* botones, chips y migas: esquinas suaves, no pastilla */
     --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -145,7 +146,7 @@ a:hover {
 .drive-folder-chip:hover {
     transform: translateY(-3px);
     border-color: var(--color-primary);
-    box-shadow: 0 6px 16px rgba(196, 164, 107, 0.15);
+    box-shadow: 0 6px 16px rgb(var(--rgb-primary) / 0.15);
     background: var(--color-surface-2);
     color: var(--color-primary-hover);
 }
@@ -153,7 +154,7 @@ a:hover {
 .drive-folder-chip .folder-icon {
     width: 40px;
     height: 40px;
-    background: linear-gradient(135deg, rgba(196, 164, 107, 0.15), rgba(196, 164, 107, 0.05));
+    background: linear-gradient(135deg, rgb(var(--rgb-primary) / 0.15), rgb(var(--rgb-primary) / 0.05));
     border-radius: 10px;
     display: flex;
     align-items: center;
@@ -472,7 +473,7 @@ img {
     font-size: 0.8rem;
     font-weight: 600;
     color: var(--color-primary);
-    background: rgba(196, 164, 107, 0.1);
+    background: rgb(var(--rgb-primary) / 0.1);
     padding: 0.2rem 0.5rem;
     border-radius: 4px;
     white-space: nowrap;
@@ -937,7 +938,7 @@ img {
     font-size: 0.85rem;
     font-weight: 600;
     color: var(--color-primary);
-    background: rgba(196, 164, 107, 0.1);
+    background: rgb(var(--rgb-primary) / 0.1);
     padding: 0.3rem 0.75rem;
     border-radius: 6px;
     margin-bottom: 1.5rem;
@@ -1186,7 +1187,7 @@ textarea.form-input {
 .admin-nav a.active {
     border-color: var(--color-primary);
     color: var(--color-primary);
-    background: rgba(196, 164, 107, 0.08);
+    background: rgb(var(--rgb-primary) / 0.08);
 }
 
 /* === Import Results === */
@@ -2086,7 +2087,7 @@ a.dash-row-link:hover span:first-child {
 }
 
 .sidebar-album-item:hover {
-    background: rgba(196, 164, 107, 0.05);
+    background: rgb(var(--rgb-primary) / 0.05);
     color: var(--color-primary-hover);
     border-color: var(--color-primary);
     transform: translateY(-2px);
@@ -2094,7 +2095,7 @@ a.dash-row-link:hover span:first-child {
 }
 
 .sidebar-album-item.active {
-    background: rgba(196, 164, 107, 0.1);
+    background: rgb(var(--rgb-primary) / 0.1);
     color: var(--color-primary);
     border-color: var(--color-primary);
 }
@@ -3471,20 +3472,21 @@ h1 { font-weight: 700; }
    ======================================================================== */
 :root[data-theme="light"] {
     color-scheme: light;
-    --color-bg: #fbfbfd;
+    --color-bg: #f8f9fb;
     --color-surface: #ffffff;
-    --color-surface-2: #f5f5f7;
-    --color-surface-3: #e8e8ed;
-    --color-border: rgba(0, 0, 0, 0.1);
-    --color-border-hover: rgba(0, 0, 0, 0.2);
-    --color-text: #1d1d1f;
-    --color-text-muted: #515154;
-    --color-text-dim: #6e6e73;
-    --color-primary: #80612a; /* ≥5:1 sobre blanco, tanto como texto como fondo de botón con texto blanco */
-    --color-primary-hover: #6b5122;
-    --color-primary-light: #6b5122;
-    --color-primary-glow: rgba(128, 97, 42, 0.2);
-    --color-accent: #0066cc;
+    --color-surface-2: #edf0f5;
+    --color-surface-3: #dde2e8;
+    --color-border: #dde2e8;
+    --color-border-hover: #c3cbd6;
+    --color-text: #20252d;
+    --color-text-muted: #4a5565;
+    --color-text-dim: #5d6b7e;
+    --color-primary: #b91f31; /* rojo Kino: ≥5:1 sobre blanco y con texto blanco encima */
+    --color-primary-hover: #9c1a29;
+    --color-primary-light: #9c1a29;
+    --color-primary-glow: rgba(185, 31, 49, 0.18);
+    --rgb-primary: 185 31 49;
+    --color-accent: #2c5aa0;
     --color-success: #1d7a37;
     --color-success-strong: #1d7a37;
     --color-warning: #b25000;
@@ -3499,10 +3501,10 @@ h1 { font-weight: 700; }
     --color-sel-bg: rgba(179, 71, 0, 0.07);
     --shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
     --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.12);
-    --rgb-bg: 251 251 253; --rgb-surface: 255 255 255; --rgb-fg: 0 0 0;
+    --rgb-bg: 248 249 251; --rgb-surface: 255 255 255; --rgb-fg: 0 0 0;
 }
 :root[data-theme="light"] body { background: var(--color-bg); color: var(--color-text); }
-:root[data-theme="light"] .header { background: rgba(251, 251, 253, 0.72); }
+:root[data-theme="light"] .header { background: rgb(var(--rgb-bg) / 0.72); }
 /* texto oscuro sobre botones dorados pasa a blanco; WhatsApp conserva el suyo */
 :root[data-theme="light"] .btn-primary,
 :root[data-theme="light"] .search-box .search-btn { color: #fff; }
