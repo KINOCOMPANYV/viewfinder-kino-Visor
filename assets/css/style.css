@@ -3820,7 +3820,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-colo
    En celular solo el logo; en computador logo | Sistema Kino V1.
    ======================================================================== */
 .logo-icon, .kino-logo {
-    display: inline-block; flex: none; height: 38px; width: calc(38px * 900 / 346); border-radius: 0;
+    display: inline-block; flex: none; height: 46px; width: calc(46px * 900 / 346); border-radius: 0;
     font-size: 0 !important; color: transparent !important; box-shadow: none !important; animation: none !important;
     background: url('/assets/img/marcas/kino-company-oscuro.webp') center / contain no-repeat !important;
     transition: filter .4s, transform .5s cubic-bezier(.22, 1, .36, 1);
@@ -3833,7 +3833,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-colo
 :root:not([data-theme="light"]) .header { border-bottom: 1px solid; border-image: linear-gradient(90deg, rgb(255 255 255 / .04), rgb(227 6 19 / .65) 50%, rgb(255 255 255 / .04)) 1; }
 .logo:hover .logo-icon, .kino-logo:hover { filter: drop-shadow(0 0 10px rgb(227 6 19 / .55)); transform: scale(1.03); }
 /* Línea roja fina entre el logo y «Sistema Kino V1» */
-.header .logo { background: linear-gradient(180deg, transparent 20%, rgb(var(--rgb-primary) / .55) 20%, rgb(var(--rgb-primary) / .55) 80%, transparent 80%) calc(38px * 900 / 346 + 0.42rem) 0 / 1px 100% no-repeat; }
+.header .logo { background: linear-gradient(180deg, transparent 20%, rgb(var(--rgb-primary) / .55) 20%, rgb(var(--rgb-primary) / .55) 80%, transparent 80%) calc(46px * 900 / 346 + 0.42rem) 0 / 1px 100% no-repeat; }
 @media (max-width: 640px) {
     .header .logo, body .header .header-inner .logo { font-size: 0 !important; gap: 0 !important; background: none; }
     .logo-icon, .header .kino-logo { height: 32px; width: calc(32px * 900 / 346); }
