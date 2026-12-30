@@ -166,7 +166,7 @@
         bar.className = 'search-wa-toolbar wab-bar';
         bar.innerHTML = '<div class="wab-row">'
             + '<label class="wa-toolbar-select" title="Marca o desmarca las fotos que se ven en esta página"><input type="checkbox" class="wab-all"><span>Marcar todas <small>(esta vista)</small></span></label>'
-            + '<a class="wab-view" href="/mi-seleccion" title="Revisar, ordenar y quitar"><span class="wa-toolbar-count wab-count">0</span> 👁 Ver</a>'
+            + '<a class="wab-view" href="/mi-seleccion" title="Revisar, ordenar y quitar"><span class="wa-toolbar-count wab-count">0</span> marcadas · Ver</a>'
             + '<button type="button" class="wab-clear" title="Desmarcar todo">✕</button>'
             + '<a class="wab-pdf" href="/catalogo-pdf" title="Crear un catálogo en PDF con estas fotos, su código y tus precios">📄 PDF</a>'
             + '<button type="button" class="wab-save" title="Bajar las fotos marcadas al celular o al computador">⬇️ Descargar</button>'
@@ -395,7 +395,12 @@
         const restored = sel.size;
         if (!restored && !checks().length && !document.getElementById('searchResultsContainer') && !document.getElementById('msList')) return;
         syncChecks();
-        if (restored && !document.getElementById('msList')) msg(`📌 ${restored} marcada${restored === 1 ? '' : 's'}: quedan guardadas en este dispositivo aunque cierres la página.`);
+        if (restored && !document.getElementById('msList')) {
+            // Aviso corto: se borra solo a los 5 s para que la barra no ocupe dos filas todo el tiempo
+            const note = `📌 ${restored} marcada${restored === 1 ? '' : 's'}: quedan guardadas en este dispositivo aunque cierres la página.`;
+            msg(note);
+            setTimeout(() => { if (el.msg && el.msg.textContent === note) msg(''); }, 5000);
+        }
         const box = document.getElementById('searchResultsContainer');
         if (box && window.MutationObserver) {
             let t;

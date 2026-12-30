@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Sistema Kino V1 — Centro de Contenido</title>
+    <title>Sistema Kino V1 — Catálogo</title>
     <?= shareMetaTags([
         'title' => 'Catálogo Kino — Sistema Kino V1',
         'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Sistema Kino V1.',
@@ -42,7 +42,7 @@
                 <?= pedidosHeaderBtn() ?>
                 <?php if (kyteEnabled() && currentUser()): ?><a href="/vender" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">Vender</a><?php endif; ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
-                <a href="/extractor" class="btn btn-sm btn-secondary hdr-extractor" aria-label="Extractor" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Leer un recibo o pedido en PDF"><?= icon('receipt') ?> <span>Extractor</span></a>
+                <?php if (isTeamDevice()): ?><a href="/extractor" class="btn btn-sm btn-secondary hdr-extractor" aria-label="Extractor" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Leer un recibo o pedido en PDF"><?= icon('receipt') ?> <span>Extractor</span></a><?php endif; ?>
                 <a href="<?= homeUrl() ?>" class="btn btn-sm <?= currentUser() ? 'btn-secondary' : 'btn-primary' ?>" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= currentUser() ? 'Inicio' : 'Entrar' ?></a>
             </div>
         </div>
@@ -82,8 +82,8 @@
         <div class="search-main" style="width: 100%; max-width: 100%;">
             <!-- Hero Integrado -->
             <div class="hero" style="padding: 2.5rem 0; text-align: center;">
-                <h1 style="font-size: 3rem; margin-bottom: 0.5rem; letter-spacing: -0.5px;">Centro de Contenido</h1>
-                <p style="margin: 0 auto 2rem; font-size: 1.1rem; color: var(--color-text-muted);">Busca por referencia o SKU para acceder a fotos y videos de alta calidad.</p>
+                <h1 style="font-size: 3rem; margin-bottom: 0.5rem; letter-spacing: -0.5px;">Catálogo Kino</h1>
+                <p class="hero-intro" style="margin: 0 auto 2rem; font-size: 1.1rem; color: var(--color-text-muted); max-width: 640px;">Relojes y accesorios para distribuidores. Busca un código o un nombre, marca las fotos que te gusten y envíalas por WhatsApp o en un catálogo PDF.</p>
 
                 <!-- Search Box -->
                 <div class="search-box" style="max-width: 600px; margin: 0 auto;">
@@ -113,7 +113,7 @@
             try { if ($db) $newCount = (int) $db->query("SELECT COUNT(*) FROM drive_index WHERE is_folder = 0 AND is_hidden = 0 AND first_seen_at >= NOW() - INTERVAL 7 DAY AND (mime_type LIKE 'image/%' OR mime_type LIKE 'video/%')")->fetchColumn(); } catch (\PDOException $e) {}
             ?>
             <?php if ($newCount): ?>
-                <a href="/novedades" class="nw-link">🆕 <strong><?= number_format($newCount) ?></strong> foto<?= $newCount === 1 ? '' : 's' ?> nueva<?= $newCount === 1 ? '' : 's' ?> esta semana <span>Ver novedades →</span></a>
+                <a href="/novedades" class="nw-link"><span class="nw-txt">🆕 <strong><?= number_format($newCount) ?></strong> foto<?= $newCount === 1 ? '' : 's' ?> nueva<?= $newCount === 1 ? '' : 's' ?> esta semana</span> <span>Ver novedades →</span></a>
             <?php endif; ?>
 
             <!-- ===== Carpetas de primer nivel (se navegan como en Drive) ===== -->

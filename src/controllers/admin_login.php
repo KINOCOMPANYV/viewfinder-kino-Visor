@@ -45,6 +45,7 @@ if ($staff) {
 } else {
     session_regenerate_id(true); // prevenir session fixation
     $_SESSION['admin_logged_in'] = true;
+    adminRememberCookie(!empty($_POST['remember']));
 }
 $ok = is_string($next) && preg_match('#^/(admin|vender|inventario|pedidos-alistar|pedido-bodega)([/?]|$)#', $next)
     && !($staff && preg_match('#^/admin/?$#', $next));

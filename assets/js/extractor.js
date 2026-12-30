@@ -161,7 +161,7 @@ async function fillVisorPrices() {
 $('exClear').addEventListener('click', () => {
     file = null; result = null; rows = []; editing = false; edited = false; fromPaste = false;
     $('exFile').value = ''; $('exPaste').value = ''; $('exPasteRun').disabled = true; $('exPasteStatus').textContent = '';
-    $('exFileName').textContent = 'Arrastra tu PDF aquí o toca para elegirlo';
+    $('exFileName').innerHTML = '<span class="ex-drag">Arrastra tu PDF aquí o toca para elegirlo</span><span class="ex-tap">Toca aquí para elegir tu PDF</span>';
     $('exIcon').textContent = '📎';
     $('exDrop').classList.remove('ok');
     $('exRun').disabled = true;

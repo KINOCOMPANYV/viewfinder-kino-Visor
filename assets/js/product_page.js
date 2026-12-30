@@ -117,6 +117,12 @@ function loadMainCover(files) {
     tryDriveImages();
 }
 
+/** El botón bajo la foto dice «Descargar video» o «Descargar foto» según lo que se ve. */
+function setMainDownloadLabel(isVideo) {
+    const el = document.getElementById('mainImageDownloadLabel');
+    if (el) el.textContent = isVideo ? 'Descargar video' : 'Descargar foto';
+}
+
 function setCoverImage(container, url, fileId, fileName, onErrorFallback) {
     const imgEl = document.createElement('img');
     imgEl.alt = PRODUCT_NAME;
@@ -139,6 +145,7 @@ function setCoverImage(container, url, fileId, fileName, onErrorFallback) {
             document.getElementById('mainImageName').textContent = fileName || '';
             document.getElementById('mainImageDownload').style.display = '';
             document.getElementById('mainImageWaShare').style.display = '';
+            setMainDownloadLabel(false);
         }
     };
     imgEl.onerror = () => {
@@ -160,7 +167,7 @@ function updateButtons() {
     const vidCount = mediaFiles.videos.length;
 
     if (imgCount > 0) {
-        btnP.textContent = `📸 Descargar Fotos (${imgCount})`;
+        btnP.textContent = (imgCount === 1 ? `📸 Descargar la foto` : `📸 Descargar todas las fotos (${imgCount})`);
         btnP.disabled = false;
         btnP.style.opacity = '1';
     } else {
@@ -170,7 +177,7 @@ function updateButtons() {
     }
 
     if (vidCount > 0) {
-        btnV.textContent = `🎥 Descargar Videos (${vidCount})`;
+        btnV.textContent = (vidCount === 1 ? `🎥 Descargar el video` : `🎥 Descargar todos los videos (${vidCount})`);
         btnV.disabled = false;
         btnV.style.opacity = '1';
     } else {
@@ -221,6 +228,7 @@ function showInMain(idx) {
         currentMainFileId = f.id;
         currentMainFileName = f.name || '';
         document.getElementById('mainImageDownload').style.display = '';
+        setMainDownloadLabel(true);
     } else {
         const url = f.thumbnailLink
             ? f.thumbnailLink.replace(/=s\d+(-rj)?/, '=s600-rj')

@@ -321,7 +321,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
             <?php if ($isAjax) ob_clean(); ?>
         <p style="color:var(--color-text-muted); font-size:0.9rem; margin-bottom:1rem;">
             <?php if ($isMultiCode): ?>
-                <?= $totalParents ?> resultado<?= $totalParents !== 1 ? 's' : '' ?> para <?= count($multiCodes) ?> código<?= count($multiCodes) !== 1 ? 's' : '' ?>
+                <?= number_format($totalParents, 0, '.', ',') ?> resultado<?= $totalParents !== 1 ? 's' : '' ?> para <?= count($multiCodes) ?> código<?= count($multiCodes) !== 1 ? 's' : '' ?>
                 <?php
                     // Verificar cuáles códigos no tuvieron ningún resultado (ni exacto ni hijo)
                     $allSkus = array_column($allMatches, 'sku');
@@ -340,11 +340,11 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
                     <br><span style="color:var(--color-warning); font-size:0.85rem;">Sin resultados para: <?= e(implode(', ', $sinResultado)) ?></span>
                 <?php endif; ?>
             <?php elseif ($q): ?>
-                <?= $totalParents ?> resultado<?= $totalParents !== 1 ? 's' : '' ?> para "<strong style="color:var(--color-text)">
+                <?= number_format($totalParents, 0, '.', ',') ?> resultado<?= $totalParents !== 1 ? 's' : '' ?> para "<strong style="color:var(--color-text)">
                     <?= e($q) ?>
                 </strong>"
             <?php else: ?>
-                <?= $totalParents ?> colección(es)
+                <?= number_format($totalParents, 0, '.', ',') ?> referencia<?= $totalParents !== 1 ? 's' : '' ?>
             <?php endif; ?>
         </p>
 
@@ -366,6 +366,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
                 <?php elseif ($q !== '' && !$hasFilters): ?>
                     <p>No encontramos "<?= e($q) ?>". Revisa el código o busca por nombre o marca.</p>
                 <?php endif; ?>
+                <p class="search-empty-more">También puedes <a href="/#carpetas">ver las carpetas por marca</a> o <a href="/buscar">ver todo el catálogo</a>.</p>
                 <?php if ($hasFilters): ?>
                     <p>Puede que los filtros estén ocultando resultados.
                         <a href="/buscar<?= $q !== '' ? '?' . e(http_build_query(['q' => $q])) : '' ?>">Quitar filtros</a></p>

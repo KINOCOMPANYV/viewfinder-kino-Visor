@@ -3666,3 +3666,51 @@ a.active, .filter-field.on, summary.filter-field.on { background: var(--color-su
 .card-loc-input { flex: 1; min-width: 0; width: 100%; padding: .15rem .35rem; border: 1px solid var(--color-border, #ccc); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
 .loc-pencil { font-size: .8em; opacity: .7; flex: none; }
 .loc-ok { border-color: #22c55e !important; background: rgba(34, 197, 94, .14) !important; }
+
+/* ===== Usuario nuevo en celular (2026-12-30, recorrido de un usuario nuevo) ===== */
+.logo-icon { flex-shrink: 0; }
+.nw-link .nw-txt { color: inherit; font-weight: 400; }
+.search-empty-more { color: var(--color-text-muted); font-size: 0.9rem; margin-top: 0.5rem; }
+/* Aviso de la primera vez: cómo marcar fotos (assets/js/first_tip.js) */
+.first-tip {
+    position: fixed; left: 12px; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 950;
+    display: flex; gap: 0.6rem; align-items: center; max-width: 520px; margin: 0 auto;
+    background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-primary);
+    border-radius: 12px; padding: 0.7rem 0.8rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: 0.88rem; line-height: 1.35;
+}
+.first-tip button { flex: 0 0 auto; min-height: 40px; padding: 0 0.9rem; border-radius: var(--radius-control); border: none;
+    background: var(--color-primary); color: var(--color-on-primary); font: inherit; font-weight: 700; cursor: pointer; }
+@media (min-width: 641px) { .first-tip { bottom: 20px; } }
+@media (max-width: 640px) {
+    /* Inicio: una frase corta que dice qué es la app */
+    .hero > p.hero-intro { display: block; font-size: 0.85rem !important; margin: 0 0 0.6rem !important; text-align: center; padding: 0 0.25rem; }
+    /* Tarjetas: Descargar del tamaño del dedo (44 px) y el círculo de marcar con área de toque de 44 px */
+    .parent-card .media-btn { min-height: 44px; }
+    .parent-card .media-btn-dl { flex: 0 0 44px; }
+    .search-selectable-card > .search-check-footer { width: 44px; height: 44px; top: 4px; right: 4px; }
+    .search-selectable-card > .search-check-footer .search-check-icon { width: 28px; height: 28px; }
+    /* Barra de fotos marcadas en una sola fila: «N marcadas · Ver», ✕ y Enviar. PDF y Descargar están en Mi selección */
+    .wab-bar .wa-toolbar-select, .wab-bar .wab-pdf, .wab-bar .wab-save { display: none !important; }
+    .wab-row { flex-wrap: nowrap !important; gap: 0.5rem; }
+    .wab-row .wa-toolbar-send { flex: 0 0 auto !important; margin-left: auto !important; min-height: 44px; }
+    .wab-bar .wab-clear { min-height: 44px; min-width: 44px; }
+    .wab-view { font-size: 0.9rem; min-height: 44px; }
+    body:has(.mnav):has(.wab-bar.visible) main,
+    body:has(.mnav):has(.wab-bar.visible) .footer { padding-bottom: 6.5rem; }
+    body:has(.wab-bar.visible) .media-toast { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+    body:has(.wab-bar.visible) .first-tip { display: none; }
+    /* Mi selección: la barra solo deja ✕ y Enviar (Descargar y PDF ya están arriba en la página) */
+    .ms-page .wab-bar .wab-count { display: inline; }
+    /* Listas de Marcas / Categorías / Carpetas: se abren como hoja desde abajo, encima del menú */
+    .filter-pop {
+        position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 1000; width: auto; max-width: none;
+        border-radius: 16px 16px 0 0; padding: 0.9rem 0.9rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+    }
+    .filter-opts { max-height: 55vh; }
+    /* Buscador: el botón Buscar no queda pegado al borde */
+    .search-box { padding-right: 2px; }
+}
+/* Extractor: en pantallas táctiles no se puede arrastrar, solo tocar */
+.ex-tap { display: none; }
+@media (hover: none) and (pointer: coarse) { .ex-drag { display: none; } .ex-tap { display: inline; } }

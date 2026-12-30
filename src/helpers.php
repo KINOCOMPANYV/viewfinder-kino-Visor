@@ -285,6 +285,41 @@ function restoreStaffSession(): void
     }
 }
 
+/**
+ * Admin recordado (cookie `kino_admin`, 30 días): vence sola, se borra al salir y deja de servir si cambia
+ * ADMIN_PASSWORD / ADMIN_PASSWORD_HASH o ADMIN_USER en Railway (la firma depende de ellos).
+ */
+function adminRememberSig(int $expires): string
+{
+    $secret = (string) env('ADMIN_PASSWORD_HASH', '') . '|' . (string) env('ADMIN_PASSWORD', '');
+    if ($secret === '|' || ADMIN_PASSWORD_IS_DEFAULT) return '';
+    return hash_hmac('sha256', 'kino-admin-v1|' . ADMIN_USER . '|' . $expires, $secret);
+}
+
+function adminRememberCookie(bool $on): void
+{
+    $expires = $on ? time() + 30 * 86400 : 1;
+    $sig = $on ? adminRememberSig($expires) : '';
+    if ($on && $sig === '') return;
+    setcookie('kino_admin', $on ? $expires . '.' . $sig : '', ['expires' => $expires, 'path' => '/', 'httponly' => true,
+        'secure' => !empty(session_get_cookie_params()['secure']), 'samesite' => 'Lax']);
+}
+
+/** Si la sesión del admin se perdió (deploy o inactividad) y marcó «Recordarme», la cookie la recupera. */
+function restoreAdminSession(): void
+{
+    $c = $_COOKIE['kino_admin'] ?? '';
+    if (!is_string($c) || $c === '' || isAdminLoggedIn() || !empty($_SESSION['kino_uid'])) return;
+    [$exp, $sig] = array_pad(explode('.', $c, 2), 2, '');
+    $want = ctype_digit($exp) && (int) $exp > time() ? adminRememberSig((int) $exp) : '';
+    if ($want !== '' && hash_equals($want, $sig)) {
+        session_regenerate_id(true);
+        $_SESSION['admin_logged_in'] = true;
+    } else {
+        adminRememberCookie(false);
+    }
+}
+
 function rememberCookie(string $value, int $expires): void
 {
     setcookie('kino_user', $value, ['expires' => $expires, 'path' => '/', 'httponly' => true,
@@ -319,6 +354,7 @@ function logout(): void
         try { Users::forget(getDB(), $token); } catch (Throwable $e) { error_log('logout: ' . $e->getMessage()); }
         rememberCookie('', 1);
     }
+    if (!empty($_COOKIE['kino_admin'])) adminRememberCookie(false);
     session_destroy();
 }
 
@@ -524,11 +560,11 @@ function stockSql(string $alias = ''): string
     return "CASE WHEN {$a}in_sheet = 1 THEN {$a}stock END";
 }
 
-/** «In Stock» en verde (más de 0), «Out stock» en rojo (0 o negativo); sin dato = nada. Sin cantidad por ahora (decisión del dueño 2026-11-20). */
+/** «Disponible» en verde (más de 0), «Agotado» en rojo (0 o negativo); sin dato = nada. Sin cantidad por ahora (decisión del dueño 2026-11-20). */
 function stockTag($stock): string
 {
     if ($stock === null || $stock === '' || $stock === false) return '';
-    return (int) $stock > 0 ? '<span class="stock-tag in">In Stock</span>' : '<span class="stock-tag out">Out stock</span>';
+    return (int) $stock > 0 ? '<span class="stock-tag in">Disponible</span>' : '<span class="stock-tag out">Agotado</span>';
 }
 
 /** Umbral de «stock bajo» (env STOCK_BAJO, por defecto 3 unidades): 1..umbral = bajo, 0 o menos = cero. */
@@ -563,7 +599,7 @@ function locationField(string $sku, $loc, bool $inSheet): string
         . '" data-old="' . e($loc) . '" data-code="' . e($sku) . '" placeholder="Ubicación" aria-label="Ubicación de ' . e($sku) . '"><span class="loc-pencil" aria-hidden="true">✏️</span></label>' . $js;
 }
 
-/** Línea de precio para tarjetas y ficha; con $stock (ver stockSql) pone al lado «In Stock» / «Out stock». */
+/** Línea de precio para tarjetas y ficha; con $stock (ver stockSql) pone al lado «Disponible» / «Agotado». */
 function priceTag($price, string $class = 'card-price', $stock = null): string
 {
     $none = !((float) ($price ?? 0) > 0);
@@ -1941,8 +1977,21 @@ function icon(string $name, string $class = ''): string
     return '<svg class="ico ico-' . $name . ($class !== '' ? ' ' . $class : '') . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $paths[$name] . '</svg>';
 }
 
-/** Botón fijo «Pedidos bodega» del encabezado de todas las páginas públicas (enlace siempre /pedidos-alistar; visible también en celular). */
+/**
+ * Equipo de Kino en este aparato: con sesión, con la clave de bodega guardada, o bodega abierta (sin PEDIDOS_CLAVE).
+ * Solo decide qué botones internos se ven en el encabezado público; los permisos reales siguen en cada ruta.
+ */
+function isTeamDevice(): bool
+{
+    return currentUser() !== null || bodegaCookieValue() === '' || hasBodegaKey();
+}
+
+/**
+ * Botón «Pedidos bodega» del encabezado de las páginas públicas (enlace siempre /pedidos-alistar).
+ * Desde 2026-12-30 solo lo ve el equipo (isTeamDevice): un cliente no se encuentra con una pantalla de clave.
+ */
 function pedidosHeaderBtn(): string
 {
+    if (!isTeamDevice()) return '';
     return '<a href="/pedidos-alistar" class="btn btn-sm btn-primary hdr-pedidos" aria-label="Pedidos bodega" style="font-size:0.8rem; padding:0.4rem 0.8rem;" title="Pedidos por alistar (rojo) y listos (verde)">' . icon('clipboard') . ' Pedidos bodega</a>';
 }

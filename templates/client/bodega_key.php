@@ -32,10 +32,11 @@ $bodegaOn = (string) env('PEDIDOS_CLAVE', '') !== '';
     <div class="bk">
         <h1>📋 Pedidos bodega</h1>
         <?php if (currentUser()): ?><p class="err">Tu usuario no tiene permiso para Pedidos bodega. Pídelo al administrador.</p><?php endif; ?>
-        <form method="post" action="/entrar">
-            <p>Entra con tu usuario. Este equipo lo recuerda.</p>
+        <form method="post" action="/entrar" data-remember-user>
+            <p>Solo para el equipo de Kino. Entra con tu usuario; este equipo lo recuerda.</p>
             <input type="text" name="username" placeholder="Usuario" aria-label="Usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
             <input type="password" name="password" placeholder="Contraseña" aria-label="Contraseña" autocomplete="current-password" required>
+            <label class="rem"><input type="checkbox" data-show-pass> Mostrar contraseña</label>
             <label class="rem"><input type="checkbox" name="remember" value="1" checked> Recordarme en este equipo (30 días)</label>
             <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
             <button type="submit">Entrar</button>
@@ -52,7 +53,9 @@ $bodegaOn = (string) env('PEDIDOS_CLAVE', '') !== '';
                 </form>
             </details>
         <?php endif; ?>
+        <p style="text-align:center; margin-top:1.5rem;"><a href="/" style="color:inherit; display:inline-block; padding:0.6rem;">← Volver al catálogo</a></p>
     </div>
 </main>
+<script src="<?= assetVersion('/assets/js/login_memory.js') ?>" defer></script>
 </body>
 </html>
