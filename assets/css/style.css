@@ -3848,3 +3848,27 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-colo
     .v2-top-logo { display: inline-block; height: 30px; width: calc(30px * 900 / 346); margin-right: .75rem; }
     .v2-top b { padding-left: .75rem; border-left: 1px solid rgb(var(--rgb-primary) / .5); }
 }
+
+/* ========================================================================
+   Fondo animado del catálogo (2026-12-30): engranajes que giran despacio y
+   chispas que suben, como la bienvenida pero más tenue para no tapar fotos.
+   HTML: templates/partials/ambient_bg.php. Solo modo oscuro; sin clics;
+   se apaga con «reducir movimiento». Solo transform/opacidad (ligero).
+   ======================================================================== */
+.k-amb { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-theme="light"]) .k-amb { display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+}
+.k-amb-gear { position: absolute; opacity: 0; animation: kFade 1.8s .2s ease forwards; }
+.k-amb-gear svg { display: block; width: 100%; height: 100%; animation: kSpin var(--t, 140s) linear infinite; }
+.k-amb-gear.rev svg { animation-direction: reverse; }
+.k-amb-g1 { --t: 150s; width: min(62vmin, 620px); height: min(62vmin, 620px); right: calc(min(62vmin, 620px) / -2.6); top: calc(min(62vmin, 620px) / -3.2); }
+.k-amb-g2 { --t: 65s; width: min(30vmin, 300px); height: min(30vmin, 300px); right: calc(min(62vmin, 620px) / 2.9); top: calc(min(62vmin, 620px) / 2.6); }
+.k-amb-g3 { --t: 170s; width: min(52vmin, 520px); height: min(52vmin, 520px); left: calc(min(52vmin, 520px) / -2.4); bottom: calc(min(52vmin, 520px) / -2.8); }
+.k-amb-g4 { --t: 55s; width: min(20vmin, 200px); height: min(20vmin, 200px); left: calc(min(52vmin, 520px) / 2.2); bottom: calc(min(52vmin, 520px) / 2.6); }
+.k-amb-sparks i { position: absolute; left: var(--x); top: var(--y); width: 2px; height: var(--h); border-radius: 2px; opacity: 0;
+    background: linear-gradient(180deg, #ffd9c2, rgb(255 60 50 / .75) 45%, transparent); box-shadow: 0 0 7px 1px rgb(227 6 19 / .5);
+    animation: kSpark var(--t) var(--dl) linear infinite; }
+@media (max-width: 640px) { .k-amb-sparks i:nth-child(even), .k-amb-g2 { display: none; } }
+@keyframes kSpin { to { transform: rotate(360deg); } }
+@keyframes kSpark { 0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(var(--r)); } 15% { opacity: var(--o); } 45% { opacity: calc(var(--o) * .35); } 60% { opacity: var(--o); } 100% { opacity: 0; transform: translate3d(var(--dx), -180px, 0) rotate(var(--r)); } }

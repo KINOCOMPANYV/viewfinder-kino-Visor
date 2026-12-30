@@ -515,3 +515,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-30: colores y estilo de la bienvenida (negro + rojo KINO) animaciones suaves y logo KINO COMPANY en el encabezado, en catálogo, admin, pedidos, Vender y tienda.
 - 2026-12-30: admin claro y catálogo oscuro por defecto (elección aparte), sin Vender/Extractor/Pedidos en el catálogo público, bloque rojo Extractor/Agotados/Manifiestos en el menú lateral.
 - 2026-12-30: grilla/lista en Admin → Productos, orden POEDAGAR → JOEFOX → CURREN y filtros de Vender abiertos.
+- 2026-12-30: engranajes y chispas de la bienvenida (más tenues) de fondo en el catálogo público (inicio, buscar, carpeta, ficha), solo modo oscuro.
