@@ -73,7 +73,7 @@
         .upload-zone:hover,
         .upload-zone.dragover {
             border-color: var(--color-gold);
-            background: rgba(196, 164, 107, 0.05);
+            background: rgb(var(--rgb-primary) / 0.05);
         }
 
         .upload-zone .icon {
@@ -181,7 +181,7 @@
         }
 
         .btn-set-cover {
-            background: rgba(196, 164, 107, 0.15);
+            background: rgb(var(--rgb-primary) / 0.15);
             color: var(--color-gold);
             border: 1px solid var(--color-gold);
             border-radius: var(--radius);
@@ -1011,7 +1011,7 @@
 
             progressDiv.innerHTML = `
                 <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.75rem;">
-                    <div class="loading-spinner" style="width:20px;height:20px;border:2px solid rgba(196, 164, 107,0.3);border-top-color:var(--color-gold);border-radius:50%;animation:spin 0.6s linear infinite;flex-shrink:0;"></div>
+                    <div class="loading-spinner" style="width:20px;height:20px;border:2px solid rgb(var(--rgb-primary) / 0.3);border-top-color:var(--color-gold);border-radius:50%;animation:spin 0.6s linear infinite;flex-shrink:0;"></div>
                     <div>
                         <div style="font-weight:600; color:var(--color-text);" id="syncStatusText">Descargando índice de archivos de Drive...</div>
                         <div style="font-size:0.8rem; color:var(--color-text-muted);" id="syncStatusDetail">Esto indexa todos los archivos de una vez (mucho más rápido)</div>

@@ -19,6 +19,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
   3 envío más rápido, 4 estética consistente, 5 app instalable, 6 búsqueda inteligente. Hechas: etapas 1 (#34), 2 (#35), 3 (#36) y 4 (#37).
 
 ## Decisiones vigentes (del dueño)
+- **Colores unificados** (2026-12-30): toda la app (catálogo público, ficha, herramientas y admin) usa la paleta del menú nuevo: azul noche #171d27 + rojo Kino (#b91f31 en claro, #ff7a89 en oscuro), fuente Segoe UI; reemplaza el grafito + dorado. Variables en `:root` de `style.css` (`--rgb-primary` para transparencias); naranja sigue como acento secundario y WhatsApp verde. Los PDF (catálogo, remisión, pedido) no cambian.
 - **Sin «vista anterior»** (2026-12-30): se quitó «Volver a la vista anterior» y «Probar el diseño nuevo»; con `KINO_UI_V2=1` todos los equipos ven el diseño nuevo, también los que habían guardado la anterior. Volver atrás para todos = `KINO_UI_V2=0`.
 - 2026-12-29: permisos por persona como KYTE (Admin → Usuarios, migración 052): Administrador, uso en celular personal (apagado = solo equipos autorizados), ver pedidos de otros, dar descuentos (con %), productos (precio y activar/desactivar), stock, vender/alistar, facturar y cartera, cancelar. Agrupados en Acceso, Ventas, Pedidos, Productos e inventario; cada cuenta muestra un resumen y se abre para editar. Básicos encendidos al crear: celular, ver pedidos de otros, vender/alistar y descuento. Usuarios, Shopify, sincronizar y respaldos siguen siendo de la cuenta principal.
 - **Entrada con usuario** (2026-12-29): «📋 Pedidos bodega» pide primero usuario y contraseña (la clave común queda como segunda opción); quien alista o factura llega directo ahí al entrar; «Entrar» visible en el inicio. El catálogo público sigue abierto.
@@ -221,6 +222,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - **Agotados ↔ Google Fotos** (`docs/PLAN_AGOTADOS.md`, 2026-12-19): dueño aprobó etapas 1 y 2 «agotar directo» (PR #271). Hecho: bandeja `agotados` (migración 042) + `Agotados.php`, Admin → 📸 Agotados, botón «🚫 Agotado» en Pedidos bodega, «Mandar N agotados» en el Extractor, reintento cada 5 min. **Falta**: poner `AGOTADOS_API_URL` y `AGOTADOS_API_TOKEN` (= KINO_API_TOKEN del panel) en Railway y probar con el álbum de prueba. Etapas 3 y 4 pendientes.
 
 ## Historial (1 línea por PR)
+- 2026-12-30: colores unificados con la paleta azul noche / rojo Kino en toda la app (`style.css`, dorados sueltos → variables).
 - 2026-12-21: Plan fase 1 — Admin → Inventario acepta SYS y KYTE con vista previa, fecha de corte, historial y reversión; escribe la Hoja master, la relee y luego el visor; STOCK vacío = sin dato (migración 043). `docs/AUDITORIA_FASE1.md`.
 - 2026-12-22: PR #277, cuarta auditoría de Codex — una carga ambigua ya no pasa a «Aplicada» al reintentar; estados «sincronizada» / «pendiente de sincronización». Falta repetir en Railway.
 - 2026-12-21: Plan de unificación v1.1 (`docs/PLAN_UNIFICACION_KINO.md`): Hoja master manda; solo el visor main escribe; SYS y KYTE (stock) entran por el visor; 4 fases; documento compartido Claude/Codex.
