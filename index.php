@@ -25,6 +25,7 @@ require_once __DIR__ . '/src/helpers.php';
 require_once __DIR__ . '/src/services/ErrorLog.php';
 ErrorLog::install(); // errores de PHP → tabla app_errors (Admin → 🧾 Registro)
 restoreStaffSession(); // empleado con «Recordarme en este equipo»
+restoreAdminSession(); // admin con «Recordarme en este equipo»
 
 // ============================================================
 // CORS — permitir llamadas desde orígenes configurados

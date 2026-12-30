@@ -147,8 +147,8 @@ $shareDesc = implode(' · ', array_filter([
             </div>
             <h1 style="font-size:1.5rem; margin:0;"><?= icon('folder') ?> <?= e(folderDisplayName($folderName)) ?></h1>
             <p style="color:var(--color-text-muted); font-size:0.9rem; margin-top:0.25rem;">
-                <?= count($subfolders) ?> subcarpeta<?= count($subfolders) !== 1 ? 's' : '' ?> · 
-                <?= $fromSubfolders ? 0 : count($files) ?> archivo<?= (!$fromSubfolders && count($files) === 1) ? '' : 's' ?>
+                <?= count($subfolders) ?> subcarpeta<?= count($subfolders) !== 1 ? 's' : '' ?><?php if (!$fromSubfolders): ?> · 
+                <?= count($files) ?> foto<?= count($files) === 1 ? '' : 's' ?> o video<?= count($files) === 1 ? '' : 's' ?><?php endif; ?>
             </p>
             <div style="margin-top:0.75rem;">
                 <?php include __DIR__ . '/../../templates/partials/share_whatsapp.php'; ?>
@@ -197,7 +197,7 @@ $shareDesc = implode(' · ', array_filter([
         ?>
             <div class="section-header-landing" style="margin-top:1rem;">
                 <h2>🖼️ <?= $fromSubfolders ? 'Fotos de las subcarpetas' : 'Fotos' ?></h2>
-                <span class="product-count"><?= count($files) ?><?= $moreInSubfolders ? '+' : '' ?> archivo<?= count($files) !== 1 ? 's' : '' ?> · <?= $refCount ?> referencia<?= $refCount !== 1 ? 's' : '' ?></span>
+                <span class="product-count"><?= count($files) ?><?= $moreInSubfolders ? '+' : '' ?> foto<?= count($files) !== 1 ? 's' : '' ?> · <?= $refCount ?> referencia<?= $refCount !== 1 ? 's' : '' ?></span>
             </div>
             <?php if ($moreInSubfolders): ?>
                 <p style="color:var(--color-text-muted); font-size:0.85rem;">Se muestran las primeras <?= count($files) ?> fotos. Para ver el resto, entra a cada subcarpeta.</p>

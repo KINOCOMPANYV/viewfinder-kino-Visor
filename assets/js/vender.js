@@ -84,7 +84,7 @@
     }
 
     const qtyOf = (sku) => (cart.find((i) => i.sku === sku) || {}).qty || 0;
-    const badge = (p) => p.in == null ? '' : '<i class="ky-st ' + (p.in ? 'in' : 'out') + '">' + esc(p.stock != null ? p.stock : (p.in ? 'In Stock' : 'Out stock')) + '</i>';
+    const badge = (p) => p.in == null ? '' : '<i class="ky-st ' + (p.in ? 'in' : 'out') + '">' + esc(p.stock != null ? p.stock : (p.in ? 'Disponible' : 'Agotado')) + '</i>';
     const img = (p) => p.cover ? '<img src="' + esc(p.cover) + '" alt="" loading="lazy">' : '<span class="ky-noimg">Sin foto</span>';
     function tile(p) {
         const sell = view === 'vender', q = sell ? qtyOf(p.sku) : 0, code = esc(p.sku);

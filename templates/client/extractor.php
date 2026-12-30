@@ -113,7 +113,7 @@
             <label class="ex-drop" id="exDrop">
                 <input type="file" id="exFile" accept="application/pdf,.pdf">
                 <span id="exIcon" style="font-size:1.6rem">📎</span>
-                <b id="exFileName">Arrastra tu PDF aquí o toca para elegirlo</b>
+                <b id="exFileName"><span class="ex-drag">Arrastra tu PDF aquí o toca para elegirlo</span><span class="ex-tap">Toca aquí para elegir tu PDF</span></b>
                 <small id="exHint">Recibos de KINO («5x 674B-1 … $430,000.00») o cotizaciones en tabla (CODIGO · CANT · PRECIO · TOTAL); se detecta solo</small>
             </label>
             <div class="ex-actions">

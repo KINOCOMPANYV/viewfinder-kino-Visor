@@ -124,7 +124,9 @@ $fbFold = !$fbExtra;
 <?php
 // Botón para sacar un catálogo PDF con lo filtrado (o con la carpeta abierta)
 $fbPdf = '';
-if (!$fbExtra) {
+// Sin resultados (en /buscar) no se ofrece armar un PDF vacío
+$fbEmpty = isset($totalParents) && (int) $totalParents === 0 && empty($matchedFolders);
+if (!$fbExtra && !$fbEmpty) {
     $pdfQs = ['desde' => 'filtro', 'q' => $fbQ];
     foreach (['marca', 'cat', 'carpeta'] as $k) if ($fbF[$k]) $pdfQs[$k] = $fbF[$k];
     foreach (['pmin', 'pmax'] as $k) if ($fbF[$k] !== null) $pdfQs[$k] = (int) $fbF[$k];

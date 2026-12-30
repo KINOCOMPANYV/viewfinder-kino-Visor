@@ -40,7 +40,7 @@ class Users
         'Alistador' => ['edit'],
     ];
 
-    private const REMEMBER_DAYS = 30;
+    public const REMEMBER_DAYS = 180; // se renueva cada vez que recupera la sesión (restoreStaffSession)
 
     private static function cols(): string
     {
@@ -138,6 +138,14 @@ class Users
             WHERE d.token_hash = ? AND d.expires_at > NOW() AND u.is_active = 1');
         $s->execute([hash('sha256', $token)]);
         return $s->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /** Alarga el equipo recordado otros REMEMBER_DAYS (quien usa la app seguido no vuelve a entrar). */
+    public static function renew(PDO $db, string $token): int
+    {
+        $db->prepare('UPDATE user_devices SET expires_at = NOW() + INTERVAL ' . self::REMEMBER_DAYS . ' DAY WHERE token_hash = ?')
+            ->execute([hash('sha256', $token)]);
+        return time() + self::REMEMBER_DAYS * 86400;
     }
 
     public static function forget(PDO $db, string $token): void

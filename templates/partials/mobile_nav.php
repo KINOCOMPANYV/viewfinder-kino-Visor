@@ -26,11 +26,17 @@ $mnavItems = [
     // Carpetas baja a la sección del inicio, Inicio en el inicio sube arriba.
     // Botón ← Atrás en el encabezado (solo celular, todas las páginas menos el inicio): vuelve a la pantalla
     // anterior del visor; si se llegó desde fuera (enlace de WhatsApp, pestaña nueva), va a la página "de arriba"
-    // (la del botón ← que el encabezado esconde en el celular) o al inicio.
+    // (la del botón «← …» que el encabezado esconde en el celular, o el catálogo desde una ficha) o al inicio.
     (function () {
         var inner = document.querySelector('.header .header-inner');
         if (!inner || location.pathname === '/' || inner.querySelector('.hdr-back')) return;
-        var up = inner.querySelector('a.btn[href^="/"]:not([href="/enviar-catalogo"])');
+        // Página «de arriba»: el botón «← …» del encabezado o «Volver al catálogo» de la ficha. Nunca un botón
+        // del equipo (Pedidos bodega, Extractor): quien llega por un enlace de WhatsApp no debe caer en una clave.
+        var up = null;
+        inner.querySelectorAll('a.btn[href^="/"]').forEach(function (a) {
+            if (!up && /^\s*←/.test(a.textContent || '')) up = a;
+        });
+        if (!up) up = document.getElementById('btnBackCatalog');
         var back = document.createElement('a');
         back.className = 'hdr-back';
         back.href = up ? up.getAttribute('href') : '/';
@@ -85,3 +91,4 @@ $mnavItems = [
         }
     });
 </script>
+<script src="<?= assetVersion('/assets/js/first_tip.js') ?>" defer></script>
