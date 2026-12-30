@@ -8,5 +8,5 @@ include __DIR__ . '/nav_items.php';
     <?php foreach ($adminNavItems as $key => [$href, $label]): ?>
         <a href="<?= $href ?>"<?= $adminNav === $key ? ' class="active"' : '' ?>><?= $label ?></a>
     <?php endforeach; ?>
-    <a href="/" target="_blank">🌐 Ver Portal</a>
+    <a href="/catalogo" target="_blank">🌐 Ver Portal</a>
 </nav>

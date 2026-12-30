@@ -6,9 +6,9 @@
  */
 $mnavActive = $mnavActive ?? '';
 $mnavItems = [
-    'inicio'   => ['/', 'home', 'Inicio'],
+    'inicio'   => ['/catalogo', 'home', 'Inicio'],
     'buscar'   => ['/buscar', 'search', 'Buscar'],
-    'carpetas' => ['/#carpetas', 'folder', 'Carpetas'],
+    'carpetas' => ['/catalogo#carpetas', 'folder', 'Carpetas'],
     'seleccion' => ['/mi-seleccion', 'star', 'Selección'],
     'enviar'   => ['/enviar-catalogo', 'send', 'Enviar'],
 ];
@@ -29,7 +29,7 @@ $mnavItems = [
     // (la del botón «← …» que el encabezado esconde en el celular, o el catálogo desde una ficha) o al inicio.
     (function () {
         var inner = document.querySelector('.header .header-inner');
-        if (!inner || location.pathname === '/' || inner.querySelector('.hdr-back')) return;
+        if (!inner || location.pathname === '/catalogo' || inner.querySelector('.hdr-back')) return;
         // Página «de arriba»: el botón «← …» del encabezado o «Volver al catálogo» de la ficha. Nunca un botón
         // del equipo (Pedidos bodega, Extractor): quien llega por un enlace de WhatsApp no debe caer en una clave.
         var up = null;
@@ -39,7 +39,7 @@ $mnavItems = [
         if (!up) up = document.getElementById('btnBackCatalog');
         var back = document.createElement('a');
         back.className = 'hdr-back';
-        back.href = up ? up.getAttribute('href') : '/';
+        back.href = up ? up.getAttribute('href') : '/catalogo';
         back.setAttribute('aria-label', 'Atrás');
         back.title = 'Atrás';
         back.innerHTML = '<span class="hdr-back-arrow" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span><span>Atrás</span>';
@@ -85,7 +85,7 @@ $mnavItems = [
         } else if (key === 'carpetas' && folders) {
             e.preventDefault();
             folders.scrollIntoView({ behavior: 'smooth' });
-        } else if (key === 'inicio' && location.pathname === '/') {
+        } else if (key === 'inicio' && location.pathname === '/catalogo') {
             e.preventDefault();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }

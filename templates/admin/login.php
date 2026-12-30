@@ -57,7 +57,7 @@
             </form>
 
             <p style="text-align:center; margin-top:1.5rem;">
-                <a href="/" style="color:var(--color-text-muted); font-size:0.9rem; display:inline-block; padding:0.5rem;">← Volver al catálogo</a>
+                <a href="/catalogo" style="color:var(--color-text-muted); font-size:0.9rem; display:inline-block; padding:0.5rem;">← Volver al catálogo</a>
             </p>
         </div>
     </div>

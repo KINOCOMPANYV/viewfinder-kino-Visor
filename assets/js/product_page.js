@@ -518,7 +518,7 @@ let currentMainFileName = '';
         if (lastSearch && btn) {
             const url = new URL(lastSearch);
             // Solo usar si es una página de búsqueda del mismo sitio
-            if (url.pathname.startsWith('/buscar') || url.pathname === '/') {
+            if (url.pathname.startsWith('/buscar') || url.pathname === '/' || url.pathname === '/catalogo') {
                 btn.href = lastSearch;
                 const q = url.searchParams.get('q');
                 if (q) {
