@@ -184,7 +184,7 @@
 
         try {
             $db = getDB();
-            // Productos visibles, los de la carpeta Poedagar primero y luego por fila de la hoja (más nuevos arriba).
+            // Productos visibles: POEDAGAR, JOEFOX y CURREN primero y luego por fila de la hoja (más nuevos arriba).
             // Una tarjeta por referencia (código); las variantes se ven al abrir la ficha.
             // La página se corta en MySQL (LIMIT): no se cargan todos los códigos para mostrar 60.
             $visibleWhere = "archived = 0 AND cover_image_url > ''";
@@ -195,9 +195,10 @@
             $offset = ($currentPage - 1) * $perPage;
 
             $poedagarAlbumId = $db->query("SELECT drive_id FROM albums WHERE LOWER(name) LIKE '%poedagar%' AND is_active = 1 LIMIT 1")->fetchColumn();
-            $orderClause = $poedagarAlbumId
-                ? "ORDER BY CASE WHEN album_id = " . $db->quote($poedagarAlbumId) . " THEN 0 ELSE 1 END, sheet_row DESC, id DESC"
-                : "ORDER BY sheet_row DESC, id DESC";
+            // Primero POEDAGAR, luego JOEFOX, luego CURREN y el resto (brandFirstSql)
+            $orderClause = "ORDER BY " . brandFirstSql() . ", "
+                . ($poedagarAlbumId ? "CASE WHEN album_id = " . $db->quote($poedagarAlbumId) . " THEN 0 ELSE 1 END, " : '')
+                . "sheet_row DESC, id DESC";
             $rows = $db->query(
                 "SELECT id, sku, parent_sku, name, category, gender, price_suggested, " . stockSql() . " AS stock_now, location, in_sheet, cover_image_url
                  FROM products WHERE $visibleWhere $orderClause LIMIT $perPage OFFSET $offset"

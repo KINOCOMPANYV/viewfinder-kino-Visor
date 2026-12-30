@@ -68,6 +68,35 @@
             .prod-table input[type=checkbox] { width:22px; height:22px; }
             .prod-thumb { width:84px; height:84px; }
         }
+        /* Vista en grilla (botón ▦ Grilla / ☰ Lista; se recuerda en este equipo) */
+        .view-switch { display:inline-flex; border:1px solid var(--color-border); border-radius:8px; overflow:hidden; margin-left:auto; }
+        .view-switch button { background:none; border:none; padding:0.35rem 0.75rem; font-size:0.85rem; cursor:pointer; color:var(--color-text-muted); }
+        .view-switch button.on { background:var(--color-primary); color:var(--color-on-primary, #fff); }
+        .prod-grid .prod-table, .prod-grid .prod-table thead { display:block; }
+        .prod-grid .prod-table thead tr { display:flex; align-items:center; gap:0.5rem; }
+        .prod-grid .prod-table thead th { display:none; }
+        .prod-grid .prod-table thead th:first-child { display:block; background:none; border:none; }
+        .prod-grid .prod-table thead th:first-child::after { content:' Marcar esta página'; font-size:0.8rem; text-transform:none; letter-spacing:0; font-weight:500; }
+        .prod-grid .prod-table tbody { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:0.75rem; padding:0.75rem; }
+        .prod-grid .prod-table tbody tr { display:flex; flex-direction:column; align-items:stretch; gap:0.35rem; position:relative; padding:0.6rem; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface, transparent); }
+        .prod-grid .prod-table tbody tr.prod-cat { grid-column:1 / -1; padding:0.4rem 0.6rem; border:none; background:none; }
+        .prod-grid .prod-table tbody td { display:block; padding:0; border:none !important; }
+        .prod-grid .prod-table .c-check { position:absolute; top:0.5rem; left:0.5rem; z-index:1; }
+        .prod-grid .prod-table .c-thumb .prod-thumb { width:100%; height:170px; }
+        .prod-grid .prod-table .c-name { font-size:0.85rem; line-height:1.3; }
+        .prod-grid .prod-table .c-meta { display:none; }
+        .prod-grid .prod-table .only-mobile { display:block; margin-top:0.15rem; font-size:0.75rem; }
+        .prod-grid .prod-table .c-price { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; }
+        .prod-grid .prod-table .price-input { width:100%; }
+        .prod-grid .prod-table .c-loc { display:flex; align-items:center; gap:0.4rem; }
+        .prod-grid .prod-table .c-loc::before { content:'📍'; }
+        .prod-grid .prod-table .loc-input { flex:1; width:auto; min-width:0; }
+        .prod-grid .prod-table .c-active { display:flex; align-items:center; justify-content:space-between; text-align:left !important; margin-top:auto; }
+        .prod-grid .prod-table input[type=checkbox] { width:20px; height:20px; }
+        @media (max-width: 900px) {
+            .prod-grid .prod-table tbody { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.5rem; padding:0.5rem; }
+            .prod-grid .prod-table .c-thumb .prod-thumb { height:140px; }
+        }
     </style>
 </head>
 
@@ -203,6 +232,10 @@
                 <?php if ($ui2 && kyteInventoryEnabled()): ?>
                     <a class="btn btn-sm btn-secondary" href="/vender?<?= e(http_build_query(array_filter(['v' => 'productos', 'modo' => 'inventario', 'q' => $filters['q']], 'strlen'))) ?>">📍 Ubicaciones y conteo</a>
                 <?php endif; ?>
+                <span class="view-switch" role="group" aria-label="Ver como">
+                    <button type="button" data-view="lista" onclick="setView('lista')">☰ Lista</button>
+                    <button type="button" data-view="grilla" onclick="setView('grilla')">▦ Grilla</button>
+                </span>
             </div>
         <?php endif; ?>
 
@@ -224,7 +257,7 @@
                 <button type="button" class="btn btn-sm btn-secondary" onclick="bulkSet(0)">⏸️ Desactivar</button>
             </div>
 
-            <div class="table-wrapper">
+            <div class="table-wrapper" id="prodView">
                 <table class="table prod-table">
                     <thead>
                         <tr>
@@ -353,6 +386,13 @@
         const FILTERS = <?= json_encode($filters, JSON_UNESCAPED_UNICODE) ?>;
         const TOTAL = <?= (int) $total ?>;
         const UI2 = <?= $ui2 ? 'true' : 'false' ?>;
+        function setView(v) {
+            const box = document.getElementById('prodView');
+            if (box) box.classList.toggle('prod-grid', v === 'grilla');
+            document.querySelectorAll('.view-switch button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+            try { localStorage.setItem('prodView', v); } catch (e) {}
+        }
+        setView((() => { try { return localStorage.getItem('prodView') || 'lista'; } catch (e) { return 'lista'; } })());
         let allFilter = false; // true = la acción va a todos los del filtro, no solo a los marcados
 
         function showToast(msg, type = 'success', undo = null) {

@@ -152,6 +152,7 @@ if ($q === '' && !$isMultiCode) {
                  WHEN $startsSql THEN 1
                  ELSE 2 END,
             CASE WHEN " . skuSearchSql('p.sku') . " IN ($exactPh) OR $startsSql THEN p.sku END ASC,
+            " . brandFirstSql('p') . ",
             p.name ASC"
     );
     $startsParams = array_map(fn($f) => addcslashes($f, '%_') . '%', $forms);

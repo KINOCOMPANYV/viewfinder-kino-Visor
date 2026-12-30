@@ -58,11 +58,16 @@ if (adminUiV2()) {
     $totals = $sum->fetch();
 }
 
+// Por defecto primero POEDAGAR, luego JOEFOX, luego CURREN y después el resto (por categoría KYTE o, si no tiene, por marca)
+$brandFirst = brandFirstSql();
+$listOrder = $grouped ? "COALESCE(category, '') = '', {$brandFirst}, category, {$orderSql}"
+                      : ($orderParts ? $orderSql : "{$brandFirst}, {$orderSql}");
+
 $stmt = $db->prepare(
     "SELECT id, sku, name, brand, color, category, price_suggested, price_sheet, price_manual, " . stockSql() . " AS stock, cover_image_url,
             is_active, in_sheet, from_drive, sheet_status, location
      FROM products WHERE {$where}
-     ORDER BY " . ($grouped ? "COALESCE(category, '') = '', category, " : '') . "{$orderSql} LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage)
+     ORDER BY {$listOrder} LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage)
 );
 $stmt->execute($params);
 $products = $stmt->fetchAll();
