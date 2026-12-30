@@ -42,7 +42,7 @@ $v2Main = $v2Guest ? [] : [['hoy', $v2Home, 'Hoy']];
 if ($v2Admin ? kyteEnabled() : ($v2Staff && kyteOrdersEnabled())) $v2Main[] = ['vender', '/vender', kyteOrdersEnabled() ? 'Vender' : 'Vender (demo)'];
 if (isBodegaAllowed()) $v2Main[] = ['bodega', '/pedidos-alistar', 'Pedidos bodega'];
 $v2Prod = userCan('products');
-$v2Main[] = ['products', $v2Prod ? '/admin/products' : '/', $v2Prod ? 'Productos' : 'Catálogo'];
+$v2Main[] = ['products', $v2Prod ? '/admin/products' : '/catalogo', $v2Prod ? 'Productos' : 'Catálogo'];
 if (!$v2Guest) $v2Main[] = ['clientes', '/clientes', 'Clientes'];
 if (userCan('inventory')) $v2Main[] = ['inventario', '/admin/inventario', 'Inventario'];
 
@@ -80,7 +80,7 @@ $v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'b
     </nav>
     <div class="v2-foot">
         <?php if ($v2Staff): ?><a href="/mi-clave">Cambiar mi clave</a><?php endif; ?>
-        <?php if ($v2Admin): ?><a href="/" target="_blank" rel="noopener">Ver catálogo público</a><?php endif; ?>
+        <?php if ($v2Admin): ?><a href="/catalogo" target="_blank" rel="noopener">Ver catálogo público</a><?php endif; ?>
         <?php if ($v2Guest): ?><a href="/entrar">Entrar con mi usuario</a><?php else: ?><a href="/salir">Cerrar sesión</a><?php endif; ?>
     </div>
 </aside>

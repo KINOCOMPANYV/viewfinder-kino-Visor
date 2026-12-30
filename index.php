@@ -155,8 +155,16 @@ if ($uri === '/health/debug') {
 // RUTAS PÚBLICAS (Portal del Distribuidor)
 // ============================================================
 
-if ($uri === '/' || $uri === '') {
-    // Landing page con buscador
+// Entrada: página de bienvenida (Catálogo / Sistema KINO). No consulta la base.
+// Los enlaces viejos con parámetros ("/?page=2") siguen abriendo el catálogo.
+if (($uri === '/' || $uri === '') && empty($_GET)) {
+    session_write_close();
+    include __DIR__ . '/templates/client/welcome.php';
+    exit;
+}
+
+// Catálogo público (antes en "/")
+if ($uri === '/catalogo' || $uri === '/' || $uri === '') {
     session_write_close();
     include __DIR__ . '/templates/client/landing.php';
     exit;

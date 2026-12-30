@@ -16,7 +16,8 @@ Resumen pensado para orientarse rápido (humanos y agentes) sin leer todo el có
 ## Rutas (`index.php`)
 | Ruta | Archivo | Qué hace |
 |---|---|---|
-| `/` | `templates/client/landing.php` | Carpetas de primer nivel (abren `/carpeta/{id}`, foto de portada en la misma consulta) + "Productos recientes" (60 referencias/página con LIMIT en MySQL, una tarjeta por código) |
+| `/` (sin parámetros) | `templates/client/welcome.php` | **Bienvenida**: logo y accesos a `/catalogo` y `/entrar`; CSS, SVG y JS en línea (una petición + logo), sin base ni Drive. Sin JS funciona; respeta movimiento reducido; `.lite` quita efectos en equipos lentos |
+| `/catalogo` (antes `/`; también `/?page=…`) | `templates/client/landing.php` | Carpetas de primer nivel (abren `/carpeta/{id}`, foto de portada en la misma consulta) + "Productos recientes" (60 referencias/página con LIMIT en MySQL, una tarjeta por código) |
 | `/buscar` (`?q=`, `?ajax=1`) | `src/controllers/search.php` | Una tarjeta por código (60/página, sin variantes; orden: exacto con/sin "M" vía `skuExactForms()`, empieza por, resto), multi-código, carpetas de `drive_index` (por nombre o código; si el código existe, van tras su tarjeta). `?album=ID` (viejo) redirige a `/carpeta/ID` |
 | `/producto/{sku}` | `src/controllers/product.php` | Ficha; galería se carga por JS desde `/api/media/{sku}`. Si no hay producto pero es el nombre de un archivo indexado, redirige a su carpeta |
 | `/carpeta/{id}` | `src/controllers/folder_view.php` | Lista una carpeta (índice local; Drive en vivo solo si no está indexada). Cada foto enlaza a `/producto/{matched_sku}` solo si ese producto es visible; si no, a la foto en grande |
@@ -295,7 +296,7 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
   se esconde cuando está abierta la barra de WhatsApp), encabezado no fijo y sin botones `.hdr-hide-m`, `.hero` con
   `display: contents` para que `.search-box` quede `sticky` en toda la página, carpetas `#carpetas` de 3 en 3,
   `.folder-hits` (carpetas en la búsqueda) como filas, y la casilla `.search-check-footer` como círculo sobre la foto.
-- Navegación: `mobile_nav.php` también agrega el botón `.hdr-back` («← Atrás», color principal, solo ≤ 640 px, no en `/`): `history.back()` si se llegó desde el sitio; si no, va al `href` del botón ← que el encabezado esconde en el celular, o a `/`. Migas de pan con `breadcrumbs([[texto, href], …])` de `helpers.php` (clase `.crumbs`); en `/catalogo-pdf` la del medio sale de `kinoPdfSrc.from`.
+- Navegación: `mobile_nav.php` también agrega el botón `.hdr-back` («← Atrás», color principal, solo ≤ 640 px, no en `/catalogo`): `history.back()` si se llegó desde el sitio; si no, va al `href` del botón ← que el encabezado esconde en el celular, o a `/catalogo`. Migas de pan con `breadcrumbs([[texto, href], …])` de `helpers.php` (clase `.crumbs`); en `/catalogo-pdf` la del medio sale de `kinoPdfSrc.from`.
 - Bloque "Celular: navegación y rapidez" (2026-11-20, final de `style.css`): en ≤ 640 px `filter_bar.php` pone el botón
   `.filter-toggle` («⚙️ Filtros y orden (N)») y la barra `.fb-fold` queda plegada hasta tocarlo (no en `/catalogo-pdf`);
   la barra de abajo tiene 5 botones (+ «⭐ Selección» → `/mi-seleccion`, contador `#mnavSelCount` que lee `kinoWaSel` y

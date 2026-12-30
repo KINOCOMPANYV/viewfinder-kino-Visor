@@ -53,7 +53,7 @@ $bodegaOn = (string) env('PEDIDOS_CLAVE', '') !== '';
                 </form>
             </details>
         <?php endif; ?>
-        <p style="text-align:center; margin-top:1.5rem;"><a href="/" style="color:inherit; display:inline-block; padding:0.6rem;">← Volver al catálogo</a></p>
+        <p style="text-align:center; margin-top:1.5rem;"><a href="/catalogo" style="color:inherit; display:inline-block; padding:0.6rem;">← Volver al catálogo</a></p>
     </div>
 </main>
 <script src="<?= assetVersion('/assets/js/login_memory.js') ?>" defer></script>

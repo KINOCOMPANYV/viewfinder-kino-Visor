@@ -121,7 +121,7 @@ function e(?string $text): string
  */
 function breadcrumbs(array $items, string $id = ''): string
 {
-    $parts = ['<a href="/">Inicio</a>'];
+    $parts = ['<a href="/catalogo">Inicio</a>'];
     $last = count($items) - 1;
     foreach (array_values($items) as $i => [$text, $href]) {
         $parts[] = ($i === $last || !$href)

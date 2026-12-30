@@ -10,7 +10,7 @@
     <?= shareMetaTags([
         'title' => 'Catálogo Kino — Sistema Kino V1',
         'description' => 'Centro de contenido exclusivo para distribuidores. Busca por SKU y descarga fotos y videos — Sistema Kino V1.',
-        'url' => publicBaseUrl() . '/',
+        'url' => publicBaseUrl() . '/catalogo',
     ]) ?>
     <style>
         body {
@@ -34,7 +34,7 @@
     <!-- Header -->
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo">
+            <a href="/catalogo" class="logo">
                 <span class="logo-icon">SK</span>
                 Sistema Kino V1
             </a>
@@ -286,7 +286,7 @@
             <?php if ($totalPages > 1): ?>
                 <nav class="pagination">
                     <?php if ($currentPage > 1): ?>
-                        <a href="/?page=<?= $currentPage - 1 ?>" class="page-btn">« Anterior</a>
+                        <a href="/catalogo?page=<?= $currentPage - 1 ?>" class="page-btn">« Anterior</a>
                     <?php endif; ?>
 
                     <?php
@@ -294,14 +294,14 @@
                     $end = min($totalPages, $currentPage + 2);
                     if ($start > 1) echo '<span class="page-dots">…</span>';
                     for ($i = $start; $i <= $end; $i++): ?>
-                        <a href="/?page=<?= $i ?>"
+                        <a href="/catalogo?page=<?= $i ?>"
                             class="page-btn <?= $i === $currentPage ? 'active' : '' ?>"><?= $i ?></a>
                     <?php endfor;
                     if ($end < $totalPages) echo '<span class="page-dots">…</span>';
                     ?>
 
                     <?php if ($currentPage < $totalPages): ?>
-                        <a href="/?page=<?= $currentPage + 1 ?>" class="page-btn">Siguiente »</a>
+                        <a href="/catalogo?page=<?= $currentPage + 1 ?>" class="page-btn">Siguiente »</a>
                     <?php endif; ?>
                     <span class="page-info">Página <?= $currentPage ?> de <?= $totalPages ?></span>
                 </nav>

@@ -240,7 +240,7 @@ unset($_SESSION['cache_flash']);
             <div class="dash-actions" style="display:flex; flex-wrap:wrap; gap:1rem; justify-content:center;">
                 <a href="/admin/sync" class="btn btn-primary" style="padding: 1rem 2rem; font-size:1.1rem;">🔄 Sincronizar hoja maestra</a>
                 <a href="/admin/folders" class="btn btn-secondary" style="padding: 1rem 2rem; font-size:1.1rem;">📂 Carpetas</a>
-                <a href="/" target="_blank" class="btn btn-secondary" style="padding: 1rem 2rem; font-size:1.1rem; background: var(--color-surface-2);">🌐 Abrir Tienda</a>
+                <a href="/catalogo" target="_blank" class="btn btn-secondary" style="padding: 1rem 2rem; font-size:1.1rem; background: var(--color-surface-2);">🌐 Abrir Tienda</a>
             </div>
         </div>
 

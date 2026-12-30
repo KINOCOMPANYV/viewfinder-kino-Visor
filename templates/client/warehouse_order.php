@@ -122,7 +122,7 @@ $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
+            <a href="/catalogo" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <a href="/lista-pedido" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Lista Bodega</a>
                 <?= pedidosHeaderBtn() ?>

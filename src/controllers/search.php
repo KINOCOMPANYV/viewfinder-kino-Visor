@@ -286,7 +286,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
 <body>
     <header class="header">
         <div class="container header-inner">
-            <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
+            <a href="/catalogo" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
             <div style="display:flex; gap:0.4rem; align-items:center;">
                 <?= pedidosHeaderBtn() ?>
                 <a href="/enviar-catalogo" class="btn btn-sm btn-primary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;"><?= icon('send') ?> Enviar fotos con lista</a>
@@ -366,7 +366,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
                 <?php elseif ($q !== '' && !$hasFilters): ?>
                     <p>No encontramos "<?= e($q) ?>". Revisa el código o busca por nombre o marca.</p>
                 <?php endif; ?>
-                <p class="search-empty-more">También puedes <a href="/#carpetas">ver las carpetas por marca</a> o <a href="/buscar">ver todo el catálogo</a>.</p>
+                <p class="search-empty-more">También puedes <a href="/catalogo#carpetas">ver las carpetas por marca</a> o <a href="/buscar">ver todo el catálogo</a>.</p>
                 <?php if ($hasFilters): ?>
                     <p>Puede que los filtros estén ocultando resultados.
                         <a href="/buscar<?= $q !== '' ? '?' . e(http_build_query(['q' => $q])) : '' ?>">Quitar filtros</a></p>
