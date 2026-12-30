@@ -228,6 +228,7 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - **Agotados ↔ Google Fotos** (`docs/PLAN_AGOTADOS.md`, 2026-12-19): dueño aprobó etapas 1 y 2 «agotar directo» (PR #271). Hecho: bandeja `agotados` (migración 042) + `Agotados.php`, Admin → 📸 Agotados, botón «🚫 Agotado» en Pedidos bodega, «Mandar N agotados» en el Extractor, reintento cada 5 min. **Falta**: poner `AGOTADOS_API_URL` y `AGOTADOS_API_TOKEN` (= KINO_API_TOKEN del panel) en Railway y probar con el álbum de prueba. Etapas 3 y 4 pendientes.
 
 ## Historial (1 línea por PR)
+- 2026-12-30: «← Volver» regresa a la búsqueda anterior (texto, filtros, orden) en Vender, Buscar y Tienda; pedidos, clientes y media recuperan lo escrito.
 - 2026-12-30: botón rojo «← Volver» en catálogo y admin, celular y computador, regresa a la última página navegada (`assets/js/volver.js`, reemplaza «← Atrás»).
 - 2026-12-30: revisión del sistema 2 veces al día (`SystemReview`, `cli_sync.php revision`, migración 053 `system_reviews`, Admin → Registro, `/api/estado-sistema`).
 - 2026-12-30: mejoras para el usuario nuevo en celular (Atrás, textos en español, botones internos ocultos al público, recordar entrada, barra de marcadas, filtros, ficha y búsqueda vacía).

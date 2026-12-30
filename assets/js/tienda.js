@@ -169,7 +169,7 @@
         const n = filtersCount(); $('tnFilterN').hidden = !n; $('tnFilterN').textContent = n; $('tnClear').hidden = !n;
         $('tnGenero').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === st.genero)));
     }
-    const reload = () => { syncFilterUI(); writeUrl(); load(true); };
+    const reload = (texto) => { syncFilterUI(); writeUrl(texto === true); load(true); };
 
     // ── Enlace para compartir: los filtros viven en la URL (?cat=POEDAGAR&para=hombre…) y se restauran al abrirla ──
     const addOpt = (s, v) => { if (v && ![...s.options].some((o) => o.value === v)) s.add(new Option(v, v)); };
@@ -180,7 +180,9 @@
         if (st.genero) u.set('para', st.genero); if (st.precio) u.set('precio', st.precio); if (st.orden) u.set('orden', st.orden);
         const qs = u.toString(); return location.origin + location.pathname + (qs ? '?' + qs : '');
     }
-    function writeUrl() { try { history.replaceState(history.state, '', shareUrl().slice(location.origin.length)); } catch (e) {}  }
+    let urlVista = location.search;
+    function writeUrl(texto) { try { window.kinoPaso(shareUrl().slice(location.origin.length), texto); urlVista = location.search; } catch (e) {}  }
+    window.addEventListener('popstate', () => { if (location.search === urlVista) return; urlVista = location.search; clearTimeout(tm); st.q = st.cat = st.marca = st.genero = st.precio = st.orden = ''; readUrl(); st.page = 1; load(true); });
     function readUrl() {
         const u = new URLSearchParams(location.search); const g = (k) => (u.get(k) || '').trim().slice(0, 80);
         st.q = g('q'); st.cat = g('cat'); st.marca = g('marca');
@@ -194,7 +196,7 @@
     }
     // ── Eventos del catálogo ──
     let tm = 0;
-    $('tnQ').addEventListener('input', (e) => { clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value.trim(); reload(); }, 280); });
+    $('tnQ').addEventListener('input', (e) => { clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value.trim(); reload(true); }, 280); });
     $('tnFilterBtn').addEventListener('click', () => { const f = $('tnFilters'); f.hidden = !f.hidden; $('tnFilterBtn').setAttribute('aria-expanded', String(!f.hidden)); });
     $('tnCat').addEventListener('change', (e) => { st.cat = e.target.value; st.q = ''; $('tnQ').value = ''; reload(); });
     $('tnMarca').addEventListener('change', (e) => { st.marca = e.target.value; reload(); });

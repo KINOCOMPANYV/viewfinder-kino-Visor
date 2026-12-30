@@ -37,6 +37,12 @@
         });
     }
 
+    // Volver a la búsqueda anterior: la página se pinta de nuevo desde su URL
+    let vista = location.search;
+    if (document.getElementById('searchResultsContainer')) {
+        window.addEventListener('popstate', () => { if (location.search !== vista) location.reload(); });
+    }
+
     let debounceTimer;
     let liveRequest = null; // búsqueda en curso: se cancela si el usuario sigue escribiendo
     let activeIndex = -1;
@@ -107,7 +113,7 @@
                         resultsContainer.innerHTML = html;
                         resultsContainer.style.opacity = '1';
                         // La URL refleja la búsqueda (volver atrás / compartir el enlace)
-                        try { history.replaceState(null, '', '/buscar?q=' + encodeURIComponent(q) + filterQs());
+                        try { window.kinoPaso('/buscar?q=' + encodeURIComponent(q) + filterQs(), true); vista = location.search;
                             const fq = document.querySelector('#filterForm input[name="q"]'); if (fq) fq.value = q; sessionStorage.setItem('lastSearch', window.location.href); } catch (e) {}
                         
                         // Hide dropdown
