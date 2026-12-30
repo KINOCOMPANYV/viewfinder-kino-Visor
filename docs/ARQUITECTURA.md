@@ -259,8 +259,8 @@ Desde 600 px se agrega `-rj` (JPEG): si el original es PNG, lh3 lo da en PNG (5-
   se bajan con su botón) y `product_page.js` llama `KinoWaBatch.sync()` al dibujarla. Ya no hay barra propia ni pie de foto.
 
 ## Estética (etapa 4)
-- Colores SOLO con los tokens de `:root` en `style.css` (`--color-*`; WhatsApp: `--color-wa`, `--color-wa-hover`; dorado (desde 2026-12-30 el color principal es rojo Kino; transparencias con `rgb(var(--rgb-primary) / x)`)
-  claro: `--color-primary-light`). No escribas hex sueltos en CSS nuevo.
+- Colores SOLO con los tokens de `:root` en `style.css` (`--color-*`; WhatsApp: `--color-wa`, `--color-wa-hover`; color principal = rojo Kino desde 2026-12-30, versión clara: `--color-primary-light`, transparencias: `rgb(var(--rgb-primary) / x)`).
+  No escribas hex sueltos en CSS nuevo.
 - Mientras una foto de tarjeta o galería no carga, su recuadro tiene un brillo animado (`kino-shimmer`, con `:has` sobre
   `.img-fade-in:not(.loaded)`); se apaga con `prefers-reduced-motion`.
 - Limpieza 2026-11-10: se quitaron las reglas de clases que ningún PHP/JS usa (sidebar de álbumes, tarjetas viejas,
