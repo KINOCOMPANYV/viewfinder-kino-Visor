@@ -502,3 +502,4 @@ El "cómo funciona" está en `docs/ARQUITECTURA.md`; aquí solo el qué y el por
 - 2026-12-29: entrada con usuario y contraseña primero en Pedidos bodega y botón «Entrar» visible.
 - 2026-12-29: permisos de usuario estilo KYTE y «Equipos autorizados» (migración 052).
 - 2026-12-30: Extractor con casillas «Precio c/u» y «Precio total» (abre el documento solo con las columnas chuleadas).
+- 2026-12-30: compartir PDF (cotización, lista, pedido, catálogo) manda solo el archivo; ya no sale «0.textplain.txt» en WhatsApp.
