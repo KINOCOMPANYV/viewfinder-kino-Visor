@@ -16,6 +16,8 @@
  *                                         en Drive y sincroniza hoja + portadas; solo recorre Drive si la API de cambios dice que
  *                                         algo cambió dentro de la carpeta. SheetWriter la lanza también al escribir la hoja.
  *   php scripts/cli_sync.php comparar [ciclos] [pausa_seg] = fase 4: compara Hoja master ↔ visor ↔ Google Fotos SIN escribir nada (2 ciclos)
+ *   php scripts/cli_sync.php revision   = 2 veces al día (REVISION_HORAS «7,14», hora Colombia): asegura hoja + portadas completas
+ *                                         y revisa errores (SystemReview); informe en Admin → Registro; `revision ya` = ahora
  *   php scripts/cli_sync.php agotados   = reintenta enviar a Google Fotos (KINO CATÁLOGO CONTROL) los agotados que quedaron pendientes
  * Ejecuta el MISMO controlador que el botón del admin (con su seguro de "no ocultar medio catálogo").
  * Un proceso por paso: los controladores terminan con exit al responder.
@@ -141,6 +143,32 @@ if ($step === 'rapido') {
     if ($runStep('portadas', 'drive')) $setting('drive_changes_token', $res['next']);
     exit(0);
 }
+if ($step === 'revision') {
+    // Dos veces al día (REVISION_HORAS, hora Colombia; «ya» = ahora): sync completa (hoja + portadas) y revisión
+    // de errores. Si otra sync tiene el candado, reintenta hasta 3 veces con 60 s. Informe en Admin → 🧾 Registro.
+    require_once __DIR__ . '/../src/services/SystemReview.php';
+    $db = getDB();
+    $slot = (($argv[2] ?? '') === 'ya') ? SystemReview::now()->format('Y-m-d H') . ' ya' : SystemReview::dueSlot($db);
+    if ($slot === null) exit(0);
+    $since = (SystemReview::latest($db)['_created'] ?? '') ?: (string) $db->query('SELECT NOW() - INTERVAL 12 HOUR')->fetchColumn();
+    $okAt = fn(string $n) => (string) $db->query("SELECT last_ok_at FROM sync_status WHERE name = " . $db->quote($n))->fetchColumn();
+    $run = [];
+    foreach (['hoja' => 'hoja', 'portadas' => 'drive'] as $s => $status) {
+        // la vuelta de cada hora la acaba de hacer (hace < 15 min): no repetir
+        $run[$s] = (bool) $db->query("SELECT 1 FROM sync_status WHERE name = " . $db->quote($status) . " AND last_ok_at > NOW() - INTERVAL 15 MINUTE")->fetchColumn();
+        for ($try = 0; $try < 3 && !$run[$s]; $try++) {
+            if ($try) sleep(60);
+            $before = $okAt($status);
+            passthru('php ' . escapeshellarg(__FILE__) . ' ' . $s . ' 2>&1 | cut -c1-1000');
+            $run[$s] = $okAt($status) !== $before;
+        }
+    }
+    $r = SystemReview::check($db, $run, $since);
+    SystemReview::save($db, $slot, $r);
+    echo '[' . date('Y-m-d H:i:s') . '] Revisión del sistema: ' . ($r['ok'] ? 'todo bien' : implode(' | ', $r['problemas']))
+        . " ({$r['errores_nuevos']} errores nuevos en el registro)\n";
+    exit($r['ok'] ? 0 : 1);
+}
 if ($step === 'indice') {
     $r = SearchIndex::rebuild(getDB());
     echo '[' . date('Y-m-d H:i:s') . '] Índice de búsqueda: ' . json_encode($r) . "\n";
@@ -195,7 +223,7 @@ if ($step === 'respaldobd') {
     exit($r['ok'] ? 0 : 1);
 }
 if (!isset($controllers[$step])) {
-    fwrite(STDERR, "Uso: php scripts/cli_sync.php hoja|portadas|carpetas|indice|imagenes|pedidos|respaldobd|rapido\n");
+    fwrite(STDERR, "Uso: php scripts/cli_sync.php hoja|portadas|carpetas|indice|imagenes|pedidos|respaldobd|rapido|revision [ya]\n");
     exit(1);
 }
 

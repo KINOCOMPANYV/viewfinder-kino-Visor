@@ -40,6 +40,8 @@ try {
 } catch (\PDOException $e) {
     $tableOk = false;
 }
+require_once __DIR__ . '/../services/SystemReview.php';
+$review = SystemReview::latest($db);
 $fatal = count(array_filter($errors, fn($r) => in_array($r['level'], ['fatal', 'parse'], true)));
 ?>
 <!DOCTYPE html>
@@ -79,6 +81,19 @@ $fatal = count(array_filter($errors, fn($r) => in_array($r['level'], ['fatal', '
                 <a class="btn btn-sm <?= $d === $days ? 'btn-primary' : 'btn-secondary' ?>" href="/admin/registro?dias=<?= $d ?>"><?= $label ?></a>
             <?php endforeach; ?>
         </div>
+
+        <section class="lg-card">
+            <h2 style="font-size:1.1rem; margin-bottom:0.5rem;">🩺 Revisión del sistema (<?= e(implode(' y ', array_map(fn($h) => $h . ':00', SystemReview::hours()))) ?> h)</h2>
+            <?php if (!$review): ?>
+                <p>Aún no hay revisión. Corre sola dos veces al día: sincroniza hoja y Drive completos y revisa errores.</p>
+            <?php else: ?>
+                <p><?= e($review['at']) ?> · <?= $review['ok'] ? '✅ Todo bien' : '⚠️ ' . count($review['problemas']) . ' cosa(s) para revisar' ?>
+                    · <?= (int) $review['errores_nuevos'] ?> errores nuevos · <?= (int) ($review['productos']['publicos'] ?? 0) ?> productos públicos</p>
+                <?php if ($review['problemas']): ?><ul style="margin:0 0 0.5rem 1.2rem;">
+                    <?php foreach ($review['problemas'] as $pr): ?><li><?= e($pr) ?></li><?php endforeach; ?>
+                </ul><?php endif; ?>
+            <?php endif; ?>
+        </section>
 
         <section class="lg-card">
             <h2 style="font-size:1.1rem; margin-bottom:0.5rem;">Errores</h2>
