@@ -151,10 +151,11 @@
 
             <section class="ex-card">
                 <h2>📄 Crear con esta lista</h2>
-                <p class="ex-help">Elige si lleva precio y si lleva <strong>descuento</strong> (precio y total con descuento, con sus totales) y toca el documento:
+                <p class="ex-help">Chulea qué precios lleva (<strong>c/u</strong>, <strong>total</strong> o los dos) y si lleva <strong>descuento</strong> (precio y total con descuento, con sus totales) y toca el documento:
                     ahí solo ajustas las columnas si quieres.</p>
                 <div class="ex-opts">
-                    <label><input type="checkbox" id="exShowPrice" checked> Mostrar precio</label>
+                    <label><input type="checkbox" id="exShowPrice" checked> Precio c/u</label>
+                    <label><input type="checkbox" id="exShowTotal" checked> Precio total</label>
                     <label><input type="checkbox" id="exShowDisc"> Con descuento</label>
                     <label>de <input type="number" id="exPct" min="0" max="100" step="1" value="40"> %</label>
                 </div>

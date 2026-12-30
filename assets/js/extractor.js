@@ -467,7 +467,8 @@ function toDoc(docType) {
             totalText: withP.length ? core.formatPrice(withP.reduce((s, it) => s + it.price * (unit ? (+it.qty || 0) : 1), 0),
                 core.priceStyle(o.totalText || withP[0].priceText)) : o.totalText };
     }
-    const showP = $('exShowPrice').checked; // «Mostrar precio» apagado: el documento sale sin precios
+    // Casillas «Precio c/u» y «Precio total»: el documento abre solo con las columnas chuleadas; las dos apagadas = sin precios
+    const showU = $('exShowPrice').checked, showT = $('exShowTotal').checked, showP = showU || showT;
     const data = {
         file: file ? file.name : (fromPaste ? 'listado pegado' : ''),
         order: { number: o.number || '', client: o.client || '', clientPdf: o.clientPdf ?? o.client ?? '', date: o.date || '', totalText: tot.totalText || '',
@@ -478,7 +479,7 @@ function toDoc(docType) {
         // Tipo de documento: la cotización en tabla es una factura → Remisión; el recibo es un pedido → Lista Bodega
         docType,
         // Descuento: el % de aquí; si está marcado «Mostrar precio con descuento», el documento abre con esas columnas
-        discountPct: pct(), discountCols: $('exShowDisc').checked,
+        discountPct: pct(), discountCols: $('exShowDisc').checked, priceCols: { unit: showU, total: showT },
         items: outRows().map((it) => ({ code: it.code, qty: it.qty ?? null, desc: it.desc || '', note: String(it.note || '').trim(), priceText: showP ? (it.priceText || '') : '', lineTotalText: showP ? (it.lineTotalText || '') : '' })),
         // Lista corregida a mano: los avisos de lectura del PDF ya no aplican (no se llevan al recuadro «Revisar» del PDF)
         warnings: edited ? [] : result.warnings.slice(),

@@ -133,14 +133,16 @@
     ].filter((f) => !f.opt || has(f.v)); // NIT, dirección… solo si el PDF los trae (la factura en tabla sí)
     const labelOf = (f) => f.key === 'discAmt' ? discName() : f.disc ? 'Total con descuento' : f.key === 'number' ? T().numLabel : f.key === 'date' && type === 'pedido' ? 'Fecha del pedido' : f.label;
     // Qué sale en el PDF: lo elige el usuario y se recuerda en este dispositivo, aparte para cada tipo
-    let show = {}, discFromEx = !!data.discountCols;
+    let show = {}, discFromEx = !!data.discountCols, colsFromEx = data.priceCols || null;
     const loadPrefs = () => {
         show = Object.assign({}, T().def);
         try { Object.assign(show, JSON.parse(localStorage.getItem(T().pref) || '{}')); } catch (e) { /* sin preferencias */ }
         // 2026-12-10: lista de precios real → «Precio c/u» y «Total» salen por defecto (una sola vez, aunque hubiera preferencias viejas)
         const pk = T().pref + 'Precios';
         try { if (!localStorage.getItem(pk)) { show.cUnit = true; show.cTotal = true; localStorage.setItem(pk, '1'); localStorage.setItem(T().pref, JSON.stringify(show)); } } catch (e) { /* sin almacenamiento */ }
-        if (discFromEx) { show.cDisc = true; show.cDiscTotal = true; } // marcado en el Extractor (solo al abrir)
+        // Casillas «Precio c/u» / «Precio total» del Extractor (solo al abrir): esas columnas, y con descuento sus versiones -%
+        if (colsFromEx) { show.cUnit = !!colsFromEx.unit; show.cTotal = !!colsFromEx.total; }
+        if (discFromEx) { show.cDisc = colsFromEx ? !!colsFromEx.unit : true; show.cDiscTotal = colsFromEx ? !!colsFromEx.total : true; } // marcado en el Extractor (solo al abrir)
     };
     loadPrefs();
     // Orden de la lista: por defecto alfanumérico por código (A2 antes que A10); se puede volver al orden del PDF
@@ -152,7 +154,7 @@
         lines.forEach((l, i) => { l.n = i + 1; });
     };
     applySort();
-    if (discFromEx) { discFromEx = false; delete data.discountCols; try { sessionStorage.setItem('kinoPedido', JSON.stringify(data)); } catch (e) { /* sin almacenamiento */ } }
+    if (discFromEx || colsFromEx) { discFromEx = false; colsFromEx = null; delete data.discountCols; delete data.priceCols; try { sessionStorage.setItem('kinoPedido', JSON.stringify(data)); } catch (e) { /* sin almacenamiento */ } }
     const savePrefs = () => { try { localStorage.setItem(T().pref, JSON.stringify(show)); } catch (e) { /* sin almacenamiento */ } };
     // Valor que se usa: el del PDF; si falta y hay conteo (y se eligió usarlo), el conteo con «(contado)»
     const valueOf = (f) => f.key === 'discAmt' ? (discOn() ? '-' + money(discAmt()) : null) : f.disc ? discTotal() : has(f.v) ? String(f.v) : (show.useCount && f.count != null ? String(f.count) : null);
