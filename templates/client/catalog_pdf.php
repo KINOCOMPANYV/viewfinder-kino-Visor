@@ -74,7 +74,7 @@ $filters = $fromFilter ? catalogFiltersFromRequest($_GET) : catalogFiltersFromRe
                     <div class="cp-prev-band"><span class="cp-prev-logo" id="cpPrevLogo"></span><span class="cp-prev-tt"><b id="cpPrevTitle">Catálogo</b><i id="cpPrevSub"></i></span></div>
                     <div class="cp-prev-line"></div>
                     <div class="cp-prev-sec"><b>Sección</b><span></span></div>
-                    <div class="cp-prev-grid"><span><em></em><q>Reloj dama acero dorado</q><b>M:8363-3</b><i></i><small>$120.000</small><u>Abrir foto</u></span><span><em></em><q>Reloj caballero cuero</q><b>M:8291-1</b><i></i><small>$95.000</small><u>Abrir foto</u></span><span><em></em><q>Cadena plata 50 cm</q><b>M:1401-5</b><i></i><small></small><u>Abrir foto</u></span></div>
+                    <div class="cp-prev-grid"><span><em></em><q>Reloj dama acero dorado</q><b>M:8363-3</b><i></i><small>$120,000</small><u>Abrir foto</u></span><span><em></em><q>Reloj caballero cuero</q><b>M:8291-1</b><i></i><small>$95,000</small><u>Abrir foto</u></span><span><em></em><q>Cadena plata 50 cm</q><b>M:1401-5</b><i></i><small></small><u>Abrir foto</u></span></div>
                     <div class="cp-prev-foot"><span id="cpPrevFoot">Pie de catálogo</span><b>1 / 3</b></div>
                 </div>
             </section>
@@ -126,7 +126,7 @@ $filters = $fromFilter ? catalogFiltersFromRequest($_GET) : catalogFiltersFromRe
                         <button type="button" class="btn btn-sm btn-secondary" id="cpPctApply">Aplicar</button>
                         <button type="button" class="btn btn-sm btn-secondary" id="cpPriceReset">↩ Volver a precios del visor</button>
                     </div>
-                    <small class="cp-tip">Cambia el precio en la casilla de cada foto (ej.: 120000 o 120.000). Usa −10 para bajar 10 %. El precio de un código vale para todas sus fotos.</small>
+                    <small class="cp-tip">Cambia el precio en la casilla de cada foto (ej.: 120000 o 120,000). Usa −10 para bajar 10 %. El precio de un código vale para todas sus fotos.</small>
                 </div>
             </section>
 

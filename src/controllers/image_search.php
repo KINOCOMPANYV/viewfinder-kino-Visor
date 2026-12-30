@@ -53,7 +53,7 @@ if ($p['indexadas'] < $p['fotos']) {
     $resp['progress'] = $p;
 }
 if (!$found['results']) {
-    $fmt = fn(int $n) => number_format($n, 0, ',', '.');
+    $fmt = fn(int $n) => number_format($n, 0, '.', ',');
     $resp['note'] = $p['indexadas'] === 0
         ? 'Estamos preparando las fotos del catálogo para comparar (0 de ' . $fmt($p['fotos']) . ' listas). Prueba de nuevo en unos minutos.'
         : 'No se encontraron productos parecidos.';

@@ -116,7 +116,7 @@ if ($imgSearchPart === 'button'): ?>
             }
             let msg = 'Los más parecidos primero (' + items.length + '). Toca uno para abrirlo.';
             if (data.progress) {
-                const n = v => Number(v).toLocaleString('es-CO');
+                const n = v => Number(v).toLocaleString('en-US');
                 msg += ' Aún se están preparando fotos del catálogo (' + n(data.progress.indexadas) + ' de ' + n(data.progress.fotos) + ' listas): puede faltar alguno.';
             }
             status.textContent = msg;

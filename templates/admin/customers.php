@@ -1,6 +1,6 @@
 <?php
 /** Clientes y cartera (ver src/controllers/customers.php). Lista o ficha según $customer. */
-$money = fn($v) => '$' . number_format((float) $v, 0, ',', '.');
+$money = fn($v) => '$' . number_format((float) $v, 0, '.', ',');
 $date = fn(?string $d) => $d ? substr($d, 8, 2) . '/' . substr($d, 5, 2) . '/' . substr($d, 0, 4) : '';
 $badge = function (array $c) use ($money): string {
     if ((float) $c['balance'] <= 0) return '<span class="v2-stage cli-ok">Al día</span>';
@@ -91,7 +91,7 @@ $fields = function (array $c): void {
         <?php if ($canMoney): ?>
         <form method="post" action="/clientes/<?= (int) $customer['id'] ?>" class="cli-form">
             <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="cartera">
-            <label>Saldo que debe ($)<input name="balance" inputmode="numeric" value="<?= number_format((float) $customer['balance'], 0, ',', '.') ?>"></label>
+            <label>Saldo que debe ($)<input name="balance" inputmode="numeric" value="<?= number_format((float) $customer['balance'], 0, '.', ',') ?>"></label>
             <label>Debe desde<input type="date" name="debt_since" max="<?= Customers::today()->format('Y-m-d') ?>" value="<?= e((string) $customer['debt_since']) ?>"></label>
             <label class="cli-wide">Nota<input name="balance_note" maxlength="255" value="<?= e($customer['balance_note']) ?>" placeholder="Ej.: factura 1234, abonó el 20"></label>
             <button class="btn btn-primary">Guardar cartera</button>

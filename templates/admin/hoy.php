@@ -51,7 +51,7 @@ $card = function (array $c): void {
     [$title, $text, $btn, $href, $n, $tone] = $c;
     $tone = $n === null ? 'none' : ($n > 0 ? $tone : 'ok'); ?>
     <a class="v2-hoy-card tone-<?= $tone ?>" href="<?= e($href) ?>">
-        <span class="v2-hoy-num<?= $n === null ? ' sin' : '' ?>"><?= $n === null ? 'Sin dato' : number_format($n, 0, ',', '.') ?></span>
+        <span class="v2-hoy-num<?= $n === null ? ' sin' : '' ?>"><?= $n === null ? 'Sin dato' : number_format($n, 0, '.', ',') ?></span>
         <b><?= e($title) ?></b><span class="v2-hoy-text"><?= e($text) ?></span><span class="v2-hoy-go"><?= e($btn) ?> ›</span>
     </a>
 <?php };

@@ -10,7 +10,7 @@
     const inv = document.body.classList.contains('ky-inv');
     let maxDisc = +document.body.dataset.maxdisc || 0;
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+    const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
     // false = no se guardó (sin espacio o navegación privada): quien llama no debe dar el cambio por hecho
     const store = (k, v) => {
         try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { alert('No se pudo guardar en este dispositivo (sin espacio o navegación privada). El cambio no se aplicó.'); return false; }
@@ -150,7 +150,7 @@
         }).join('');
         if (page === 1) $('kyItems').innerHTML = html; else $('kyItems').insertAdjacentHTML('beforeend', html);
         st.page = page; st.pages = j.pages;
-        $('kyTotalN').textContent = j.total.toLocaleString('es-CO') + (j.total === 1 ? ' referencia' : ' referencias');
+        $('kyTotalN').textContent = j.total.toLocaleString('en-US') + (j.total === 1 ? ' referencia' : ' referencias');
         $('kyHint').textContent = j.total ? '' : 'No hay productos con esa búsqueda.';
         $('kyMore').hidden = page >= j.pages;
         return true;

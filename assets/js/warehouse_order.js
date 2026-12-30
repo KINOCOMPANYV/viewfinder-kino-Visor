@@ -68,8 +68,8 @@
         const n = parseFloat(s);
         return isFinite(n) && n > 0 ? n : null;
     }
-    // Estilo único de precios (2026-12-07): «$165.000», punto de miles, sin decimales (se redondean)
-    const money = (n) => (n < 0 ? '-' : '') + '$' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    // Estilo único de precios (2026-12-07): «$165,000», coma de miles (antes punto, cambio 2026-12-30), sin decimales (se redondean)
+    const money = (n) => (n < 0 ? '-' : '') + '$' + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
     // Líneas del pedido, en el orden del Extractor
     let uid = 0;

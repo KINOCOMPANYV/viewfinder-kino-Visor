@@ -44,7 +44,7 @@ $tagline = 'Vista previa · Solo referencias con existencias en Master';
                     <button type="button" data-g="hombre">Hombre</button><button type="button" data-g="mujer">Mujer</button><button type="button" data-g="unisex">Unisex</button>
                 </span>
                 <select id="tnPrecio" class="tn-sel" aria-label="Precio">
-                    <option value="">Cualquier precio</option><option value="0-50000">Hasta $50.000</option><option value="50000-100000">$50.000 – $100.000</option>
+                    <option value="">Cualquier precio</option><option value="0-50000">Hasta $50,000</option><option value="50000-100000">$50,000 – $100,000</option>
                     <option value="100000-200000">$100.000 – $200.000</option><option value="200000-">Más de $200.000</option>
                 </select>
                 <select id="tnOrden" class="tn-sel" aria-label="Ordenar">

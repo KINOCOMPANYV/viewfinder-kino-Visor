@@ -2,7 +2,7 @@
 (function () {
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+    const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
     const big = (u) => String(u || '').replace(/=s\d+/, '=s900');
     const KEY = 'kinoVistaTienda1';
     const meta = Object.create(null);
@@ -101,7 +101,7 @@
         st.pages = d.pages;
         $('tnMore').hidden = st.page >= st.pages;
         $('tnEmpty').hidden = grid.children.length > 0; if (!$('tnEmpty').hidden) $('tnEmpty').innerHTML = emptyText();
-        $('tnCount').textContent = d.total ? d.total.toLocaleString('es-CO') + (d.total === 1 ? ' producto' : ' productos') : '';
+        $('tnCount').textContent = d.total ? d.total.toLocaleString('en-US') + (d.total === 1 ? ' producto' : ' productos') : '';
         if (d.facets && d.facets.brands) fillBrands(d.facets.brands);
         paintCart();
     }

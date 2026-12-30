@@ -1,6 +1,6 @@
 <?php
 /** Recibo de un pedido (ver src/controllers/order_receipt.php). Es un comprobante interno, no una factura. */
-$money = fn($v) => '$' . number_format((float) $v, 0, ',', '.');
+$money = fn($v) => '$' . number_format((float) $v, 0, '.', ',');
 $sub = array_sum(array_map(fn($l) => $l['qty'] * $l['price'], $order['lines']));
 $discount = (int) round($sub * $order['disc'] / 100);
 $date = substr((string) $order['date'], 8, 2) . '/' . substr((string) $order['date'], 5, 2) . '/' . substr((string) $order['date'], 0, 4);

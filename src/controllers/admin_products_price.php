@@ -23,8 +23,8 @@ if (($_POST['reset'] ?? '') === '1') {
         'message' => '↩️ ' . $p['sku'] . ': precio de la Hoja master (' . priceText($price) . ')']);
 }
 
-// Acepta "45.000", "45000", "$ 45.000" (pesos, sin decimales)
-$raw = preg_replace('/[^\d]/', '', preg_replace('/,\d{1,2}\s*$/', '', trim((string) ($_POST['price'] ?? ''))));
+// Acepta "45,000", "45.000", "45000", "$ 45,000.00" (pesos; 1-2 cifras tras el último separador = centavos y se quitan)
+$raw = preg_replace('/[^\d]/', '', preg_replace('/[.,]\d{1,2}\s*$/', '', trim((string) ($_POST['price'] ?? ''))));
 if ($raw === '' || strlen($raw) > 9) jsonResponse(['error' => 'Escribe el precio en números, p. ej. 45000.'], 400);
 $price = (float) $raw;
 $db->prepare("UPDATE products SET price_suggested = ?, price_manual = 1, updated_at = NOW() WHERE id = ?")->execute([$price, $id]);

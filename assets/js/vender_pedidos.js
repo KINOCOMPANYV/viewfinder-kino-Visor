@@ -6,7 +6,7 @@ window.KyReal = (function () {
     const $ = (id) => document.getElementById(id);
     const b = document.body.dataset;
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const money = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+    const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
     const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
     const keys = { cart: 'kinoCarrito_' + b.user, head: 'kinoCabeza_' + b.user }; // nunca se importan los datos de demostración
     async function call(body, query) {

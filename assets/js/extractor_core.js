@@ -56,8 +56,8 @@ export function readPrice(s) {
     return isNaN(n) ? null : (neg ? -n : n);
 }
 
-/** Estilo único de precios del visor (regla del dueño 2026-12-07): «$165.000» — signo pesos, punto de miles, sin decimales. */
-const PESOS = { symbol: true, dec: ',', thou: '.', decimals: 0 };
+/** Estilo único de precios del visor (regla del dueño 2026-12-07): «$165,000» — signo pesos, coma de miles (cambio 2026-12-30), sin decimales. */
+const PESOS = { symbol: true, dec: '.', thou: ',', decimals: 0 };
 
 /** Antes copiaba la forma del PDF («55000,00», «$295,000.00»); ahora todos los precios salen en el estilo único. */
 export function priceStyle() {
@@ -73,7 +73,7 @@ export function formatPrice(n, style) {
 }
 
 /**
- * Precio para mostrar: número o texto en cualquier forma («55000,00», «55,000.00», «55.000», «$295,000.00») → «$55.000».
+ * Precio para mostrar: número o texto en cualquier forma («55000,00», «55,000.00», «55.000», «$295,000.00») → «$55,000».
  * Los decimales se redondean al entero. Texto sin cifras → tal cual ('' sigue vacío).
  */
 export function money(v) {
