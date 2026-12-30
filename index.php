@@ -554,11 +554,9 @@ if ($uri === '/admin/tablero') {
     exit;
 }
 
-// Cambiar entre diseño nuevo y anterior en este equipo (solo apariencia)
-if ($uri === '/admin/vista') { // solo una cookie de apariencia: también la usa un equipo de bodega sin usuario
-    setcookie('kino_vista', ($_GET['v'] ?? '') === 'clasica' ? 'clasica' : 'nueva', [
-        'expires' => time() + 31536000, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
-    ]);
+// Enlace viejo de «vista anterior»: ya no existe; borra la cookie que haya quedado y vuelve
+if ($uri === '/admin/vista') {
+    setcookie('kino_vista', '', ['expires' => time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
     redirect(isAdminLoggedIn() ? '/admin' : '/pedidos-alistar');
 }
 

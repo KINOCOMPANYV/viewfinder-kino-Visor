@@ -172,13 +172,13 @@ function kyteEnabled(): bool
 
 /**
  * Diseño nuevo de Administración (Hoy, menú lateral, barra de celular). Apagado salvo KINO_UI_V2=1.
- * La cookie `kino_vista=clasica` (enlace «Volver a la vista anterior») lo quita solo en ese equipo. No toca ventas ni datos.
+ * Ya no hay «vista anterior» por equipo (2026-12-30): con la variable encendida todos ven el diseño nuevo.
  * Los empleados con usuario propio siempre lo ven: el diseño anterior no tiene un menú por permisos.
  */
 function adminUiV2(): bool
 {
     if (staffUser()) return true;
-    return env('KINO_UI_V2', '0') === '1' && ($_COOKIE['kino_vista'] ?? '') !== 'clasica';
+    return env('KINO_UI_V2', '0') === '1';
 }
 
 /**

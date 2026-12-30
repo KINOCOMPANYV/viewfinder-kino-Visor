@@ -9,5 +9,4 @@ include __DIR__ . '/nav_items.php';
         <a href="<?= $href ?>"<?= $adminNav === $key ? ' class="active"' : '' ?>><?= $label ?></a>
     <?php endforeach; ?>
     <a href="/" target="_blank">🌐 Ver Portal</a>
-    <?php if (env('KINO_UI_V2', '0') === '1'): ?><a href="/admin/vista?v=nueva">✨ Probar el diseño nuevo</a><?php endif; ?>
 </nav>
