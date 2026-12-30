@@ -10,7 +10,7 @@
 $woV2 = adminUiV2();
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= $woV2 ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">

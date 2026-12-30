@@ -9,7 +9,7 @@ $pbV2 = adminUiV2();
 $wbJs = APP_VERSION . filemtime(BASE_DIR . '/assets/js/warehouse_order.js');
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"<?= $pbV2 ? ' data-default-theme="light"' : '' ?>>
 
 <head>
     <meta charset="UTF-8">

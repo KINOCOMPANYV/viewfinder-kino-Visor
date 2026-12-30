@@ -32,6 +32,9 @@ $v2Icons = [
     'clientes' => '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4.2a4 4 0 0 1 0 7.6M22 21v-1a6 6 0 0 0-4-5.7"/>',
     'inventario' => '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v9l9 5 9-5V8M12 13v9"/>',
     'herramientas' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+    'extractor' => '<path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+    'agotados' => '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+    'manifiestos' => '<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z"/><path d="M16 5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2M8 12h8M8 16h6"/>',
     'config' => '<path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/>',
     'mas' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
 ];
@@ -47,7 +50,9 @@ if (!$v2Guest) $v2Main[] = ['clientes', '/clientes', 'Clientes'];
 if (userCan('inventory')) $v2Main[] = ['inventario', '/admin/inventario', 'Inventario'];
 
 // Grupos: las pantallas de nav_items.php que no son principales. Una clave nueva sin grupo cae en Configuración.
-$v2Tools = [['extractor', '/extractor', 'Extractor'], ['enviar', '/enviar-catalogo', 'Enviar fotos con lista'], ['catalogo_pdf', '/catalogo-pdf', 'Catálogo PDF']];
+// Bloque rojo aparte (decisión del dueño 2026-12-30): Extractor + Agotados + Manifiestos (estos dos solo si el admin los tiene).
+$v2Red = [['extractor', '/extractor', 'Extractor']];
+$v2Tools = [['enviar', '/enviar-catalogo', 'Enviar fotos con lista'], ['catalogo_pdf', '/catalogo-pdf', 'Catálogo PDF']];
 $v2Config = [];
 foreach ($adminNavItems as $k => [$href, $label]) {
     if (in_array($k, ['products', 'inventario'], true)) continue;
@@ -55,9 +60,10 @@ foreach ($adminNavItems as $k => [$href, $label]) {
     $v2Row = [$k, $href, $v2Plain($label)];
     if ($k === 'dashboard') $v2Row = [$k, '/admin/tablero', 'Tablero anterior'];
     if ($k === 'pedidos') $v2Row[2] = 'Respaldo de pedidos';
-    if (in_array($k, ['tienda', 'conteo', 'manifiestos', 'agotados', 'shopify'], true)) $v2Tools[] = $v2Row; else $v2Config[] = $v2Row;
+    if (in_array($k, ['agotados', 'manifiestos'], true)) $v2Red[] = $v2Row;
+    elseif (in_array($k, ['tienda', 'conteo', 'shopify'], true)) $v2Tools[] = $v2Row; else $v2Config[] = $v2Row;
 }
-$v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega', 'vender' => 'Vender'] + array_column($v2Tools, 2, 0))[$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
+$v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'bodega' => 'Pedidos bodega', 'vender' => 'Vender'] + array_column($v2Tools, 2, 0) + array_column($v2Red, 2, 0))[$adminNav] ?? $v2Plain($adminNavItems[$adminNav][1] ?? 'Administración');
 ?>
 <body class="v2<?= isset($v2Body) ? ' ' . $v2Body[0] : '' ?>"<?= isset($v2Body[1]) ? ' ' . $v2Body[1] : '' ?>>
 <link rel="stylesheet" href="<?= e(assetVersion('/assets/css/v2.css')) ?>">
@@ -67,6 +73,11 @@ $v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'b
         <?php foreach ($v2Main as [$k, $href, $label]): ?>
             <a class="v2-item<?= $adminNav === $k ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $adminNav === $k ? ' aria-current="page"' : '' ?>><?= $v2Svg($k) ?><?= e($label) ?></a>
         <?php endforeach; ?>
+        <div class="v2-red" role="group" aria-label="Extractor, agotados y manifiestos">
+            <?php foreach ($v2Red as [$k, $href, $label]): $v2On = $k === $adminNav; ?>
+                <a class="v2-red-item<?= $v2On ? ' on' : '' ?>" href="<?= e($href) ?>"<?= $v2On ? ' aria-current="page"' : '' ?>><?= $v2Svg($k) ?><?= e($label) ?></a>
+            <?php endforeach; ?>
+        </div>
         <?php foreach ([['herramientas', 'Herramientas', $v2Tools], ['config', 'Configuración', $v2Config]] as [$gk, $gl, $v2Rows]): if (!$v2Rows) continue; $v2Open = in_array($adminNav, array_column($v2Rows, 0), true) && $adminNav !== ''; ?>
             <details class="v2-group"<?= $v2Open ? ' open' : '' ?>>
                 <summary class="v2-item<?= $v2Open ? ' on' : '' ?>"><?= $v2Svg($gk) ?><?= $gl ?><i class="v2-caret" aria-hidden="true"></i></summary>

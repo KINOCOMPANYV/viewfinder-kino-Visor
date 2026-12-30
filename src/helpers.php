@@ -1993,6 +1993,7 @@ function isTeamDevice(): bool
 /**
  * Botón «Pedidos bodega» del encabezado de las páginas públicas (enlace siempre /pedidos-alistar).
  * Desde 2026-12-30 solo lo ve el equipo (isTeamDevice): un cliente no se encuentra con una pantalla de clave.
+ * Solo en las herramientas del equipo (Extractor, Lista Bodega…): el catálogo público ya no lo muestra (2026-12-30).
  */
 function pedidosHeaderBtn(): string
 {
