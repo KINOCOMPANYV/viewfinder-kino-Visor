@@ -81,7 +81,6 @@ $v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'b
     <div class="v2-foot">
         <?php if ($v2Staff): ?><a href="/mi-clave">Cambiar mi clave</a><?php endif; ?>
         <?php if ($v2Admin): ?><a href="/" target="_blank" rel="noopener">Ver catálogo público</a><?php endif; ?>
-        <?php if (!$v2Staff): ?><a href="/admin/vista?v=clasica">Volver a la vista anterior</a><?php endif; ?>
         <?php if ($v2Guest): ?><a href="/entrar">Entrar con mi usuario</a><?php else: ?><a href="/salir">Cerrar sesión</a><?php endif; ?>
     </div>
 </aside>

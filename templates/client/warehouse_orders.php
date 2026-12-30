@@ -87,7 +87,6 @@ $woV2 = adminUiV2();
     <header class="header">
         <div class="container header-inner">
             <a href="/" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
-            <?php if (env('KINO_UI_V2', '0') === '1' && !currentUser()): ?><a href="/admin/vista?v=nueva" class="btn btn-sm btn-secondary" style="font-size:0.8rem; padding:0.4rem 0.8rem;">✨ Diseño nuevo</a><?php endif; ?>
             <a href="/extractor" class="btn btn-sm btn-secondary hdr-hide-m" style="font-size:0.8rem; padding:0.4rem 0.8rem;">← Extractor</a>
         </div>
     </header>

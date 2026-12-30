@@ -75,8 +75,7 @@ $card = function (array $c): void {
     </form>
     <?php if (!$staff): ?><div class="v2-news" id="v2News" hidden>
         <p><b>Qué hay de nuevo.</b> Este es el nuevo inicio: arriba está lo pendiente y cada tarjeta abre su lista.
-            Las pantallas de siempre siguen en el menú<span class="v2-solo-cel"> («Más»)</span>.
-            Si prefieres lo de antes, usa «Volver a la vista anterior».</p>
+            Las pantallas de siempre siguen en el menú<span class="v2-solo-cel"> («Más»)</span>.</p>
         <button type="button" class="btn btn-sm btn-secondary">Entendido</button>
     </div><?php endif; ?>
     <h1 class="v2-h">Lo que toca ahora</h1>
