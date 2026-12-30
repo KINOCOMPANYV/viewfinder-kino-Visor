@@ -296,7 +296,7 @@ Ver `docs/RENDIMIENTO.md` (problemas conocidos y decisiones).
   se esconde cuando está abierta la barra de WhatsApp), encabezado no fijo y sin botones `.hdr-hide-m`, `.hero` con
   `display: contents` para que `.search-box` quede `sticky` en toda la página, carpetas `#carpetas` de 3 en 3,
   `.folder-hits` (carpetas en la búsqueda) como filas, y la casilla `.search-check-footer` como círculo sobre la foto.
-- Navegación: `mobile_nav.php` también agrega el botón `.hdr-back` («← Atrás», color principal, solo ≤ 640 px, no en `/catalogo`): `history.back()` si se llegó desde el sitio; si no, va al `href` del botón ← que el encabezado esconde en el celular, o a `/catalogo`. Migas de pan con `breadcrumbs([[texto, href], …])` de `helpers.php` (clase `.crumbs`); en `/catalogo-pdf` la del medio sale de `kinoPdfSrc.from`.
+- Navegación: `assets/js/volver.js` pone el botón rojo `.hdr-back` («← Volver») en el encabezado del catálogo (lo carga `mobile_nav.php`) y del admin (`templates/admin/partials/header.php`, `data-home` = inicio de cada usuario), en celular y computador: `history.back()` si se llegó desde la app (nunca a entrar/salir); si no, va al `href` del botón ← del encabezado o al inicio; en el inicio solo sale si hay a dónde volver. Migas de pan con `breadcrumbs([[texto, href], …])` de `helpers.php` (clase `.crumbs`); en `/catalogo-pdf` la del medio sale de `kinoPdfSrc.from`.
 - Bloque "Celular: navegación y rapidez" (2026-11-20, final de `style.css`): en ≤ 640 px `filter_bar.php` pone el botón
   `.filter-toggle` («⚙️ Filtros y orden (N)») y la barra `.fb-fold` queda plegada hasta tocarlo (no en `/catalogo-pdf`);
   la barra de abajo tiene 5 botones (+ «⭐ Selección» → `/mi-seleccion`, contador `#mnavSelCount` que lee `kinoWaSel` y

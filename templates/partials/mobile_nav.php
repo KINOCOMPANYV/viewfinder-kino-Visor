@@ -24,33 +24,6 @@ $mnavItems = [
 <script>
     // Si la página ya tiene lo que se toca, no recarga: Buscar sube y abre el teclado en el buscador,
     // Carpetas baja a la sección del inicio, Inicio en el inicio sube arriba.
-    // Botón ← Atrás en el encabezado (solo celular, todas las páginas menos el inicio): vuelve a la pantalla
-    // anterior del visor; si se llegó desde fuera (enlace de WhatsApp, pestaña nueva), va a la página "de arriba"
-    // (la del botón «← …» que el encabezado esconde en el celular, o el catálogo desde una ficha) o al inicio.
-    (function () {
-        var inner = document.querySelector('.header .header-inner');
-        if (!inner || location.pathname === '/catalogo' || inner.querySelector('.hdr-back')) return;
-        // Página «de arriba»: el botón «← …» del encabezado o «Volver al catálogo» de la ficha. Nunca un botón
-        // del equipo (Pedidos bodega, Extractor): quien llega por un enlace de WhatsApp no debe caer en una clave.
-        var up = null;
-        inner.querySelectorAll('a.btn[href^="/"]').forEach(function (a) {
-            if (!up && /^\s*←/.test(a.textContent || '')) up = a;
-        });
-        if (!up) up = document.getElementById('btnBackCatalog');
-        var back = document.createElement('a');
-        back.className = 'hdr-back';
-        back.href = up ? up.getAttribute('href') : '/catalogo';
-        back.setAttribute('aria-label', 'Atrás');
-        back.title = 'Atrás';
-        back.innerHTML = '<span class="hdr-back-arrow" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span><span>Atrás</span>';
-        back.addEventListener('click', function (ev) {
-            var fromHere = false;
-            try { fromHere = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) {}
-            if (fromHere && history.length > 1) { ev.preventDefault(); history.back(); }
-        });
-        inner.insertBefore(back, inner.firstChild);
-    })();
-
     // Número de fotos marcadas sobre «Selección» (se actualiza al marcar, y si se marca en otra pestaña)
     (function () {
         var badge = document.getElementById('mnavSelCount');
@@ -91,4 +64,5 @@ $mnavItems = [
         }
     });
 </script>
+<script src="<?= assetVersion('/assets/js/volver.js') ?>" defer></script>
 <script src="<?= assetVersion('/assets/js/first_tip.js') ?>" defer></script>

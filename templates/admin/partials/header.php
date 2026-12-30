@@ -16,6 +16,7 @@ if (!adminUiV2()): ?>
             <a href="/admin/logout" class="btn btn-sm btn-secondary">Cerrar Sesión</a>
         </div>
     </header>
+    <script src="<?= e(assetVersion('/assets/js/volver.js')) ?>" data-home="/admin" defer></script>
 <?php return; endif;
 
 include __DIR__ . '/nav_items.php';
@@ -109,3 +110,4 @@ $v2Title = (['hoy' => 'Hoy', 'clientes' => 'Clientes', 'clave' => 'Mi clave', 'b
     <button type="button" aria-controls="v2Side" aria-expanded="false" data-v2-menu-toggle><?= $v2Svg('mas') ?><span>Más</span></button>
 </nav>
 <script src="<?= e(assetVersion('/assets/js/v2_shell.js')) ?>" defer></script>
+<script src="<?= e(assetVersion('/assets/js/volver.js')) ?>" data-home="<?= e($v2Home) ?>" defer></script>
