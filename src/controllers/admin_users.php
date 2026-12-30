@@ -62,9 +62,15 @@ $csrf = '<input type="hidden" name="csrf_token" value="' . e(csrfToken()) . '">'
 $devices = Users::devices($db);
 $myDevice = is_string($_COOKIE[Users::DEVICE_COOKIE] ?? null) ? hash('sha256', $_COOKIE[Users::DEVICE_COOKIE]) : '';
 $switches = function (array $on, int $disc = -1) use ($perms, $sales): void {
-    foreach ($perms as $k => [, $title, $help]): ?>
-        <label class="us-sw"><span><b><?= e($title) ?></b><small><?= e($help) ?></small></span><input type="checkbox" name="perm[]" value="<?= $k ?>"<?= in_array($k, $on, true) ? ' checked' : '' ?><?= in_array($k, Users::DEFAULT_ON, true) ? ' data-keep' : '' ?>><i aria-hidden="true"></i></label>
-        <?php if ($k === 'discount' && $sales): ?><label class="us-disc">Descuento máximo (%)<input name="max_disc" inputmode="numeric" maxlength="3" value="<?= $disc < 0 ? 10 : $disc ?>"></label><?php endif; ?>
+    foreach (Users::GROUPS as $group => $keys):
+        $keys = array_values(array_filter($keys, fn($k) => isset($perms[$k])));
+        if (!$keys) continue; ?>
+        <fieldset class="us-group"><legend><?= e($group) ?></legend>
+        <?php foreach ($keys as $k): [, $title, $help] = $perms[$k]; ?>
+            <label class="us-sw"><span><b><?= e($title) ?></b><?php if ($help !== ''): ?><small><?= e($help) ?></small><?php endif; ?></span><input type="checkbox" name="perm[]" value="<?= $k ?>"<?= in_array($k, $on, true) ? ' checked' : '' ?><?= in_array($k, Users::KEEP, true) ? ' data-keep' : '' ?>><i aria-hidden="true"></i></label>
+            <?php if ($k === 'discount' && $sales): ?><label class="us-disc">Descuento máximo (%)<input name="max_disc" inputmode="numeric" maxlength="3" value="<?= $disc < 0 ? 10 : $disc ?>"></label><?php endif; ?>
+        <?php endforeach; ?>
+        </fieldset>
     <?php endforeach;
 };
 ?>
@@ -89,6 +95,13 @@ $switches = function (array $on, int $disc = -1) use ($perms, $sales): void {
         .us-sw > span { display:flex; flex-direction:column; gap:0.15rem; }
         .us-sw b { font-weight:500; font-size:0.98rem; }
         .us-sw small { color:var(--color-text-muted); font-size:0.82rem; line-height:1.35; }
+        .us-group { border:0; margin:0.8rem 0 0; padding:0; }
+        .us-group legend { font-size:0.78rem; font-weight:600; letter-spacing:0.04em; text-transform:uppercase; color:var(--color-text-muted); padding:0 0 0.2rem; }
+        .us-perms { margin-top:0.6rem; }
+        .us-perms > summary { display:flex; justify-content:space-between; align-items:center; gap:0.8rem; cursor:pointer; list-style:none; }
+        .us-perms > summary::-webkit-details-marker { display:none; }
+        .us-perms[open] > summary .btn { display:none; }
+        .us-sum { font-size:0.9rem; color:var(--color-text-muted); }
         .us-dev { display:flex; justify-content:space-between; align-items:center; gap:0.8rem; padding:0.5rem 0; border-bottom:1px solid var(--color-border); flex-wrap:wrap; }
         .us-sw input { position:absolute; opacity:0; width:1px; height:1px; }
         .us-sw i { flex:0 0 auto; width:42px; height:24px; border-radius:99px; background:#8a919c; position:relative; transition:background .15s; }
@@ -120,11 +133,15 @@ $switches = function (array $on, int $disc = -1) use ($perms, $sales): void {
         <section class="us-card<?= $active ? '' : ' us-off' ?>" id="u<?= (int) $u['id'] ?>">
             <div class="us-head"><b><?= e($name) ?></b><small>usuario: <?= e($u['username']) ?><?= $active ? '' : ' · desactivado' ?> ·
                 <?= $u['last_login_at'] ? 'última entrada ' . e((new DateTime($u['last_login_at']))->setTimezone(new DateTimeZone('America/Bogota'))->format('d/m/Y H:i')) : 'todavía no ha entrado' ?></small></div>
-            <form method="post">
-                <?= $csrf ?><input type="hidden" name="accion" value="permisos"><input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
-                <?php $switches(array_keys(array_filter(Users::PERMS, fn($p) => (int) $u[$p[0]])), (int) $u['max_disc']); ?>
-                <button class="btn btn-sm btn-primary" style="margin-top:0.5rem;">Guardar permisos</button>
-            </form>
+            <?php $uOn = array_keys(array_filter(Users::PERMS, fn($p) => (int) $u[$p[0]])); ?>
+            <details class="us-perms">
+                <summary><span class="us-sum"><?= (int) $u['can_admin'] ? 'Administrador (todo)' : e(implode(' · ', array_map(fn($k) => $perms[$k][1], array_values(array_filter($uOn, fn($k) => isset($perms[$k]) && $k !== 'admin')))) ?: 'Solo consulta') ?></span><span class="btn btn-sm btn-secondary">Editar permisos</span></summary>
+                <form method="post">
+                    <?= $csrf ?><input type="hidden" name="accion" value="permisos"><input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
+                    <?php $switches($uOn, (int) $u['max_disc']); ?>
+                    <button class="btn btn-sm btn-primary" style="margin-top:0.5rem;">Guardar permisos</button>
+                </form>
+            </details>
             <div class="us-acts">
                 <details>
                     <summary class="btn btn-sm btn-secondary">Cambiar clave</summary>

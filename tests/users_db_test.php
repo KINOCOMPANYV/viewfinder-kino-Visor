@@ -31,7 +31,7 @@ Users::permissions($db, $id, ['edit', 'discount']);
 ok(Users::session($db, $id, $version($id))['max_disc'] === 10, 'con «dar descuentos» vale el % guardado');
 Users::permissions($db, $id, ['admin']);
 $u = Users::session($db, $id, $version($id));
-ok($u['invoice'] && $u['products'] && $u['credit'] && $u['mobile'] && $u['see'] && $u['max_disc'] === 100 && $u['role'] === 'basico', '«Administrador» enciende todo, sin volverse la cuenta principal');
+ok($u['invoice'] && $u['products'] && $u['mobile'] && $u['see'] && $u['max_disc'] === 100 && $u['role'] === 'basico', '«Administrador» enciende todo, sin volverse la cuenta principal');
 Users::permissions($db, $id, ['others']);
 $u = Users::session($db, $id, $version($id));
 ok($u['see'] && !$u['mobile'], '«cambiar pedidos de otros» incluye verlos');
@@ -44,7 +44,7 @@ Users::untrustDevice($db, (int) $dev['id']);
 ok(!Users::deviceTrusted($db, $t), 'quitar la autorización: ya no vale');
 $def = Users::create($db, 'prueba_def', 'Nueva', 'clave-larga-1');
 $u = Users::session($db, $def, $version($def));
-ok($u['mobile'] && $u['see'] && $u['edit'] && !$u['discount'] && !$u['products'] && !$u['admin'], 'cuenta nueva: celular y ver de otros encendidos, como KYTE');
+ok($u['mobile'] && $u['see'] && $u['edit'] && $u['discount'] && !$u['invoice'] && !$u['products'] && !$u['admin'], 'cuenta nueva: los básicos encendidos (celular, ver pedidos, vender y descuento)');
 ok($err(fn() => Users::permissions($db, $id, ['edit'], 101), '0 a 100'), 'descuento fuera de rango: se rechaza');
 
 $v = $version($id);

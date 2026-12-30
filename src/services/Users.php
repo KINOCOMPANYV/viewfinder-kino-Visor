@@ -5,33 +5,39 @@
  */
 class Users
 {
-    /**
-     * Clave del permiso => [columna, título, explicación]. Única lista: sesión, pantalla Usuarios y guardado salen de aquí.
-     * Orden y textos como los permisos de KYTE; después, los del flujo de bodega.
-     */
+    /** Clave del permiso => [columna, título, explicación]. Única lista: sesión, pantalla Usuarios y guardado salen de aquí. */
     public const PERMS = [
-        'admin' => ['can_admin', 'Administrador', 'Enciende todos los permisos de esta lista y el descuento hasta 100 %. Usuarios, Shopify, sincronizar y respaldos siguen siendo de la cuenta principal.'],
-        'mobile' => ['can_mobile', 'Permitir uso en celular personal', 'Puede entrar desde cualquier equipo. Si está apagado, solo entra en los equipos que el administrador autorizó (abajo, «Equipos autorizados»).'],
-        'see' => ['can_see_others', 'Ver transacciones de otros usuarios', 'Ve los pedidos de Vender de todos. Apagado, solo ve los suyos (Pedidos bodega no cambia).'],
-        'others' => ['can_others', 'Cambiar pedidos de otros vendedores', 'Puede editar, cancelar o despachar pedidos que hizo otra persona. Incluye verlos.'],
-        'discount' => ['can_discount', 'Dar descuentos', 'Puede poner descuento al pedido, hasta el porcentaje máximo de abajo.'],
-        'products' => ['can_products', 'Registrar o alterar productos', 'Entra en Productos: cambia el precio (solo en el visor) y activa o desactiva productos en el catálogo.'],
-        'inventory' => ['can_inventory', 'Gestionar stock', 'Inventario: subir SYS, conteos y ubicaciones.'],
-        'credit' => ['can_credit', 'Activar ventas a crédito', 'Cambia la cartera de los clientes: anota lo que deben, abonos y «al día».'],
-        'edit' => ['can_edit', 'Alistar y editar pedidos', 'Crea pedidos en Vender y alista en Pedidos bodega.'],
-        'invoice' => ['can_invoice', 'Marcar pedidos como facturados', 'Factura en Pedidos bodega y en Vender.'],
-        'cancel' => ['can_cancel', 'Cancelar o borrar pedidos', 'Cancela pedidos de Vender y borra pedidos de bodega.'],
+        'admin' => ['can_admin', 'Administrador', 'Todo lo de esta lista y descuento hasta 100 %. Usuarios, Shopify, sincronizar y respaldos siguen siendo de la cuenta principal.'],
+        'mobile' => ['can_mobile', 'Usar en celular personal', 'Apagado: solo entra en los equipos autorizados (abajo).'],
+        'see' => ['can_see_others', 'Ver pedidos de otros', 'Apagado: en Vender y Clientes solo ve los suyos.'],
+        'others' => ['can_others', 'Cambiar pedidos de otros', 'Editar, cancelar o despachar pedidos de otra persona.'],
+        'discount' => ['can_discount', 'Dar descuentos', 'Hasta el porcentaje máximo.'],
+        'edit' => ['can_edit', 'Vender y alistar', 'Crea pedidos en Vender y alista en Pedidos bodega.'],
+        'invoice' => ['can_invoice', 'Facturar y cartera (crédito)', 'Marca pedidos facturados y anota lo que deben los clientes.'],
+        'cancel' => ['can_cancel', 'Cancelar o borrar pedidos', ''],
+        'products' => ['can_products', 'Productos', 'Cambiar precios y activar o desactivar productos.'],
+        'inventory' => ['can_inventory', 'Stock', 'Subir SYS, conteos y ubicaciones.'],
     ];
 
-    /** Encendidos al crear una cuenta (como en KYTE); los perfiles no los cambian. */
-    public const DEFAULT_ON = ['mobile', 'see'];
+    /** Secciones de la pantalla Usuarios (como KYTE, pero agrupado). */
+    public const GROUPS = [
+        'Acceso' => ['admin', 'mobile'],
+        'Ventas' => ['edit', 'discount', 'see', 'others'],
+        'Pedidos' => ['invoice', 'cancel'],
+        'Productos e inventario' => ['products', 'inventory'],
+    ];
+
+    /** Básicos: encendidos al crear una cuenta. Los perfiles no tocan celular ni ver pedidos de otros. */
+    public const DEFAULT_ON = ['mobile', 'see', 'edit', 'discount'];
+    public const KEEP = ['mobile', 'see'];
 
     /** Perfiles para marcar los interruptores de una vez al crear la cuenta; después se cambia lo que se quiera. */
     public const PROFILES = [
-        'Facturación' => ['invoice', 'credit'],
-        'Facturación e inventario' => ['invoice', 'credit', 'inventory'],
+        'Vendedor' => ['edit', 'discount'],
+        'Facturación' => ['invoice'],
+        'Facturación e inventario' => ['invoice', 'inventory'],
         'Gestor de bodega' => ['edit', 'cancel', 'others'],
-        'Pedidos' => ['edit'],
+        'Alistador' => ['edit'],
     ];
 
     private const REMEMBER_DAYS = 30;
@@ -76,7 +82,7 @@ class Users
     }
 
     /** @param string[] $perms claves de PERMS concedidas */
-    public static function create(PDO $db, string $username, string $name, string $password, array $perms = ['edit', 'mobile', 'see']): int
+    public static function create(PDO $db, string $username, string $name, string $password, array $perms = self::DEFAULT_ON): int
     {
         $username = strtolower(trim($username));
         if (!preg_match('/^[a-z0-9._-]{3,40}$/', $username)) throw new InvalidArgumentException('Usuario: 3 a 40 letras minúsculas, números, punto, guion o guion bajo.');

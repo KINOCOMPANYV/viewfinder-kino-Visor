@@ -1,7 +1,7 @@
 <?php
 /**
  * /clientes y /clientes/{id} (etapa 4): fichas y cartera. Solo con sesión (admin o empleado). Crear y editar fichas pide
- * «alistar y editar» o «facturar»; la cartera la cambia solo quien tiene «ventas a crédito». $customerId viene de index.php (0 = lista).
+ * «alistar y editar» o «facturar»; la cartera la cambia solo quien puede facturar. $customerId viene de index.php (0 = lista).
  */
 require_once __DIR__ . '/../services/Orders.php';
 require_once __DIR__ . '/../services/Customers.php';
@@ -10,7 +10,7 @@ $user = currentUser();
 if (!$user) denyAccess();
 $db = getDB();
 $canData = userCan('edit') || userCan('invoice');
-$canMoney = userCan('credit');
+$canMoney = userCan('invoice');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $back = '/clientes' . ($customerId ? '/' . $customerId : '');
