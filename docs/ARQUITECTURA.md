@@ -16,7 +16,7 @@ Resumen pensado para orientarse rápido (humanos y agentes) sin leer todo el có
 ## Rutas (`index.php`)
 | Ruta | Archivo | Qué hace |
 |---|---|---|
-| `/` (sin parámetros) | `templates/client/welcome.php` | **Bienvenida**: logo y accesos a `/catalogo` y `/entrar`; CSS, SVG y JS en línea (una petición + logo), sin base ni Drive. Sin JS funciona; respeta movimiento reducido; `.lite` quita efectos en equipos lentos |
+| `/` (sin parámetros) | `templates/client/welcome.php` | **Bienvenida**: logo y accesos a `/catalogo` y `/entrar`; CSS, SVG y JS en línea (una petición + logo), sin base ni Drive. Sin JS funciona; respeta movimiento reducido; `.lite` quita efectos en equipos lentos. Fondo animado suave del catálogo (inicio, buscar, carpeta, ficha): `templates/partials/ambient_bg.php` + bloque `.k-amb` en style.css (solo oscuro) |
 | `/catalogo` (antes `/`; también `/?page=…`) | `templates/client/landing.php` | Carpetas de primer nivel (abren `/carpeta/{id}`, foto de portada en la misma consulta) + "Productos recientes" (60 referencias/página con LIMIT en MySQL, una tarjeta por código) |
 | `/buscar` (`?q=`, `?ajax=1`) | `src/controllers/search.php` | Una tarjeta por código (60/página, sin variantes; orden: exacto con/sin "M" vía `skuExactForms()`, empieza por, resto), multi-código, carpetas de `drive_index` (por nombre o código; si el código existe, van tras su tarjeta). `?album=ID` (viejo) redirige a `/carpeta/ID` |
 | `/producto/{sku}` | `src/controllers/product.php` | Ficha; galería se carga por JS desde `/api/media/{sku}`. Si no hay producto pero es el nombre de un archivo indexado, redirige a su carpeta |

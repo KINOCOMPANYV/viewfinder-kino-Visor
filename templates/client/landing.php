@@ -31,6 +31,7 @@
 </head>
 
 <body>
+<?php include BASE_DIR . '/templates/partials/ambient_bg.php'; ?>
     <!-- Header -->
     <header class="header">
         <div class="container header-inner">

@@ -285,6 +285,7 @@ if (!$isMultiCode && $q !== '' && $page === 1 && $pageRoots) {
 </head>
 
 <body>
+<?php include BASE_DIR . '/templates/partials/ambient_bg.php'; ?>
     <header class="header">
         <div class="container header-inner">
             <a href="/catalogo" class="logo"><span class="logo-icon">SK</span> Sistema Kino V1</a>
